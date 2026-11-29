@@ -12,6 +12,44 @@ Dialog {
     readonly property bool publisherMissing:["unmanaged","publisher_key_required"].includes(String(bridge.licenseStatus.status || ""))
     readonly property string licenseStateText:({unmanaged:"Перевірку ще не налаштовано",publisher_key_required:"Потрібен ключ видавця",activation_required:"Очікує активації",active:"Активна",expired:"Строк дії завершився",invalid:"Ліцензія не пройшла перевірку"})[bridge.licenseStatus.status] || "Перевіряємо…"
     function resetForm(){selectedModules=bridge.centerModules.filter(m=>m.enabled).map(m=>m.id);policy=JSON.parse(JSON.stringify(bridge.consentPolicy));dirty=false}
+    function enableModule(id, selected) {
+        if (selected.includes(id)) return true
+        const module = bridge.centerModules.find(entry => entry.id === id)
+        if (!module || !module.licensed) return false
+        if (!(module.depends || []).every(dependency => enableModule(dependency, selected))) return false
+        selected.push(id)
+        return true
+    }
+
+    function toggleModule(id, enabled) {
+        let next = selectedModules.slice()
+        if (enabled) {
+            if (!enableModule(id, next)) return
+        } else {
+            next = next.filter(entry => entry !== id)
+            for (let i = 0; i < bridge.centerModules.length; i++) {
+                next = next.filter(entry => {
+                    const module = bridge.centerModules.find(candidate => candidate.id === entry)
+                    return (module.depends || []).every(dependency => next.includes(dependency))
+                })
+            }
+        }
+        selectedModules = next
+        dirty = true
+    }
+
+    function applyPreset(ids) {
+        let next = []
+        for (const module of bridge.centerModules) {
+            if (module.core || ids.includes(module.id)) {
+                const proposed = next.slice()
+                if (enableModule(module.id, proposed)) next = proposed
+            }
+        }
+        selectedModules = next
+        dirty = true
+    }
+
     function show(next){bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();open()}
     title:mode==="license"?"Ліцензія центру":mode==="modules"?"Модулі центру":"Обов’язкові згоди"
     modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(730,Overlay.overlay.height-40)
@@ -33,6 +71,7 @@ Dialog {
             ColumnLayout {
                 visible:root.mode==="license";Layout.fillWidth:true
                 Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;text:"ID сервера: "+(root.bridge.licenseStatus.server_id || "—");font.bold:true }
+                Action { text:"Скопіювати ID сервера"; enabled:!!root.bridge.licenseStatus.server_id; onClicked:root.bridge.copyLicenseServerId() }
                 Label { textFormat:Text.PlainText;text:"Центр: "+(root.bridge.licenseStatus.center || root.bridge.centerConfiguration.center_name || "—");Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { textFormat:Text.PlainText;text:"Стан: "+root.licenseStateText }
                 Label { textFormat:Text.PlainText;text:"Ліцензія: "+(root.bridge.licenseStatus.perpetual?"Безстрокова":root.bridge.licenseStatus.expires_at?new Date((root.bridge.licenseStatus.expires_at-1)*1000).toLocaleDateString():"Ще не активована") }
@@ -48,13 +87,21 @@ Dialog {
             ColumnLayout {
                 visible:root.mode==="modules";Layout.fillWidth:true
                 Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Модулі можна ввімкнути в межах ліцензії. Залежності мають бути ввімкнені. Вимкнення зберігає дані; сервер перевіряє право виконання кожної операції.";color:"#43536A" }
+                Flow {
+                    Layout.fillWidth:true
+                    spacing:8
+                    Action { text:"Реєстратура"; onClicked:root.applyPreset(["appointments","roster"]) }
+                    Action { text:"Консультації"; onClicked:root.applyPreset(["appointments","roster","clinical","reports","messages"]) }
+                    Action { text:"Реабілітація"; onClicked:root.applyPreset(["appointments","roster","clinical","reports","messages","rehabilitation"]) }
+                }
+                Label { text:"Вибрано модулів: " + root.selectedModules.length; color:"#43536A" }
                 Repeater {
                     model:root.bridge.centerModules
                     delegate:CheckBox {
                         required property var modelData
                         text:modelData.name+" · "+modelData.version+(modelData.core?" · базовий":!modelData.licensed?" · поза ліцензією":"")
                         checked:root.selectedModules.includes(modelData.id);enabled:!modelData.core&&modelData.licensed&&!root.bridge.working
-                        onClicked:{let next=root.selectedModules.filter(id=>id!==modelData.id);if(checked)next.push(modelData.id);root.selectedModules=next;root.dirty=true}
+                        onClicked:root.toggleModule(modelData.id,checked)
                     }
                 }
             }

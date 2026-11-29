@@ -12,7 +12,7 @@ Dialog {
     Timer {
         id: matchesDebounce
         interval: 350
-        onTriggered: root.bridge.findPatientMatches(name.text, root.dateValid ? dob.text : "", phone.text)
+        onTriggered: root.bridge.findPatientMatches(name.text, root.dateValid ? root.birthDate : "", phone.text)
     }
     property string printedSnapshot:""
     property url printedFile:""
@@ -22,9 +22,13 @@ Dialog {
         const count=phone.text.replace(/[^0-9]/g,"").length
         return count>=7 && count<=15
     }
+    readonly property string birthDate: {
+        const local = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(dob.text)
+        return local ? local[3] + "-" + local[2] + "-" + local[1] : dob.text
+    }
     readonly property bool dateValid: {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dob.text)) return false
-        const parts=dob.text.split("-").map(Number)
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return false
+        const parts=birthDate.split("-").map(Number)
         const d=new Date(parts[0],parts[1]-1,parts[2])
         return parts[0]>=1900 && d.getFullYear()===parts[0] &&
                d.getMonth()+1===parts[1] && d.getDate()===parts[2] && d<=new Date()
@@ -37,7 +41,14 @@ Dialog {
         for(let i=0;i<consents.count;i++){const row=consents.itemAt(i);if(!row||!row.signed||!row.signerName||!scans[row.documentType])return false}
         return true
     }
-    function fields(){return {name:name.text.trim(),phone:phone.text.trim(),dob:dob.text,category:category.currentText,psychologist_id:Number(psychologist.currentValue)}}
+    function fields() {
+        return {
+            name: name.text.trim(), phone: phone.text.trim(), dob: birthDate,
+            category: category.currentText, psychologist_id: Number(psychologist.currentValue),
+            sex: sex.currentIndex > 0 ? sex.currentText : "",
+            address: address.text.trim(), referral_source: referralSource.text.trim()
+        }
+    }
     function submit(bookAfter){const entries=[];for(let i=0;i<consents.count;i++){const row=consents.itemAt(i);if(scans[row.documentType])entries.push({document_type:row.documentType,file:String(scans[row.documentType]),signed_by_name:row.signerName,paper_signed:row.signed})}bridge.registerWithConsents(fields(),entries,bookAfter)}
     title:"Реєстрація пацієнта та згоди"; modal:true; anchors.centerIn:Overlay.overlay
     width:Math.min(780,Overlay.overlay.width-40);height:Math.min(740,Overlay.overlay.height-40)
@@ -51,7 +62,7 @@ Dialog {
         }
     }
     onOpened:{scans=({});printedSnapshot="";bridge.loadCenterConfiguration()}
-    onClosed:{matchesDebounce.stop();bridge.findPatientMatches("","","");name.clear();phone.clear();dob.clear();scans=({});printedSnapshot="";printedFile=""}
+    onClosed:{matchesDebounce.stop();bridge.findPatientMatches("","","");name.clear();phone.clear();dob.clear();sex.currentIndex=0;address.clear();referralSource.clear();scans=({});printedSnapshot="";printedFile=""}
     component Action: CareButton {}
     component Field:CareTextField { implicitHeight:48;leftPadding:14;rightPadding:14;selectByMouse:true;background:Rectangle{radius:12;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"} }
     contentItem:ScrollView {
@@ -73,7 +84,7 @@ Dialog {
                 }
                 ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:5
                     Label{text:"Дата народження *";font.bold:true;color:"#172437"}
-                    Field { id:dob;Layout.fillWidth:true;placeholderText:"РРРР-ММ-ДД";maximumLength:10;inputMethodHints:Qt.ImhDate;Accessible.name:"Дата народження" }
+                    Field { id:dob;objectName:"registration-birth-date";Layout.fillWidth:true;placeholderText:"ДД.ММ.РРРР або РРРР-ММ-ДД";maximumLength:10;inputMethodHints:Qt.ImhDate;Accessible.name:"Дата народження" }
                     Label {visible:dob.text.length>0&&!root.dateValid
                         text:"Введіть дійсну дату, не пізніше сьогодні";font.pixelSize:11;color:"#8C3632"}
                 }
@@ -90,6 +101,34 @@ Dialog {
                     Label{text:"Відповідальний психолог *";font.bold:true;color:"#172437"}
                     CareComboBox { id:psychologist;Layout.fillWidth:true;implicitHeight:46;model:root.bridge.bookingPsychologists;textRole:"name";valueRole:"id"
                         background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"} }
+                }
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: scroll.availableWidth > 580 ? 2 : 1
+                columnSpacing: 14
+                rowSpacing: 10
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Label { text: "Стать"; font.bold: true }
+                    CareComboBox {
+                        id: sex
+                        Layout.fillWidth: true
+                        model: ["Не вказано", "Жіноча", "Чоловіча", "Інша"]
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Label { text: "Джерело звернення"; font.bold: true }
+                    Field { id: referralSource; Layout.fillWidth: true; maximumLength: 120 }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.columnSpan: scroll.availableWidth > 580 ? 2 : 1
+                    Label { text: "Адреса"; font.bold: true }
+                    Field { id: address; Layout.fillWidth: true; maximumLength: 300 }
                 }
             }
             Label {visible:!root.bridge.bookingPsychologists.length

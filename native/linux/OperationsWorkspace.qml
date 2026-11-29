@@ -15,8 +15,8 @@ Item {
     readonly property color ink: "#172437"
     readonly property color muted: "#43536A"
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
-    readonly property var titles: ({handover:"Передача зміни",waiting:"Лист очікування",families:"Сім’ї",archive:"Архів карток",shiftArchive:"Архів зміни",supervisions:"Супервізії",messages:"Повідомлення",workload:"Навантаження",reports:"Звіти психологів",tv:"Виклик на табло",devices:"Телефони психологів",recovery:"Проблеми синхронізації"})
-    readonly property var descriptions: ({handover:"Завдання для наступної зміни без приватних консультаційних записів",waiting:"Побажання пацієнтів і запис у вільний час",families:"Об’єднуйте картки членів родини через поле «Сім’я» в картці пацієнта",archive:"Пошук архівних карток і повторне відкриття курсу",shiftArchive:"Пацієнти із завершеними консультаціями за вибрану зміну",supervisions:"Планування зустрічей, підсумки та рекомендації",messages:"Службові повідомлення на Android психолога. Статуси доставки та прочитання",workload:"Показники центру за вибраний період",reports:"Звіти, подані психологами за зміни",tv:"Виклик доступний після відмітки прибуття пацієнта",devices:"Зв’язок, версія програми та черга синхронізації з телефона",recovery:"Непроведені записи з Android. Обробка потребує звірки з оригіналом"})
+    readonly property var titles: ({handover:"Передача зміни",waiting:"Лист очікування",families:"Сім’ї",archive:"Архів карток",shiftArchive:"Архів зміни",supervisions:"Супервізії",messages:"Повідомлення",workload:"Навантаження",reports:"Звіти психологів",shiftReports:"Звіти змін",tv:"Виклик на табло",devices:"Телефони психологів",recovery:"Проблеми синхронізації"})
+    readonly property var descriptions: ({handover:"Завдання для наступної зміни без приватних консультаційних записів",waiting:"Побажання пацієнтів і запис у вільний час",families:"Об’єднуйте картки членів родини через поле «Сім’я» в картці пацієнта",archive:"Пошук архівних карток і повторне відкриття курсу",shiftArchive:"Пацієнти із завершеними консультаціями за вибрану зміну",supervisions:"Планування зустрічей, підсумки та рекомендації",messages:"Службові повідомлення на Android психолога. Статуси доставки та прочитання",workload:"Показники центру за вибраний період",reports:"Звіти, подані психологами за зміни",shiftReports:"Подані звіти працівників за обраний період",tv:"Виклик доступний після відмітки прибуття пацієнта",devices:"Зв’язок, версія програми та черга синхронізації з телефона",recovery:"Непроведені записи з Android. Обробка потребує звірки з оригіналом"})
     readonly property var priority: [{key:"normal",label:"Звичайний"},{key:"important",label:"Важливий"},{key:"urgent",label:"Терміновий"}]
     readonly property var people: bridge.psychologists.map(p => ({key:p.id,label:p.name}))
     readonly property var families: [{key:0,label:"Без сім’ї"}].concat(bridge.familyOptions.map(p => ({key:p.id,label:p.name})))
@@ -26,7 +26,7 @@ Item {
         waiting:[{key:"date_from",label:"Дата від (РРРР-ММ-ДД)",initial:today,required:true},{key:"date_to",label:"Дата до (РРРР-ММ-ДД)",initial:today,required:true},{key:"time_from",label:"Час від",initial:"09:00",required:true},{key:"time_to",label:"Час до",initial:"18:00",required:true},{key:"priority",label:"Пріоритет",options:[{key:"normal",label:"Звичайний"},{key:"high",label:"Високий"}],initial:"normal"},{key:"contact_note",label:"Побажання щодо зв’язку",type:"area"}],
         supervisions:[{key:"psychologist_id",label:"Психолог",options:people,required:true},{key:"scheduled_at",label:"Дата і час (РРРР-ММ-ДДTГГ:ХХ)",initial:today+"T10:00",required:true},{key:"duration_minutes",label:"Тривалість, хв",type:"number",from:30,to:240,initial:60},{key:"topic",label:"Тема",type:"area"},{key:"status",label:"Стан",editOnly:true,options:[{key:"scheduled",label:"Заплановано"},{key:"completed",label:"Проведено"},{key:"cancelled",label:"Скасовано"}]},{key:"case_summary",label:"Підсумок випадку",type:"area",editOnly:true},{key:"recommendations",label:"Рекомендації",type:"area",editOnly:true}],
         messages:[{key:"recipient_id",label:"Одержувач",options:people,required:true},{key:"body",label:"Повідомлення",type:"area",required:true}],
-        patient:[{key:"name",label:"ПІБ",required:true},{key:"phone",label:"Телефон",required:true},{key:"dob",label:"Дата народження",required:true},{key:"category",label:"Категорія",required:true},{key:"psychologist_id",label:"Відповідальний психолог",options:people,required:true},{key:"family_id",label:"Сім’я",options:families},{key:"family_role",label:"Роль у сім’ї"},{key:"address",label:"Адреса"},{key:"referral_source",label:"Джерело звернення"},{key:"referral_source_details",label:"Деталі звернення",type:"area"}],
+        patient:[{key:"name",label:"ПІБ",required:true},{key:"phone",label:"Телефон",required:true},{key:"dob",label:"Дата народження",required:true},{key:"category",label:"Категорія",required:true},{key:"psychologist_id",label:"Відповідальний психолог",options:people,required:true},{key:"family_id",label:"Сім’я",options:families},{key:"family_role",label:"Роль у сім’ї"},{key:"sex",label:"Стать"},{key:"address",label:"Адреса"},{key:"referral_source",label:"Джерело звернення"},{key:"referral_source_details",label:"Деталі звернення",type:"area"}],
         referral:[{key:"destination_type",label:"Напрямок допомоги",required:true},{key:"destination_name",label:"Установа / спеціаліст"},{key:"reason",label:"Причина",type:"area"},{key:"status",label:"Стан",options:[{key:"recommended",label:"Рекомендовано"},{key:"sent",label:"Направлено"},{key:"completed",label:"Виконано"},{key:"cancelled",label:"Скасовано"}],initial:"recommended"}],
         courseOpen:[{key:"started_at",label:"Дата початку",initial:today,required:true},{key:"reason",label:"Причина нового курсу",type:"area",required:true}],
         courseClose:[{key:"ended_at",label:"Дата завершення",initial:today,required:true},{key:"status",label:"Результат",options:[{key:"completed",label:"Курс завершено"},{key:"archived",label:"Перенести в архів"}],initial:"completed"},{key:"outcome",label:"Підсумок / причина",type:"area",required:true}],
@@ -59,6 +59,9 @@ Item {
         case "supervisions": return [row.scheduled_at,String(row.duration_minutes)+" хв",row.supervisor,label(row.status),row.topic,row.recommendations].filter(Boolean).join(" · ")
         case "messages": return [row.recipient,row.created,row.read_at ? "Прочитано "+row.read_at : row.delivered_at ? "Доставлено "+row.delivered_at : "Очікує доставки"].filter(Boolean).join(" · ")
         case "workload": return String(row.appointments || 0)+" прийомів · "+String(row.hours || 0)+" год"
+        case "shiftReports": return [row.shift_date, row.role === "reception" ? "Реєстратура" : row.role === "admin" ? "Адміністратор"
+            : row.role === "director" ? "Медичний директор" : "Спеціаліст", row.summary,
+            row.incidents ? "Події: " + row.incidents : "", row.handover ? "Передача: " + row.handover : ""].filter(Boolean).join("\n")
         case "reports": return [row.shift_date,String(row.consultations_count || 0)+" консультацій",row.summary,row.incidents,row.handover].filter(Boolean).join("\n")
         case "tv": return [String(row.start || "").slice(11,16),row.psychologist,row.room,row.called_at ? "Викликано" : row.arrived_at ? "Прибув" : "Ще не прибув"].filter(Boolean).join(" · ")
         case "devices": return [row.device_name,row.fresh ? "На зв’язку" : "Немає свіжого зв’язку",row.version_name,"Черга: "+(row.pending_count || 0),"Заблоковано: "+(row.blocked_count || 0),row.last_seen,row.error_code].filter(Boolean).join(" · ")
@@ -94,10 +97,10 @@ Item {
                 }
                 Action { visible: root.section === "shiftArchive"; text:"Показати"; onClicked: root.load() }
                 Timer { id:debounce; interval:350; onTriggered:root.load() }
-                Label { textFormat:Text.PlainText; text:"Від"; visible:["workload","reports"].includes(root.section) }
-                Field { id:from; visible:["workload","reports"].includes(root.section); Layout.preferredWidth:135; text:Qt.formatDate(new Date(),"yyyy-MM-01"); onEditingFinished:root.load() }
-                Label { textFormat:Text.PlainText; text:"До"; visible:["workload","reports"].includes(root.section) }
-                Field { id:to; visible:["workload","reports"].includes(root.section); Layout.preferredWidth:135; text:root.today; onEditingFinished:root.load() }
+                Label { textFormat:Text.PlainText; text:"Від"; visible:["workload","reports","shiftReports"].includes(root.section) }
+                Field { id:from; visible:["workload","reports","shiftReports"].includes(root.section); Layout.preferredWidth:135; text:Qt.formatDate(new Date(),"yyyy-MM-01"); onEditingFinished:root.load() }
+                Label { textFormat:Text.PlainText; text:"До"; visible:["workload","reports","shiftReports"].includes(root.section) }
+                Field { id:to; visible:["workload","reports","shiftReports"].includes(root.section); Layout.preferredWidth:135; text:root.today; onEditingFinished:root.load() }
                 Item { Layout.fillWidth:true }
                 Action { text:"+ Додати"; primary:true; visible:["handover","families","supervisions","messages"].includes(root.section); enabled:!root.bridge.working; onClicked:root.edit(root.section,"create",{},root.titles[root.section]) }
             }
@@ -114,7 +117,7 @@ Item {
                     Layout.fillWidth:true; implicitHeight:row.implicitHeight+34; radius:18; color:"white"; border.color:"#D3DCDF"
                     ColumnLayout {
                         id:row; anchors.left:parent.left; anchors.right:parent.right; anchors.top:parent.top; anchors.margins:15; spacing:10
-                        Label { textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.ink; font.bold:true; font.pixelSize:15; text:modelData.summary || modelData.body || modelData.patient || modelData.psychologist || modelData.name || "Запис № "+modelData.id }
+                        Label { textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.ink; font.bold:true; font.pixelSize:15; text:(root.section === "shiftReports" ? modelData.name : modelData.summary) || modelData.body || modelData.patient || modelData.psychologist || modelData.name || "Запис № "+modelData.id }
                         Label { textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:root.summary(modelData) }
                         Flow {
                             Layout.fillWidth:true; spacing:8
@@ -236,7 +239,7 @@ Item {
                     columnSpacing:15;rowSpacing:14
                     Repeater {
                     id:fields
-                    model:form.visible ? (root.schemas[form.kind] || []).filter(f => !f.editOnly || form.action==="edit") : []
+                    model:form.visible ? (root.schemas[form.kind] || []).filter(f => (!f.editOnly || form.action==="edit") && (f.key!=="referral_source_details" || root.bridge.role!=="reception")) : []
                     delegate:ColumnLayout {
                         required property var modelData
                         readonly property var original:form.entry[modelData.key] ?? modelData.initial ?? ""
@@ -484,6 +487,7 @@ Item {
                                 text:"Категорія: "+(patientDialog.patient.category||"—")}
                             Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
                                 text:"Адреса: "+(patientDialog.patient.address||"—")}
+                            Label {textFormat:Text.PlainText;text:"Стать: "+(patientDialog.patient.sex||"—")}
                             Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
                                 text:"Джерело звернення: "+(patientDialog.patient.referral_source||"—")}
                         }
@@ -496,7 +500,7 @@ Item {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: !!patientDialog.lastConsultation.id && root.bridge.moduleEnabled("clinical")
+                        visible: root.bridge.role !== "reception" && !!patientDialog.lastConsultation.id && root.bridge.moduleEnabled("clinical")
                         Label { text: "Остання консультація"; font.bold: true; font.pixelSize: 17 }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText

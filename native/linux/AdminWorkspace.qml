@@ -7,6 +7,7 @@ Item {
     id: root
     objectName: "admin-workspace"
     required property var bridge
+    signal openShiftReports()
     property string section: "overview"
     property string searchText: ""
     readonly property var filteredRows: {
@@ -162,6 +163,7 @@ Item {
             {key:"phone", label:"Телефон"}, {key:"email", label:"Електронна пошта"},
             {key:"website", label:"Сайт"}, {key:"work_hours", label:"Години роботи"},
             {key:"director_name", label:"Керівник"}, {key:"head_name", label:"Завідувач"},
+            {key:"discharge_signatory", label:"Підписант виписок"},
             {key:"head_title", label:"Посада завідувача"}, {key:"document_footer", label:"Підвал документів"},
             {key:"connection_mode", label:"Підключення", options:[{key:"local",label:"Мережа центру"},{key:"vps",label:"VPS"}], initial:"local"},
             {key:"local_api_url", label:"HTTPS-адреса в мережі центру"}, {key:"vps_api_url", label:"HTTPS-адреса VPS"}
@@ -172,6 +174,7 @@ Item {
     CenterSettingsDialog { id:centerSettings; bridge:root.bridge }
     PrintableFormsDialog { id:printableForms; bridge:root.bridge }
     function select(key) {
+        if (key === "shift-reports") {root.openShiftReports();return}
         if (key === "updates") {updates.open();return}
         if (["license","modules","consent-policy"].includes(key)) {centerSettings.show(key);return}
         if (key === "forms") {printableForms.open();return}
@@ -204,7 +207,7 @@ Item {
     }
 
     function sectionIcon(key) {
-        const icons={overview:"grid",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
+        const icons={overview:"grid",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
         return icons[key] || "grid"
     }
     component Action: CareButton {}
@@ -311,6 +314,8 @@ Item {
                                 {key:"workflow",title:"Графік прийомів",info:"Розклад, зміни та доступ реєстратури"},
                                 {key:"forms",title:"Документи та шаблони",info:"PDF-бланки, згоди, виписки"},
                                 {key:"license",title:"Ліцензія",info:"Активація, сервер та строк"},
+                                {key:"modules",title:"Модулі",info:"Набір функцій для центру"},
+                                {key:"shift-reports",title:"Звіти змін",info:"Підсумки роботи працівників"},
                                 {key:"database",title:"Безпека та бекапи",info:"Сеанси, журнал дій, резервні копії"}
                             ]
                             delegate: Button {

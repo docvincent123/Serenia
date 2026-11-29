@@ -69,6 +69,11 @@ class Scenario(unittest.TestCase):
         code, result=self.call(method,path,body,self.tokens.get(role))
         self.assertEqual(code,status,result)
         return result
+    def file_shift_report(self, login, summary='Синтетичний підсумок'):
+        current = self.api(login, 'GET', '/api/shift-completion')
+        self.assertTrue(current['open'])
+        return self.api(login, 'POST', '/api/shift-completion',
+                        dict(shift_date=current['shift_date'], report_round=current['report_round'], summary=summary))
     def test_a01_module_restrictions_are_server_enforced(self):
         """Explicit denies are enforced by API, with no cross-role grant."""
         original_shift=self.api('admin','GET','/api/shift-day')
@@ -84,6 +89,7 @@ class Scenario(unittest.TestCase):
             'primary_service_code': 'rehabilitation',
         })
         uid = created['id']
+        patient = None
         def direct_sql(statement):
             return subprocess.check_output([
                 'psql', self.database, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', statement
@@ -108,8 +114,14 @@ class Scenario(unittest.TestCase):
             for endpoint in ['/api/patients/1/documents','/api/patients/1/draft',
                              '/api/patients/1/appointments','/api/operations/handover','/api/tv/candidates']:
                 self.assertEqual(self.call('GET',endpoint,token=token)[0],403,endpoint)
-            self.assertEqual(self.call('GET','/api/patients/1',token=token)[0],403,
-                             'Patient-detail projection must not expose private content when clinical is blocked')
+            patient = self.api('admin','POST','/api/patients',{
+                'name':'Тест обмеження карти', 'phone':'+380956780022', 'dob':'2000-01-02',
+                'category':'Інше', 'psychologist_id':3,
+            })
+            code, card = self.call('GET',f"/api/patients/{patient['id']}",token=token)
+            self.assertEqual(code, 200, card)
+            self.assertEqual(card['id'], patient['id'])
+            self.assertTrue({'consultations','assessments','documents','referral_source_details'}.isdisjoint(card))
             self.assertEqual(self.call('GET','/api/patient-directory',token=token)[0],200,
                              'Unrestricted patient-directory search must remain available')
             self.assertEqual(self.call('GET','/api/me',token=token)[0],200)
@@ -135,13 +147,54 @@ class Scenario(unittest.TestCase):
             self.assertEqual(entry['blocked_modules'],[])
         finally:
             self.api('admin','DELETE',f'/api/users/{uid}/sessions',{})
+            if patient:
+                direct_sql(f"DELETE FROM patients WHERE id={patient['id']}")
             direct_sql(f'DELETE FROM audit WHERE user_id={uid}; DELETE FROM users WHERE id={uid}')
             if not original_shift['open']:
+                self.file_shift_report('admin')
                 self.api('admin','POST','/api/shift-day',{'action':'close'})
                 for role in ['reception','psychologist','director']:
                     code,session=self.call('POST','/api/login',{'login':role,'password':self.passwords[role],'platform':'CI-'+role,'device_id':'ci-'+role,'device_name':'Synthetic device'})
                     self.assertEqual(code,200,session)
                     self.tokens[role]=session['token']
+
+    def test_zc_reception_can_register_and_view_only_administrative_data(self):
+        self.api('admin','POST','/api/shift-day',{'action':'open'})
+        patient = self.api('reception','POST','/api/patients',{
+            'name':'Реєстрація Рольова Тестова', 'phone':'+380956780023', 'dob':'2000-01-02',
+            'category':'Інше', 'psychologist_id':3, 'sex':'Жіноча', 'address':'Тестова адреса',
+            'referral_source':'Самозвернення',
+        })
+        path = f"/api/patients/{patient['id']}"
+        self.api('admin','PATCH',path,{'referral_source_details':'Private information'})
+        self.api('admin','POST',path+'/referrals',{'destination_type':'Консультація','reason':'Private referral'})
+        subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',
+                        f"UPDATE patient_courses SET reason='Private course' WHERE patient_id={patient['id']}"],
+                       check=True,stdout=subprocess.DEVNULL)
+        card = self.api('reception','GET',path)
+        self.assertEqual(card['address'], 'Тестова адреса')
+        self.assertEqual(card['sex'], 'Жіноча')
+        self.assertEqual(card['referral_source'], 'Самозвернення')
+        self.assertTrue({'consultations','assessments','admin_note','referral_source_details'}.isdisjoint(card))
+        self.assertNotIn('reason', card['courses'][0])
+        self.assertNotIn('outcome', self.api('reception','GET',path+'/courses')[0])
+        self.assertNotIn('reason', self.api('reception','GET',path+'/referrals')[0])
+        self.api('reception','GET',path+'/rehab-goals',status=403)
+        clinical_document = {
+            'document_type':'other', 'title':'Private document', 'content':'Private document text',
+            'status':'refused', 'signed_by_name':'Synthetic',
+        }
+        self.api('reception','POST',path+'/documents',clinical_document,status=403)
+        saved = self.api('admin','POST',path+'/documents',clinical_document)
+        self.assertNotIn(saved['id'], [doc['id'] for doc in self.api('reception','GET',path+'/documents')])
+        self.assertNotIn(saved['id'], [doc['id'] for doc in self.api('reception','GET',path)['documents']])
+        self.assertIn(saved['id'], [doc['id'] for doc in self.api('admin','GET',path+'/documents')])
+        self.api('reception','PATCH',path,{'address':'Інша адреса','referral_source_details':'Overwrite'})
+        self.assertEqual(self.api('admin','GET',path)['referral_source_details'], 'Private information')
+        self.assertEqual(self.api('psychologist','GET',path)['courses'][0]['reason'], 'Private course')
+        self.assertEqual(self.api('reception','GET',path)['address'], 'Інша адреса')
+        subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',
+                        f"DELETE FROM patients WHERE id={patient['id']}"],check=True,stdout=subprocess.DEVNULL)
 
     def test_a02_registration_requires_signed_paper_consents(self):
         old=self.api('admin','GET','/api/consent-policy')
@@ -256,7 +309,8 @@ class Scenario(unittest.TestCase):
             if other:sql(f'DELETE FROM audit WHERE user_id={other}; DELETE FROM users WHERE id={other}')
             self.api('admin','PATCH','/api/settings/workflow',{k:v for k,v in policy.items() if k!='id'})
             if not original_shift.get('open'):
-                sql("DELETE FROM reception_access WHERE access_date='"+day+"'; DELETE FROM shift_days WHERE shift_date='"+day+"'")
+                sql(f"DELETE FROM reception_access WHERE access_date='{day}'; "
+                    f"DELETE FROM shift_completion_reports WHERE shift_date='{day}'; DELETE FROM shift_days WHERE shift_date='{day}'")
 
     def test_a1_booking_receipt_and_rescheduling_slots(self):
         """A lost booking acknowledgement can be replayed without duplicate work."""
@@ -298,7 +352,8 @@ class Scenario(unittest.TestCase):
             if room:sql(f'DELETE FROM rooms WHERE id={room}')
             self.api('admin','PATCH','/api/settings/workflow',{k:v for k,v in policy.items() if k!='id'})
             if not original_shift.get('open'):
-                sql("DELETE FROM shift_days WHERE shift_date='"+dt.date.today().isoformat()+"'")
+                day = dt.date.today().isoformat()
+                sql(f"DELETE FROM shift_completion_reports WHERE shift_date='{day}'; DELETE FROM shift_days WHERE shift_date='{day}'")
 
     def test_a_local_desktop_cors(self):
         for method in ('GET','OPTIONS'):
@@ -747,7 +802,7 @@ class Scenario(unittest.TestCase):
         self.assertEqual(docs[0]['center_email_snapshot'],'test@example.com')
 
         scan_image=docs[0]['signature_data']
-        paper={'document_type':'other','title':'Паперовий документ','content':'Перевірений текст',
+        paper={'document_type':'service_refusal','title':'Паперовий документ','content':'Перевірений текст',
                'status':'signed','signed_by_name':'Тестовий Пацієнт','signature_data':'',
                'source':'paper_scan','scan_data':scan_image,'original_data':scan_image,'paper_signed':True}
         for change in ({'paper_signed':False},{'paper_signed':'yes'},{'scan_data':''},
@@ -934,6 +989,10 @@ class Scenario(unittest.TestCase):
         self.assertFalse(self.api(admin,'GET','/api/shift-readiness')['ready'])
         self.api(psy,'POST','/api/mobile-status',{'version_code':34,'version_name':'3.2.0','pending_count':0,'blocked_count':0,'error_code':''})
         self.assertTrue(self.api(admin,'GET','/api/shift-readiness')['ready'])
+        saved_report=self.file_shift_report(admin)
+        self.file_shift_report(rec,'Підсумок реєстратури за першу зміну')
+        staff_history = self.api(rec,'GET','/api/shift-completion/history')
+        self.assertEqual([r['role'] for r in staff_history], ['reception'])
         closed=self.api(admin,'POST','/api/shift-day',{'action':'close'})
         self.assertTrue(closed['sessions_terminated'])
         self.assertTrue(closed['backup_queued'])
@@ -962,6 +1021,12 @@ class Scenario(unittest.TestCase):
         self.tokens[psy]=psy_auth['token']
         self.api(psy,'GET','/api/patients',status=423)
         self.api(admin,'POST','/api/shift-day',{'action':'open'})
+        next_shift = self.api(admin,'GET','/api/shift-completion')
+        self.assertGreater(next_shift['report_round'],saved_report['report_round'])
+        self.assertIsNone(next_shift['own']['submitted_at'])
+        self.api(admin,'POST','/api/shift-completion',{
+            'shift_date':saved_report['shift_date'], 'report_round':saved_report['report_round'], 'summary':'Старий звіт'
+        },status=409)
         self.assertEqual(len(self.api(psy,'GET',f'/api/patients/{pid}')['consultations']),3)
         # Successful logins behind one reverse proxy must not exhaust the failure quota.
         self.api(psy,'POST','/api/logout',{})
@@ -1037,14 +1102,20 @@ class Scenario(unittest.TestCase):
     def test_x2_shift_binding_survives_midnight_until_explicit_close(self):
         self.api('admin','POST','/api/shift-day',{'action':'open'})
         yesterday=(dt.date.today()-dt.timedelta(days=1)).isoformat()
-        subprocess.check_call(['psql',self.database,'-v','ON_ERROR_STOP=1','-c',f"DELETE FROM shift_days WHERE shift_date='{yesterday}'; UPDATE shift_days SET shift_date='{yesterday}' WHERE shift_date=current_date::text;"])
+        subprocess.check_call(['psql',self.database,'-v','ON_ERROR_STOP=1','-c',f"DELETE FROM shift_completion_reports WHERE shift_date IN ('{yesterday}',current_date::text); DELETE FROM shift_days WHERE shift_date='{yesterday}'; UPDATE shift_days SET shift_date='{yesterday}' WHERE shift_date=current_date::text;"])
         self.api('admin','POST','/api/users',{'name':'Нічний Психолог','login':'нічний_психолог','password':'3','role':'psychologist'})
         code,auth=self.call('POST','/api/login',{'login':'нічний_психолог','password':'3','platform':'Android','device_id':'night-shift-phone'})
         self.assertEqual(code,200,auth);self.assertTrue(auth['user']['shift_bound']);self.assertEqual(auth['user']['shift_date'],yesterday)
         code,shift=self.call('GET','/api/shift-day',token=auth['token']);self.assertEqual(code,200);self.assertEqual(shift['shift_date'],yesterday)
         self.prepare_synthetic_shift_close(yesterday)
+        self.file_shift_report('admin')
+        self.api('admin','POST','/api/shift-day',{'action':'close'},status=409)
+        code, report = self.call('POST','/api/shift-reports',{'shift_date':yesterday,'summary':'Нічний звіт'},auth['token'])
+        self.assertEqual(code,200,report)
         self.api('admin','POST','/api/shift-day',{'action':'close'})
         self.assertEqual(self.call('GET','/api/me',token=auth['token'])[0],401)
+        history = self.api('admin','GET',f'/api/shift-completion/history?from={yesterday}&to={yesterday}')
+        self.assertEqual(sum(row['summary']=='Нічний звіт' for row in history), 1)
         self.api('admin','POST','/api/shift-day',{'action':'open'})
 
     def test_x_shift_device_binding_short_ukrainian_login_and_profile(self):
@@ -1068,6 +1139,7 @@ class Scenario(unittest.TestCase):
         self.assertEqual(self.call('GET','/api/me',token=again['token'])[1]['server_name'],'Додатковий')
         # Synthetic installation: complete readiness so the real close endpoint can run.
         self.prepare_synthetic_shift_close(dt.date.today().isoformat())
+        self.file_shift_report('admin')
         self.api('admin','POST','/api/shift-day',{'action':'close'})
         self.assertEqual(self.call('GET','/api/me',token=again['token'])[0],401)
         self.api('admin','POST','/api/shift-day',{'action':'open'})

@@ -82,7 +82,7 @@ J patientRequests(DB& db, const J& user, const std::string& method, int patientI
     }
     const auto services = db.query("SELECT name FROM center_services WHERE code=? AND active", {service});
     check(!services.empty(), "Оберіть активний напрямок центру", 422);
-    const auto center = db.query("SELECT center_name,department_name,address,phone FROM center_settings WHERE id=1")[0];
+    const auto center = db.query("SELECT center_name,department_name,address,phone,email,document_footer FROM center_settings WHERE id=1")[0];
     J snapshot = {{"template_version",1},{"patient_no",patient["patient_no"]},{"patient_name",patient["name"]},
         {"dob",patient["dob"]},{"service",services[0]["name"]},{"center",center}};
     const auto row = db.query(

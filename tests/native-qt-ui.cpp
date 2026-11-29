@@ -70,7 +70,16 @@ int main(int argc,char **argv){
         verify((lookup("objectName","homepage-welcome")!=nullptr)==(name=="Головна"),"Greeting visible outside home page");};
     verify(lookup("objectName","homepage-welcome"),"Homepage greeting missing");
     verify(bridge.notice().isEmpty(),"Greeting leaked into global status");
-    verify(lookup("objectName","dashboard-day"),"Reception workday date missing");
+    auto *workday = lookup("objectName","dashboard-day");
+    verify(workday && workday->property("text").toString().startsWith("Сьогодні, ")
+        && !workday->property("text").toString().contains("[object Object]"), "Invalid workday date");
+    page("Календар");
+    auto *calendarDate = lookup("objectName","calendar-date-field");
+    auto *calendarList = lookup("objectName","calendar-list-switch");
+    verify(calendarDate && calendarList &&
+        !calendarDate->mapRectToScene(calendarDate->boundingRect()).intersects(calendarList->mapRectToScene(calendarList->boundingRect())),
+        "Calendar controls overlap");
+    page("Головна");
     verify(lookup("objectName","care-global-search")&&lookup("objectName","quick-add-patient"),"Reception dashboard controls missing");
     verify(lookup("objectName","care-brand-mark"),"Care brand mark missing");
     verify(waitFor([&]{return lookup("text","Бракує згоди")!=nullptr;}),"Today's pending consent indicator missing");
@@ -116,9 +125,9 @@ int main(int argc,char **argv){
     verify(categoryPopup->property("visible").toBool(),"Category popup did not open");
     QMetaObject::invokeMethod(categoryPopup,"close");pump();
     registrationName->setProperty("text",QStringLiteral("Збіг у реєстрі"));
-    auto *registrationBirth=lookup("placeholderText","РРРР-ММ-ДД");
+    auto *registrationBirth=lookup("objectName","registration-birth-date");
     verify(registrationBirth,"Missing date of birth field");
-    registrationBirth->setProperty("text",QStringLiteral("2000-01-02"));
+    registrationBirth->setProperty("text",QStringLiteral("02.01.2000"));
     verify(waitFor([&]{return lookup("text","Можливі збіги в реєстрі")!=nullptr;}),"Duplicate preview missing");
     click("Скасувати");
     page("Передача зміни");verify(lookup("text","Завдання наступній зміні"),"Handover row missing");click("+ Додати");
@@ -130,6 +139,8 @@ int main(int argc,char **argv){
     bridge.exportAppointmentTicket(QUrl::fromLocalFile(ticketPath));
     QFile ticket(ticketPath);
     verify(ticket.open(QIODevice::ReadOnly) && ticket.read(5)=="%PDF-","Next appointment ticket not a PDF");
+    verify(!lookup("objectName","patient-tab-clinical")&&!lookup("objectName","patient-tab-rehab"),
+        "Reception can open clinical patient tabs");
     clickObject("patient-tab-visits");
     verify(lookup("text","Історія та майбутні прийоми"),"Visit timeline tab not visible");
     clickObject("patient-visits-history");
@@ -185,6 +196,14 @@ int main(int argc,char **argv){
     bridge.registerWithConsents(registration,signatures,false);verify(waitFor([&]{return registered==21;}),"Registration did not attach signed scans");
     click("Записати на прийом");auto *kind=lookup("objectName","booking-kind");verify(kind,"Booking type selector missing");kind->setProperty("currentIndex",4);pump();verify(lookup("text","+ Учасник"),"Group participant selector missing");click("Закрити");
     page("Виклик на табло");verify(!lookup("text","Архів"),"Reception can access archive");
+    click("Звіт за зміну");
+    verify(waitFor([&]{return lookup("objectName","shift-report-summary")!=nullptr;}),"Reception shift report form missing");
+    lookup("objectName","shift-report-summary")->setProperty("text",QStringLiteral("Підсумок роботи реєстратури"));
+    clickObject("submit-shift-report");
+    verify(waitFor([&]{return !bridge.shiftCompletion().value("own").toMap().value("submitted_at").toString().isEmpty();}),
+        "Reception's shift report was not recorded");
+    click("Закрити");
+    page("Звіти змін");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/archive.png");
     bridge.logout();bridge.login("director","test");verify(waitFor([&]{return bridge.role()=="director";}),"Director login failed");pump();
     verify(!lookup("text","Пацієнти")&&!lookup("text","Телефони"),"Director sees confidential modules");page("Супервізії");click("+ Додати");verify(lookup("objectName","scheduled_at"),"Supervision form missing");click("Скасувати");page("Повідомлення");click("+ Додати");verify(lookup("objectName","body"),"Message editor missing");click("Скасувати");page("Навантаження");

@@ -99,17 +99,17 @@ ApplicationWindow {
         if (["Головна","Адміністрування"].includes(page)) return "ОГЛЯД"
         if (["Прийоми","Календар","Лист очікування","Передача зміни"].includes(page)) return "РОБОЧИЙ ДЕНЬ"
         if (["Пацієнти","Сім’ї","Архів","Архів зміни","Виписки"].includes(page)) return "ПАЦІЄНТИ ТА ДОКУМЕНТИ"
-        if (["Психологи","Супервізії","Навантаження","Звіти"].includes(page)) return "КОМАНДА"
+        if (["Психологи","Супервізії","Навантаження","Звіти","Звіти змін"].includes(page)) return "КОМАНДА"
         return "КОМУНІКАЦІЇ ТА СИСТЕМА"
     }
     readonly property var navigation: {
         const pages = api.role === "director"
-            ? ["Головна","Психологи","Навантаження","Супервізії","Виписки","Архів зміни","Повідомлення"]
+            ? ["Головна","Психологи","Навантаження","Супервізії","Виписки","Архів зміни","Звіти змін","Повідомлення"]
             : api.role === "reception"
-            ? ["Головна","Календар","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Виклик на табло"]
+            ? ["Головна","Календар","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
             : api.role === "psychologist"
-            ? ["Головна","Архів зміни"]
-            : ["Головна","Адміністрування","Прийоми","Календар","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
+            ? ["Головна","Архів зміни","Звіти змін"]
+            : ["Головна","Адміністрування","Прийоми","Календар","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
         const filtered = pages.filter(function(page){ return root.pageAllowed(page) })
         const groups = []
         let last = ""
@@ -167,7 +167,7 @@ ApplicationWindow {
     property var bookingOriginal: ({})
     property var waitingOriginal: ({})
     property var bookingParticipants: []
-    readonly property var operationPages: ({"Передача зміни":"handover","Лист очікування":"waiting","Сім’ї":"families","Архів":"archive","Архів зміни":"shiftArchive","Супервізії":"supervisions","Повідомлення":"messages","Навантаження":"workload","Звіти":"reports","Виклик на табло":"tv","Телефони":"devices","Синхронізація":"recovery"})
+    readonly property var operationPages: ({"Передача зміни":"handover","Лист очікування":"waiting","Сім’ї":"families","Архів":"archive","Архів зміни":"shiftArchive","Супервізії":"supervisions","Повідомлення":"messages","Навантаження":"workload","Звіти":"reports","Звіти змін":"shiftReports","Виклик на табло":"tv","Телефони":"devices","Синхронізація":"recovery"})
     property string calendarDay: today
     property string visitQuery: ""
     property string visitFilter: "all"
@@ -204,7 +204,7 @@ ApplicationWindow {
     })
     property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property string calendarLabel: (calendarDay === today ? "Сьогодні, " : "") +
-        Qt.locale("uk_UA").toString(new Date(calendarDay + "T12:00:00"), "d MMMM")
+        api.localizedDay(calendarDay)
 
     readonly property var bookableSlots: api.availableSlots.filter(slot => !waitingOriginal.id ||
         bookingDate.text >= waitingOriginal.date_from && bookingDate.text <= waitingOriginal.date_to &&
@@ -222,6 +222,7 @@ ApplicationWindow {
     }
     function pageAllowed(next) {
         if (next === "Архів") return api.adminEdition && api.role === "admin"
+        if (next === "Звіти змін") return api.workspaceAllowed("shiftReports")
         if (next === "Архів зміни") return api.workspaceAllowed("shiftArchive")
         if (next === "Адміністрування") return api.adminEdition && api.role === "admin"
         if (root.clinician) return next === "Головна"
@@ -397,7 +398,7 @@ ApplicationWindow {
     }
 
     function pageIcon(page) {
-        const icons = {"Головна":"home","Адміністрування":"settings","Прийоми":"calendar","Календар":"calendar","Лист очікування":"people","Пацієнти":"patient","Сім’ї":"family","Архів":"archive","Архів зміни":"archive","Передача зміни":"swap","Психологи":"people","Супервізії":"shield","Повідомлення":"message","Звіти":"chart","Навантаження":"chart","Виписки":"file","Виклик на табло":"grid","Телефони":"phone","Синхронізація":"update","Сервер":"server"}
+        const icons = {"Головна":"home","Адміністрування":"settings","Прийоми":"calendar","Календар":"calendar","Лист очікування":"people","Пацієнти":"patient","Сім’ї":"family","Архів":"archive","Архів зміни":"archive","Передача зміни":"swap","Психологи":"people","Супервізії":"shield","Повідомлення":"message","Звіти":"chart","Звіти змін":"file","Навантаження":"chart","Виписки":"file","Виклик на табло":"grid","Телефони":"phone","Синхронізація":"update","Сервер":"server"}
         return icons[page] || "grid"
     }
     component SolviaButton: Button {
@@ -604,7 +605,7 @@ ApplicationWindow {
                     Item { Layout.fillHeight: true }
                     Label {
                         Layout.fillWidth: true
-                        text: Qt.application.version || "3.13.0+182048"
+                        text: Qt.application.version || "3.13.0+182049"
                         color: "#C6D2E3"; font.pixelSize: 12
                     }
                 }
@@ -751,9 +752,13 @@ ApplicationWindow {
                         color: root.muted; font.pixelSize: 11; wrapMode: Text.WordWrap
                     }
                     SolviaButton {
+                        Layout.fillWidth: true; visible: api.shift.open === true; enabled: !api.working
+                        text: "Звіт за зміну"; onClicked: closeShiftDialog.show(false)
+                    }
+                    SolviaButton {
                         Layout.fillWidth: true; visible: api.role === "admin"; enabled: !api.working
                         text: api.shift.open ? "Закрити зміну" : "Відкрити зміну"
-                        onClicked: api.shift.open ? closeShiftDialog.open() : api.setShift(true)
+                        onClicked: api.shift.open ? closeShiftDialog.show(true) : api.setShift(true)
                     }
                 }
             }
@@ -831,6 +836,7 @@ ApplicationWindow {
                 visible: root.page === "Адміністрування" && api.adminEdition && api.authenticated
                 Layout.fillWidth: true; Layout.fillHeight: true
                 bridge: api
+                onOpenShiftReports: root.showPage("Звіти змін")
             }
             OperationsWorkspace {
                 id: operations
@@ -859,7 +865,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true; visible: !!text; wrapMode: Text.WordWrap
                                 text: root.clinician && root.page === "Головна"
-                                      ? Qt.locale("uk_UA").toString(new Date(), "dddd, d MMMM yyyy") : root.pageDescriptions[root.page] || ""
+                                      ? api.localizedDay(root.today) : root.pageDescriptions[root.page] || ""
                                 color: root.muted; font.pixelSize: 13
                             }
                         }
@@ -1345,19 +1351,23 @@ ApplicationWindow {
                         Panel {
                             Layout.fillWidth: true
                             panelContent: [
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    SolviaButton { text: "‹"; Accessible.name: "Попередній день"; implicitWidth: 42; onClicked: root.stepCalendar(-1) }
+                                Flow {
+                                    objectName: "calendar-toolbar"
+                                    Layout.fillWidth: true; spacing: 8
+                                    SolviaButton { text: "‹"; Accessible.name: "Попередній день"; width: 40; leftPadding: 5; rightPadding: 5; onClicked: root.stepCalendar(-1) }
                                     CareField {
-                                        id: calendarField; text: root.calendarDay; inputMask: "9999-99-99"
-                                        Accessible.name: "Дата календаря"; Layout.preferredWidth: 118
+                                        id: calendarField; objectName: "calendar-date-field"; text: root.calendarDay; inputMask: "9999-99-99"
+                                        Accessible.name: "Дата календаря"; width: 120; height: 36
                                         onEditingFinished: root.changeCalendar(text)
                                     }
-                                    SolviaButton { text: "›"; Accessible.name: "Наступний день"; implicitWidth: 42; onClicked: root.stepCalendar(1) }
-                                    SolviaButton { text: "Сьогодні"; onClicked: root.changeCalendar(root.today) }
-                                    Item { Layout.fillWidth: true }
-                                    SolviaButton { text: "Список"; visible: root.registeringStaff; onClicked: root.showPage(api.role === "reception" ? "Головна" : "Прийоми") }
-                                    Label { textFormat:Text.PlainText; text: "Прийомів: " + api.appointments.length; color: root.muted }
+                                    SolviaButton { text: "›"; Accessible.name: "Наступний день"; width: 40; leftPadding: 5; rightPadding: 5; onClicked: root.stepCalendar(1) }
+                                    SolviaButton { text: "Сьогодні"; width: 96; onClicked: root.changeCalendar(root.today) }
+                                    SolviaButton {
+                                        objectName: "calendar-list-switch"
+                                        text: "Список"; width: 94; visible: root.registeringStaff
+                                        onClicked: root.showPage(api.role === "reception" ? "Головна" : "Прийоми")
+                                    }
+                                    Label { text: "Прийомів: " + api.appointments.length; topPadding: 9; color: root.muted }
                                 }
                             ]
                         }
@@ -1505,11 +1515,10 @@ ApplicationWindow {
         onAccepted:api.assignPsychologist(root.pendingStaffId,false)
         Label { textFormat:Text.PlainText; text:"За наявності незавершених прийомів сервер заблокує цю дію."; wrapMode:Text.WordWrap }
     }
-    Dialog {
-        id:closeShiftDialog; title:"Закрити робочу зміну?"; modal:true; anchors.centerIn:Overlay.overlay
-        standardButtons:Dialog.Yes|Dialog.Cancel
-        onAccepted:api.setShift(false)
-        Label { textFormat:Text.PlainText; text:"Сервер перевірить незавершені консультації та синхронізацію телефонів."; wrapMode:Text.WordWrap }
+    ShiftCompletionDialog {
+        id: closeShiftDialog
+        bridge: api
+        onEndPersonalShift: root.signOut()
     }
     Dialog {
         id: connectionDialog
@@ -1894,7 +1903,7 @@ ApplicationWindow {
             id: profileScroll; clip:true; contentWidth:availableWidth
             ColumnLayout {
             width:profileScroll.availableWidth; spacing:10
-            Label { text:"Версія 3.13 · build 182048"; font.bold:true; color:root.muted }
+            Label { text:"Версія 3.13 · build 182049"; font.bold:true; color:root.muted }
             Flow {
                 Layout.fillWidth: true; spacing: 6
                 SolviaButton { text:"Оновлення програми"; enabled:!api.working; onClicked:clientUpdateDialog.open() }
@@ -1965,7 +1974,7 @@ ApplicationWindow {
             id:clientUpdateScroll;clip:true;contentWidth:availableWidth
             ColumnLayout {
                 width:clientUpdateScroll.availableWidth;spacing:14
-                Label { text:"Установлено: 3.13 · build 182048";font.bold:true }
+                Label { text:"Установлено: 3.13 · build 182049";font.bold:true }
                 Label { text:api.clientUpdate.version ? "Пакет сервера: "+api.clientUpdate.version : "Пакета ще немає або перевірка триває…";Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:api.clientUpdate.release_notes || "";textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:"Пакет завантажується із сервера центру та перевіряється за SHA-256. Перед установкою збережіть роботу й закрийте програму.";Layout.fillWidth:true;wrapMode:Text.WordWrap }

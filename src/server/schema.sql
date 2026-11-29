@@ -923,3 +923,18 @@ ALTER TABLE shift_handover ADD COLUMN IF NOT EXISTS accepted_by BIGINT REFERENCE
 ALTER TABLE shift_handover ADD COLUMN IF NOT EXISTS accepted_at TEXT;
 ALTER TABLE shift_handover DROP CONSTRAINT IF EXISTS shift_handover_state_check;
 ALTER TABLE shift_handover ADD CONSTRAINT shift_handover_state_check CHECK(state IN ('open','accepted','resolved'));
+
+-- Track each occurrence of a shift, including a reopening on the same day.
+ALTER TABLE shift_days ADD COLUMN IF NOT EXISTS report_round INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS shift_completion_reports (
+  shift_date TEXT NOT NULL REFERENCES shift_days(shift_date),
+  report_round INTEGER NOT NULL,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  incidents TEXT NOT NULL DEFAULT '',
+  handover TEXT NOT NULL DEFAULT '',
+  submitted_at TEXT,
+  PRIMARY KEY(shift_date, report_round, user_id)
+);

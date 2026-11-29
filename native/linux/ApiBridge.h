@@ -12,6 +12,7 @@
 
 class ApiBridge final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap shiftCompletion READ shiftCompletion NOTIFY shiftCompletionChanged)
     Q_PROPERTY(QVariantList patientMatches READ patientMatches NOTIFY patientMatchesChanged)
     Q_PROPERTY(QVariantList waitingSuggestions READ waitingSuggestions NOTIFY waitingSuggestionsChanged)
     Q_PROPERTY(bool waitingSuggestionsLoading READ waitingSuggestionsLoading NOTIFY waitingSuggestionsChanged)
@@ -93,6 +94,7 @@ public:
     QVariantList intakeRequests() const { return intakeRequests_; }
     QVariantList intakeServices() const { return intakeServices_; }
     Q_INVOKABLE void copyWorkstationCode();
+    Q_INVOKABLE void copyLicenseServerId();
     QVariantList patientMatches() const { return patientMatches_; }
     QVariantList waitingSuggestions() const { return waitingSuggestions_; }
     bool waitingSuggestionsLoading() const { return waitingSuggestionsLoading_; }
@@ -241,6 +243,10 @@ public:
     Q_INVOKABLE void loadPatientPage(int page);
     Q_INVOKABLE void markArrived(int appointmentId, int patientId);
     Q_INVOKABLE void setShift(bool open);
+    Q_INVOKABLE void loadShiftCompletion();
+    Q_INVOKABLE void submitShiftCompletion(const QVariantMap &fields);
+    Q_INVOKABLE QString localizedDay(const QString &date) const;
+    QVariantMap shiftCompletion() const { return shiftCompletion_; }
     Q_INVOKABLE void assignPsychologist(int id, bool onShift);
     Q_INVOKABLE void bookParticipants(const QVariantList &patientIds, int psychologistId, int roomId, const QString &date, const QString &start, const QString &end, const QString &kind);
     Q_INVOKABLE void book(int patientId, int psychologistId, int roomId,
@@ -250,6 +256,7 @@ public:
                                      const QString &dob, const QString &category,
                                      int psychologistId, bool bookAfter);
 signals:
+    void shiftCompletionChanged();
     void exitReady();
     void clinicalDraftsChanged();
     void patientMatchesChanged();
@@ -337,7 +344,7 @@ private:
     bool connected_ = false, working_ = false, rosterSupported_ = false, rosterConfigured_ = false;
     QString rosterDate_, calendarDate_;
     int calendarGeneration_ = 0;
-    QVariantMap shift_, overview_, system_;
+    QVariantMap shift_, overview_, system_, shiftCompletion_;
     QStringList blockedModules_;
     QVariantList visits_, patients_, appointments_, roster_, psychologists_, rooms_;
     int refreshPending_ = 0;

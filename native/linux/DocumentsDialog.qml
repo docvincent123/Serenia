@@ -5,6 +5,11 @@ import QtQuick.Layouts
 
 Dialog {
     id:root
+    readonly property var documentTypes: {
+        const types = ["Інформована згода", "Обробка персональних даних", "Правила центру", "Сімейна згода", "Відмова від послуг"]
+        if (bridge.role !== "reception") types.push("Інший документ")
+        return types
+    }
     required property var bridge
     property bool viewing:false
     property url scanFile:""
@@ -45,7 +50,7 @@ Dialog {
                     onActivated:function(index){if(index>0){const entry=root.bridge.documentTemplates[index-1];docTitle.text=entry.title;content.text=entry.content}}
                 }
                 Label { textFormat:Text.PlainText; text:"Тип документа" }
-                CareComboBox { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:type; Layout.fillWidth:true; model:["Інформована згода","Обробка персональних даних","Правила центру","Сімейна згода","Відмова від послуг","Інший документ"] }
+                CareComboBox { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:type; Layout.fillWidth:true; model:root.documentTypes }
                 Label { textFormat:Text.PlainText; text:"Назва *" }
                 CareTextField { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:docTitle; Layout.fillWidth:true; placeholderText:"Назва документа"; selectByMouse:true; maximumLength:200 }
                 Label { textFormat:Text.PlainText; text:"Текст документа" }
