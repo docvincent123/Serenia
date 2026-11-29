@@ -10,6 +10,8 @@ cases={
  '/api/patients/1':'patients','/api/patient-directory':'patients','/api/families':'patients',
  '/api/patients/1/documents':'documents','/api/document-templates':'documents','/api/discharges/1/workflow':'documents',
  '/api/patients/1/draft':'clinical','/api/consultations/1/addenda':'clinical',
+ '/api/clinical/desktop-draft-key':'clinical','/api/patients/possible-matches':'patients',
+ '/api/operations/handover-overdue':'appointments',
  '/api/patients/1/rehab-goals':'rehabilitation','/api/rehab-goals/1':'rehabilitation',
  '/api/patients/1/referrals':'rehabilitation','/api/referrals/1':'rehabilitation','/api/courses/1':'rehabilitation',
  '/api/patients/1/appointments':'appointments','/api/operations/handover':'appointments','/api/tv/call':'appointments',

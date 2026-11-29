@@ -893,3 +893,48 @@ INSERT INTO center_consent_templates(document_type,title,required) VALUES
 ALTER TABLE patient_documents ADD COLUMN IF NOT EXISTS consent_version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE patient_documents ADD COLUMN IF NOT EXISTS registration_reference TEXT NOT NULL DEFAULT '';
 ALTER TABLE patient_documents ADD COLUMN IF NOT EXISTS patient_identity_hash TEXT NOT NULL DEFAULT '';
+
+-- Per-account permissions. An empty workstation hash leaves clinical access on Android.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS desktop_device_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS shift_archive_access BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE consultations ADD COLUMN IF NOT EXISTS shift_date TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_consultations_shift_date ON consultations(shift_date,psychologist_id);
+
+CREATE TABLE IF NOT EXISTS patient_requests(
+ id BIGSERIAL PRIMARY KEY,
+ patient_id BIGINT NOT NULL REFERENCES patients(id),
+ created_by BIGINT NOT NULL REFERENCES users(id),
+ client_key TEXT NOT NULL,
+ service_code TEXT NOT NULL REFERENCES center_services(code),
+ snapshot TEXT NOT NULL,
+ created TEXT NOT NULL,
+ UNIQUE(patient_id,created_by,client_key)
+);
+CREATE INDEX IF NOT EXISTS idx_patient_requests_patient ON patient_requests(patient_id,id DESC);
+
+-- Desktop drafts stay encrypted on disk. A per-account key is available only
+-- through an authenticated session on the currently approved workstation.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS desktop_workstation_hash TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS desktop_draft_keys (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  secret TEXT NOT NULL CHECK(char_length(secret)=64)
+);
+ALTER TABLE shift_handover ADD COLUMN IF NOT EXISTS accepted_by BIGINT REFERENCES users(id);
+ALTER TABLE shift_handover ADD COLUMN IF NOT EXISTS accepted_at TEXT;
+ALTER TABLE shift_handover DROP CONSTRAINT IF EXISTS shift_handover_state_check;
+ALTER TABLE shift_handover ADD CONSTRAINT shift_handover_state_check CHECK(state IN ('open','accepted','resolved'));
+
+-- Track each occurrence of a shift, including a reopening on the same day.
+ALTER TABLE shift_days ADD COLUMN IF NOT EXISTS report_round INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS shift_completion_reports (
+  shift_date TEXT NOT NULL REFERENCES shift_days(shift_date),
+  report_round INTEGER NOT NULL,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  incidents TEXT NOT NULL DEFAULT '',
+  handover TEXT NOT NULL DEFAULT '',
+  submitted_at TEXT,
+  PRIMARY KEY(shift_date, report_round, user_id)
+);

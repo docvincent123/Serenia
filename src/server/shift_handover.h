@@ -1,16 +1,24 @@
 #pragma once
 // Operational handover: deliberately excludes patient records and private
-// consultation content. Access is limited to reception and administrators.
+// consultation content. Reception and administrators manage tasks. The medical
+// director sees the outstanding tasks from previous shifts.
 J shiftHandover(DB&db,const J&u,const httplib::Request&r,const J&body){
-    allow(u,{"admin","reception"});
     const auto &path=r.path;
-    if(path=="/api/operations/handover"){
+    const bool overdue=path=="/api/operations/handover-overdue";
+    if(overdue){
+        allow(u,{"director"});
+        check(r.method=="GET","Доступ лише до перегляду передачі зміни",405);
+    }else allow(u,{"admin","reception"});
+    if(overdue||path=="/api/operations/handover"){
         if(r.method=="GET"){
+            const std::string where=overdue ?
+                "WHERE h.state IN ('open','accepted') AND h.shift_date<COALESCE((SELECT max(shift_date) FROM shift_days WHERE closed_at IS NULL),?) " : "";
             return db.query("SELECT h.id,h.shift_date,h.summary,h.priority,h.state,h.created_at,"
-                "u.name created_by,coalesce(c.name,'') resolved_by,h.resolved_at "
+                "u.name created_by,coalesce(a.name,'') accepted_by,h.accepted_by accepted_by_id,h.accepted_at,coalesce(c.name,'') resolved_by,h.resolved_at "
                 "FROM shift_handover h JOIN users u ON u.id=h.created_by "
-                "LEFT JOIN users c ON c.id=h.resolved_by "
-                "ORDER BY (CASE WHEN h.state='open' THEN 0 ELSE 1 END),h.id DESC LIMIT 100");
+                "LEFT JOIN users a ON a.id=h.accepted_by LEFT JOIN users c ON c.id=h.resolved_by "+where+
+                "ORDER BY (CASE WHEN h.state='resolved' THEN 1 ELSE 0 END),h.id DESC LIMIT 100",
+                overdue?J::array({now().substr(0,10)}):J::array());
         }
         check(r.method=="POST","Метод не дозволений",405);
         const auto summary=str(body,"summary",300);
@@ -40,15 +48,23 @@ J shiftHandover(DB&db,const J&u,const httplib::Request&r,const J&body){
     }
     check(std::regex_match(path,std::regex("/api/operations/handover/[0-9]+")),"Невідомий запис",404);
     check(r.method=="PATCH","Метод не дозволений",405);
-    check(str(body,"state",16)=="resolved","Дозволено лише завершення завдання",400);
+    const auto state=str(body,"state",16);
+    check(state=="accepted"||state=="resolved","Некоректний статус завдання",400);
     const int id=std::stoi(path.substr(std::string("/api/operations/handover/").size()));
-    const auto rows=db.query("UPDATE shift_handover SET state='resolved',resolved_by=?,resolved_at=? "
-        "WHERE id=? AND state='open' RETURNING id",{u["id"],now(),id});
-    if(rows.empty()){
-        const auto existing=db.query("SELECT state FROM shift_handover WHERE id=?",{id});
-        check(!existing.empty(),"Завдання не знайдено",404);
-        check(false,"Завдання вже завершено",409);
+    const auto current=db.query("SELECT state,accepted_by FROM shift_handover WHERE id=? FOR UPDATE",{id});
+    check(!current.empty(),"Завдання не знайдено",404);
+    const auto &task=current[0];
+    if(state=="accepted"&&task["state"]==state&&task["accepted_by"]==u["id"])
+        return {{"id",id},{"state",state}};
+    if(state=="accepted"){
+        check(task["state"]=="open","Завдання вже прийнято або завершено іншим працівником",409);
+        db.query("UPDATE shift_handover SET state='accepted',accepted_by=?,accepted_at=? WHERE id=?",{u["id"],now(),id});
+    }else{
+        check(task["state"]!="resolved","Завдання вже завершено",409);
+        check(task["state"]=="open"||task["accepted_by"]==u["id"]||u["role"]=="admin",
+              "Завершити завдання може відповідальний або адміністратор",403);
+        db.query("UPDATE shift_handover SET state='resolved',resolved_by=?,resolved_at=? WHERE id=?",{u["id"],now(),id});
     }
-    audit(db,u,"resolve","shift_handover",id);
-    return {{"id",id},{"state","resolved"}};
+    audit(db,u,state=="accepted"?"accept":"resolve","shift_handover",id);
+    return {{"id",id},{"state",state}};
 }

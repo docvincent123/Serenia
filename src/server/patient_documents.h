@@ -1,4 +1,25 @@
 #pragma once
+
+// Administrative document types visible to reception staff.
+std::string registrationDocumentFilter(const J &user) {
+    return user["role"]=="reception" ?
+        " AND d.document_type IN ('informed_consent','data_processing','center_rules','family_consent','service_refusal')" : "";
+}
+
+J patientCourseList(DB &db, const J &user, int patientId) {
+    const bool reception=user["role"]=="reception";
+    return db.query(std::string("SELECT ")+(reception?"c.id,c.course_no,c.psychologist_id,c.started_at,c.ended_at,c.status":"c.*")+
+    ",ps.name psychologist,cb.name created_by_name FROM patient_courses c JOIN users ps ON ps.id=c.psychologist_id "
+    "LEFT JOIN users cb ON cb.id=c.created_by WHERE c.patient_id=? ORDER BY c.course_no DESC",{patientId});
+}
+
+J patientReferralList(DB &db, const J &user, int id) {
+    const auto fields=user["role"]=="reception"?
+        "r.id,r.patient_id,r.destination_type,r.destination_name,r.status,r.created":"r.*";
+    return db.query(std::string("SELECT ")+fields+",us.name created_by_name FROM patient_referrals r "
+                    "JOIN users us ON us.id=r.created_by WHERE r.patient_id=? ORDER BY r.id DESC",{id});
+}
+
 J savePatientDocument(DB&db,const J&u,int pid,const J&b){
  auto patient=getPatient(db,u,pid);
  const int consentVersion=b.value("consent_version",0);
@@ -9,6 +30,7 @@ J savePatientDocument(DB&db,const J&u,int pid,const J&b){
   check(matched,"Згода має відповідати затвердженій версії центру",409);
  }
 auto type=str(b,"document_type",40),title=str(b,"title",200),content=str(b,"content",30000,false),status=str(b,"status",20),signedName=str(b,"signed_by_name",200,false),signature=str(b,"signature_data",2000000,false);check(type=="informed_consent"||type=="data_processing"||type=="center_rules"||type=="family_consent"||type=="service_refusal"||type=="other","Некоректний тип документа");check(status=="signed"||status=="refused","Некоректний статус документа");auto source=str(b,"source",20,false);if(source.empty())source="digital";
+check(u["role"]!="reception"||type!="other","Реєстратура оформлює згоди, правила і відмови",403);
 check(source=="digital"||source=="paper_scan","Некоректне джерело документа");
 auto scan=str(b,"scan_data",6000000,false),original=str(b,"original_data",6000000,false);
 check(!b.contains("paper_signed")||b["paper_signed"].is_boolean(),"Перевірте підтвердження підпису");

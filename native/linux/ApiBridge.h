@@ -1,4 +1,5 @@
 #pragma once
+#include "ClinicalDraftStore.h"
 #include <QObject>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -11,6 +12,19 @@
 
 class ApiBridge final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap shiftCompletion READ shiftCompletion NOTIFY shiftCompletionChanged)
+    Q_PROPERTY(QVariantList patientMatches READ patientMatches NOTIFY patientMatchesChanged)
+    Q_PROPERTY(QVariantList waitingSuggestions READ waitingSuggestions NOTIFY waitingSuggestionsChanged)
+    Q_PROPERTY(bool waitingSuggestionsLoading READ waitingSuggestionsLoading NOTIFY waitingSuggestionsChanged)
+    Q_PROPERTY(QString waitingSuggestionsError READ waitingSuggestionsError NOTIFY waitingSuggestionsChanged)
+    Q_PROPERTY(QVariantList overdueHandover READ overdueHandover NOTIFY dataChanged)
+    Q_PROPERTY(int accountId READ accountId NOTIFY stateChanged)
+    Q_PROPERTY(bool clinicalDraftReady READ clinicalDraftReady NOTIFY clinicalDraftsChanged)
+    Q_PROPERTY(QVariantList clinicalDrafts READ clinicalDrafts NOTIFY clinicalDraftsChanged)
+    Q_PROPERTY(QString workstationCode READ workstationCode CONSTANT)
+    Q_PROPERTY(bool shiftArchiveAccess READ shiftArchiveAccess NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList intakeRequests READ intakeRequests NOTIFY patientRecordChanged)
+    Q_PROPERTY(QVariantList intakeServices READ intakeServices NOTIFY patientRecordChanged)
     Q_PROPERTY(QVariantMap clientUpdate READ clientUpdate NOTIFY updatesChanged)
     Q_PROPERTY(QVariantList updateReleases READ updateReleases NOTIFY updatesChanged)
     Q_PROPERTY(QVariantList updateDevices READ updateDevices NOTIFY updatesChanged)
@@ -75,6 +89,30 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(QVariantList psychologists READ psychologists NOTIFY bookingOptionsChanged)
     Q_PROPERTY(QVariantList rooms READ rooms NOTIFY bookingOptionsChanged)
 public:
+    QString workstationCode() const { return workstationCode_; }
+    bool shiftArchiveAccess() const { return shiftArchiveAccess_; }
+    QVariantList intakeRequests() const { return intakeRequests_; }
+    QVariantList intakeServices() const { return intakeServices_; }
+    Q_INVOKABLE void copyWorkstationCode();
+    Q_INVOKABLE void copyLicenseServerId();
+    QVariantList patientMatches() const { return patientMatches_; }
+    QVariantList waitingSuggestions() const { return waitingSuggestions_; }
+    bool waitingSuggestionsLoading() const { return waitingSuggestionsLoading_; }
+    QString waitingSuggestionsError() const { return waitingSuggestionsError_; }
+    QVariantList overdueHandover() const { return overdueHandover_; }
+    int accountId() const { return accountId_; }
+    Q_INVOKABLE void findPatientMatches(const QString &name, const QString &dob, const QString &phone);
+    Q_INVOKABLE void loadWaitingSuggestions(int appointment);
+    bool clinicalDraftReady() const { return draftStore_.ready(); }
+    QVariantList clinicalDrafts() const;
+    Q_INVOKABLE QVariantMap clinicalDraft(int appointment, int patient) const;
+    Q_INVOKABLE bool storeClinicalDraft(int appointment, int patient, const QVariantMap &fields);
+    Q_INVOKABLE bool discardClinicalDraft(int appointment, int patient);
+    Q_INVOKABLE void unlockClinicalDrafts();
+    Q_INVOKABLE void saveClinicalVisit(int appointment, int patient, const QVariantMap &fields);
+    Q_INVOKABLE void loadIntakeRequests();
+    Q_INVOKABLE void createIntakeRequest(const QString &service);
+    Q_INVOKABLE void outputIntakeRequest(int id, const QUrl &file = QUrl());
     QVariantMap clientUpdate() const { return clientUpdate_; }
     Q_INVOKABLE void checkClientUpdate();
     Q_INVOKABLE void downloadClientUpdate(const QUrl &file);
@@ -196,6 +234,7 @@ public:
     Q_INVOKABLE void verifySavedServer();
     Q_INVOKABLE void login(const QString &login, const QString &password);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE void logoutAndExit();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE bool moduleEnabled(const QString &module) const;
     Q_INVOKABLE void checkServer();
@@ -204,6 +243,10 @@ public:
     Q_INVOKABLE void loadPatientPage(int page);
     Q_INVOKABLE void markArrived(int appointmentId, int patientId);
     Q_INVOKABLE void setShift(bool open);
+    Q_INVOKABLE void loadShiftCompletion();
+    Q_INVOKABLE void submitShiftCompletion(const QVariantMap &fields);
+    Q_INVOKABLE QString localizedDay(const QString &date) const;
+    QVariantMap shiftCompletion() const { return shiftCompletion_; }
     Q_INVOKABLE void assignPsychologist(int id, bool onShift);
     Q_INVOKABLE void bookParticipants(const QVariantList &patientIds, int psychologistId, int roomId, const QString &date, const QString &start, const QString &end, const QString &kind);
     Q_INVOKABLE void book(int patientId, int psychologistId, int roomId,
@@ -213,6 +256,11 @@ public:
                                      const QString &dob, const QString &category,
                                      int psychologistId, bool bookAfter);
 signals:
+    void shiftCompletionChanged();
+    void exitReady();
+    void clinicalDraftsChanged();
+    void patientMatchesChanged();
+    void waitingSuggestionsChanged();
     void licenseFeedbackChanged();
     void updatesChanged();
     void configurationChanged();
@@ -233,6 +281,7 @@ private:
     int updatesGeneration_ = 0;
     QString licenseError_, licenseNotice_;
     void setLicenseFeedback(const QString &text, bool failed = false);
+    QNetworkReply *sendLogout(int timeout);
     using Callback = std::function<void(const QJsonValue &)>;
     void request(const QByteArray &method, const QString &path, const QJsonObject &body,
                  Callback completed, bool quiet = false,
@@ -278,12 +327,24 @@ private:
     QJsonObject pendingBooking_;
     QVariantList adminRows_, dischargeRows_, serviceChoices_;
     QVariantMap adminDetails_;
+    QVariantList patientMatches_, waitingSuggestions_, overdueHandover_;
+    bool waitingSuggestionsLoading_ = false;
+    QString waitingSuggestionsError_;
+    int matchGeneration_ = 0, waitingSuggestionGeneration_ = 0, accountId_ = 0;
+    ClinicalDraftStore draftStore_;
+    bool draftUnlocking_ = false;
+    QVariantList draftIndex_;
+    void updateClinicalDraftIndex(const QJsonObject &draft);
+    QString workstationCode_, intakeKey_, intakeService_, clinicalKey_;
+    QVariantList intakeRequests_, intakeServices_;
+    int clinicalAppointment_ = 0, clinicalPatient_ = 0;
+    bool shiftArchiveAccess_ = false;
     QString origin_, pinnedId_, token_, role_, name_, error_, notice_, lastRefresh_;
     bool online_ = false;
     bool connected_ = false, working_ = false, rosterSupported_ = false, rosterConfigured_ = false;
     QString rosterDate_, calendarDate_;
     int calendarGeneration_ = 0;
-    QVariantMap shift_, overview_, system_;
+    QVariantMap shift_, overview_, system_, shiftCompletion_;
     QStringList blockedModules_;
     QVariantList visits_, patients_, appointments_, roster_, psychologists_, rooms_;
     int refreshPending_ = 0;

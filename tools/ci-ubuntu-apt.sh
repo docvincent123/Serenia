@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# GitHub's Azure HTTP mirror can stall; use signed packages over the upstream HTTPS mirrors.
+# Regional GitHub runner mirrors can stall over HTTP. Use the upstream HTTPS endpoints.
 set -Eeuo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]] || { echo 'This helper is only for disposable GitHub Actions runners.' >&2; exit 2; }
 sudo python3 - <<'PY'
 from pathlib import Path
+import re
 paths=[Path('/etc/apt/sources.list'),Path('/etc/apt/apt-mirrors.txt'),Path('/etc/apt/apt-mirrors-security.txt')]
 folder=Path('/etc/apt/sources.list.d')
 if folder.is_dir():paths+=list(folder.glob('*.list'))+list(folder.glob('*.sources'))
 for path in paths:
     if not path.is_file():continue
     previous=path.read_text()
-    current=previous.replace('http://azure.archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('https://azure.archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu').replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu')
+    current=re.sub(r'https?://(?:[a-z0-9-]+\.)*archive\.ubuntu\.com/ubuntu(?=/|\s|$)',
+                   'https://archive.ubuntu.com/ubuntu',previous)
+    current=current.replace('http://security.ubuntu.com/ubuntu','https://security.ubuntu.com/ubuntu')
     if current!=previous:path.write_text(current)
 PY
 # apt does not consistently inherit the proxy/CA settings used by pip and curl.

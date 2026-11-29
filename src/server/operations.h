@@ -4,11 +4,24 @@ J shiftReadiness(DB&db,const J&u,const std::string&day){
     auto own=u["role"]=="psychologist";J args={day};
     auto filter=own?" AND a.psychologist_id=?":"";if(own)args.push_back(u["id"]);
     auto unfinished=db.query(std::string("SELECT a.id appointment_id,p.id patient_id,p.name patient,us.name psychologist,a.start,t.arrived_at,t.started_at FROM appointments a JOIN attendees t ON t.appointment_id=a.id JOIN patients p ON p.id=t.patient_id JOIN users us ON us.id=a.psychologist_id WHERE substr(a.start,1,10)=? AND a.status IN ('scheduled','confirmed') AND t.visit_status='' AND NOT EXISTS(SELECT 1 FROM consultations c WHERE c.appointment_id=a.id AND c.patient_id=t.patient_id)")+filter+" ORDER BY a.start,p.name",args);
-    J dargs=J::array();std::string where=" WHERE us.active=TRUE AND (substr(m.last_seen,1,10)=? OR m.pending_count>0 OR m.blocked_count>0)";dargs.push_back(day);if(own){where+=" AND m.user_id=?";dargs.push_back(u["id"]);}
-    auto devices=db.query("SELECT m.*,us.name,(m.last_seen_epoch >= extract(epoch from now())::bigint-120) fresh FROM mobile_devices m JOIN users us ON us.id=m.user_id"+where+" ORDER BY m.last_seen DESC",dargs);
-    bool safe=unfinished.empty();for(auto&d:devices)if(!d["fresh"].get<bool>()||d["pending_count"].get<int>()||d["blocked_count"].get<int>())safe=false;
+    J dargs={day,day};
+    std::string where=" WHERE us.active=TRUE AND (substr(m.last_seen,1,10)=? OR m.pending_count>0 OR m.blocked_count>0)";
+    if(own){where+=" AND m.user_id=?";dargs.push_back(u["id"]);}
+    auto devices=db.query("SELECT m.*,us.name,(m.last_seen_epoch >= extract(epoch from now())::bigint-120) fresh,"
+                          "EXISTS(SELECT 1 FROM shift_completion_reports sr JOIN shift_days sd "
+                          "ON sd.shift_date=sr.shift_date AND sd.report_round=sr.report_round "
+                          "WHERE sr.shift_date=? AND sr.user_id=m.user_id AND sr.submitted_at>=m.last_seen) reported "
+                          "FROM mobile_devices m JOIN users us ON us.id=m.user_id"+where+" ORDER BY m.last_seen DESC",dargs);
+    bool safe=unfinished.empty();
+    for(const auto &device:devices){
+        if((!device["fresh"].get<bool>()&&!device["reported"].get<bool>())||
+           device["pending_count"].get<int>()||device["blocked_count"].get<int>())safe=false;
+    }
     // A legacy client cannot assert that its queue is empty.
-    auto unknown=db.query(std::string("SELECT DISTINCT us.id,us.name FROM appointments a JOIN users us ON us.id=a.psychologist_id WHERE substr(a.start,1,10)=? AND a.status NOT IN ('cancelled','no_show','draft') AND us.active=TRUE AND NOT EXISTS(SELECT 1 FROM mobile_devices m WHERE m.user_id=us.id AND substr(m.last_seen,1,10)=substr(a.start,1,10))")+filter,args);
+    auto unknown=db.query(std::string("SELECT DISTINCT us.id,us.name FROM appointments a JOIN users us ON us.id=a.psychologist_id WHERE substr(a.start,1,10)=? AND a.status NOT IN ('cancelled','no_show','draft') AND us.active=TRUE AND NOT EXISTS(SELECT 1 FROM mobile_devices m WHERE m.user_id=us.id AND substr(m.last_seen,1,10)=substr(a.start,1,10)) AND NOT EXISTS "
+        "(SELECT 1 FROM shift_completion_reports sr JOIN shift_days sd ON sd.shift_date=sr.shift_date "
+        "AND sd.report_round=sr.report_round WHERE sr.user_id=us.id AND sr.shift_date=substr(a.start,1,10) "
+        "AND sr.source='Desktop' AND sr.submitted_at IS NOT NULL)")+filter,args);
     return {{"date",day},{"unfinished",unfinished},{"devices",devices},{"unknown_psychologists",unknown},{"ready",safe&&unknown.empty()}};
 }
 J operations(DB&db,const J&u,const httplib::Request&r,const J&b,const std::string&token){

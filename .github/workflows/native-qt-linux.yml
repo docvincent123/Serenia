@@ -4,18 +4,22 @@ on:
     branches: [feature/rehab-center-readiness]
     paths:
       - 'native/linux/**'
+      - 'installer/LemvoriCareNative.iss'
       - 'tests/native-qt-*.py'
       - 'tests/native-qt-*.cpp'
       - 'tests/publisher-key-setup.py'
       - 'deploy/lemvori-care/install-publisher-key.sh'
+      - 'tools/ci-ubuntu-apt*'
       - '.github/workflows/native-qt-linux.yml'
   pull_request:
     paths:
       - 'native/linux/**'
+      - 'installer/LemvoriCareNative.iss'
       - 'tests/native-qt-*.py'
       - 'tests/native-qt-*.cpp'
       - 'tests/publisher-key-setup.py'
       - 'deploy/lemvori-care/install-publisher-key.sh'
+      - 'tools/ci-ubuntu-apt*'
       - '.github/workflows/native-qt-linux.yml'
   workflow_dispatch:
 concurrency:
@@ -29,9 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Qt 6 compiler and QML runtime
+        timeout-minutes: 8
         run: |
           bash tools/ci-ubuntu-apt.sh
-          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-declarative-dev qt6-svg-dev \
+          python3 tools/ci-ubuntu-apt-install.py qt6-base-dev qt6-declarative-dev qt6-svg-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel qml6-module-qtquick-layouts \
             qml6-module-qtquick-window qml6-module-qtqml qml6-module-qtqml-models \
             qml6-module-qtquick-templates qml6-module-qtquick-shapes \
@@ -77,14 +82,14 @@ jobs:
       - name: Create installable Lemvori Care Debian package
         run: |
           bash native/linux/package-deb.sh
-          ls -lh build/native-linux/solvia-native_*.deb
-          dpkg-deb --field build/native-linux/solvia-native_*.deb Package Version Architecture
+          ls -lh build/native-linux/lemvori-care-native_*.deb
+          dpkg-deb --field build/native-linux/lemvori-care-native_*.deb Package Version Architecture
       - uses: actions/upload-artifact@v4
         with:
           name: lemvori-care-native-linux-x64
           path: |
             build/native-linux/solvia-native
-            build/native-linux/solvia-native_*.deb
+            build/native-linux/lemvori-care-native_*.deb
           retention-days: 14
           if-no-files-found: error
 
@@ -103,11 +108,14 @@ jobs:
           python -m pip install aqtinstall
           python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O "${{ runner.temp }}\qt"
           "QT_DIR=${{ runner.temp }}\qt\6.8.3\msvc2022_64" >> $env:GITHUB_ENV
+      - name: Install OpenSSL for draft storage
+        shell: pwsh
+        run: vcpkg install openssl:x64-windows-static-md --classic
       - name: Build native Qt applications and package dependencies
         shell: pwsh
         run: |
           $env:PATH = "$env:QT_DIR\bin;$env:PATH"
-          cmake -S native/linux -B build/native-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_DIR" -DBUILD_TESTING=OFF
+          cmake -S native/linux -B build/native-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_DIR" "-DOPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md" -DOPENSSL_USE_STATIC_LIBS=TRUE -DBUILD_TESTING=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build/native-windows --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -116,6 +124,7 @@ jobs:
           & "$env:QT_DIR\bin\windeployqt.exe" --release --no-compiler-runtime --qmldir native/linux "out/lemvori-care-native/Lemvori Care.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item "out/lemvori-care-native/Lemvori Care.exe" "out/lemvori-care-native/Lemvori Care Admin.exe"
+          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md/share/openssl/copyright" "out/lemvori-care-native/OpenSSL-LICENSE.txt"
           if (Get-ChildItem out/lemvori-care-native -Recurse -File | Where-Object Name -Match "WebEngine|WebView2|Chromium") {
             throw "The native package includes a browser engine."
           }
@@ -137,5 +146,39 @@ jobs:
         with:
           name: lemvori-care-native-windows-x64
           path: out/lemvori-care-native/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Build and smoke-test the Lemvori Care Windows installer
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: windows
+          QT_QUICK_BACKEND: software
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $runtime = Get-ChildItem "$vsPath\VC\Redist\MSVC" -Recurse -Filter vc_redist.x64.exe |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$runtime -or (Get-AuthenticodeSignature $runtime.FullName).Status -ne 'Valid') {
+            throw "Signed MSVC redistributable missing"
+          }
+          New-Item -ItemType Directory -Force out/native-prerequisites | Out-Null
+          Copy-Item $runtime.FullName out/native-prerequisites/vc_redist.x64.exe
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/LemvoriCareNative.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem out/native-installer -Filter 'Lemvori-Care-*-Windows-Setup.exe'
+          $target = Join-Path $env:RUNNER_TEMP 'Lemvori-installed'
+          $installed = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /SP- /NORESTART /TYPE=administration /DIR=`"$target`"" -Wait -PassThru
+          if ($installed.ExitCode -ne 0) { throw "Lemvori Care installer failed: $($installed.ExitCode)" }
+          foreach ($name in @("Lemvori Care.exe", "Lemvori Care Admin.exe")) {
+            $process = Start-Process (Join-Path $target $name) -WorkingDirectory $target -ArgumentList "--smoke" -PassThru
+            if (!$process.WaitForExit(20000)) { $process.Kill(); throw "$name did not start after installation" }
+            if ($process.ExitCode -ne 0) { throw "$name exited with $($process.ExitCode)" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lemvori-care-native-windows-installer-x64
+          path: out/native-installer/Lemvori-Care-*-Windows-Setup.exe
           retention-days: 14
           if-no-files-found: error

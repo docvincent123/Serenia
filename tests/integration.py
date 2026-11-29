@@ -69,6 +69,11 @@ class Scenario(unittest.TestCase):
         code, result=self.call(method,path,body,self.tokens.get(role))
         self.assertEqual(code,status,result)
         return result
+    def file_shift_report(self, login, summary='Синтетичний підсумок'):
+        current = self.api(login, 'GET', '/api/shift-completion')
+        self.assertTrue(current['open'])
+        return self.api(login, 'POST', '/api/shift-completion',
+                        dict(shift_date=current['shift_date'], report_round=current['report_round'], summary=summary))
     def test_a01_module_restrictions_are_server_enforced(self):
         """Explicit denies are enforced by API, with no cross-role grant."""
         original_shift=self.api('admin','GET','/api/shift-day')
@@ -84,6 +89,7 @@ class Scenario(unittest.TestCase):
             'primary_service_code': 'rehabilitation',
         })
         uid = created['id']
+        patient = None
         def direct_sql(statement):
             return subprocess.check_output([
                 'psql', self.database, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', statement
@@ -108,8 +114,14 @@ class Scenario(unittest.TestCase):
             for endpoint in ['/api/patients/1/documents','/api/patients/1/draft',
                              '/api/patients/1/appointments','/api/operations/handover','/api/tv/candidates']:
                 self.assertEqual(self.call('GET',endpoint,token=token)[0],403,endpoint)
-            self.assertEqual(self.call('GET','/api/patients/1',token=token)[0],403,
-                             'Patient-detail projection must not expose private content when clinical is blocked')
+            patient = self.api('admin','POST','/api/patients',{
+                'name':'Тест обмеження карти', 'phone':'+380956780022', 'dob':'2000-01-02',
+                'category':'Інше', 'psychologist_id':3,
+            })
+            code, card = self.call('GET',f"/api/patients/{patient['id']}",token=token)
+            self.assertEqual(code, 200, card)
+            self.assertEqual(card['id'], patient['id'])
+            self.assertTrue({'consultations','assessments','documents','referral_source_details'}.isdisjoint(card))
             self.assertEqual(self.call('GET','/api/patient-directory',token=token)[0],200,
                              'Unrestricted patient-directory search must remain available')
             self.assertEqual(self.call('GET','/api/me',token=token)[0],200)
@@ -135,19 +147,60 @@ class Scenario(unittest.TestCase):
             self.assertEqual(entry['blocked_modules'],[])
         finally:
             self.api('admin','DELETE',f'/api/users/{uid}/sessions',{})
+            if patient:
+                direct_sql(f"DELETE FROM patients WHERE id={patient['id']}")
             direct_sql(f'DELETE FROM audit WHERE user_id={uid}; DELETE FROM users WHERE id={uid}')
             if not original_shift['open']:
+                self.file_shift_report('admin')
                 self.api('admin','POST','/api/shift-day',{'action':'close'})
                 for role in ['reception','psychologist','director']:
                     code,session=self.call('POST','/api/login',{'login':role,'password':self.passwords[role],'platform':'CI-'+role,'device_id':'ci-'+role,'device_name':'Synthetic device'})
                     self.assertEqual(code,200,session)
                     self.tokens[role]=session['token']
 
+    def test_zc_reception_can_register_and_view_only_administrative_data(self):
+        self.api('admin','POST','/api/shift-day',{'action':'open'})
+        patient = self.api('reception','POST','/api/patients',{
+            'name':'Реєстрація Рольова Тестова', 'phone':'+380956780023', 'dob':'2000-01-02',
+            'category':'Інше', 'psychologist_id':3, 'sex':'Жіноча', 'address':'Тестова адреса',
+            'referral_source':'Самозвернення',
+        })
+        path = f"/api/patients/{patient['id']}"
+        self.api('admin','PATCH',path,{'referral_source_details':'Private information'})
+        self.api('admin','POST',path+'/referrals',{'destination_type':'Консультація','reason':'Private referral'})
+        subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',
+                        f"UPDATE patient_courses SET reason='Private course' WHERE patient_id={patient['id']}"],
+                       check=True,stdout=subprocess.DEVNULL)
+        card = self.api('reception','GET',path)
+        self.assertEqual(card['address'], 'Тестова адреса')
+        self.assertEqual(card['sex'], 'Жіноча')
+        self.assertEqual(card['referral_source'], 'Самозвернення')
+        self.assertTrue({'consultations','assessments','admin_note','referral_source_details'}.isdisjoint(card))
+        self.assertNotIn('reason', card['courses'][0])
+        self.assertNotIn('outcome', self.api('reception','GET',path+'/courses')[0])
+        self.assertNotIn('reason', self.api('reception','GET',path+'/referrals')[0])
+        self.api('reception','GET',path+'/rehab-goals',status=403)
+        clinical_document = {
+            'document_type':'other', 'title':'Private document', 'content':'Private document text',
+            'status':'refused', 'signed_by_name':'Synthetic',
+        }
+        self.api('reception','POST',path+'/documents',clinical_document,status=403)
+        saved = self.api('admin','POST',path+'/documents',clinical_document)
+        self.assertNotIn(saved['id'], [doc['id'] for doc in self.api('reception','GET',path+'/documents')])
+        self.assertNotIn(saved['id'], [doc['id'] for doc in self.api('reception','GET',path)['documents']])
+        self.assertIn(saved['id'], [doc['id'] for doc in self.api('admin','GET',path+'/documents')])
+        self.api('reception','PATCH',path,{'address':'Інша адреса','referral_source_details':'Overwrite'})
+        self.assertEqual(self.api('admin','GET',path)['referral_source_details'], 'Private information')
+        self.assertEqual(self.api('psychologist','GET',path)['courses'][0]['reason'], 'Private course')
+        self.assertEqual(self.api('reception','GET',path)['address'], 'Інша адреса')
+        subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',
+                        f"DELETE FROM patients WHERE id={patient['id']}"],check=True,stdout=subprocess.DEVNULL)
+
     def test_a02_registration_requires_signed_paper_consents(self):
         old=self.api('admin','GET','/api/consent-policy')
         templates=[dict(document_type=t['document_type'],title=t['title'],content='Synthetic center-approved consent text for integration verification.',required=True) for t in old['templates']]
         policy=self.api('admin','PATCH','/api/consent-policy',dict(required=True,revision=old['revision'],templates=templates))
-        created=None
+        created=appointment=None
         try:
             psychologist=self.api('admin','GET','/api/meta')['psychologists'][0]['id']
             fields=dict(name='Consent registration synthetic patient',phone='+380990000111',dob='2000-01-02',category='Інше',psychologist_id=psychologist)
@@ -161,14 +214,28 @@ class Scenario(unittest.TestCase):
             created=self.api('admin','POST','/api/patients',dict(fields,consents=docs))
             record=self.api('admin','GET',f"/api/patients/{created['id']}")
             self.assertTrue(record['consent_status']['complete'])
+            weekday=next(dt.date.today()+dt.timedelta(days=n) for n in range(1,8)
+                         if (dt.date.today()+dt.timedelta(days=n)).weekday()<5).isoformat()
+            room=self.api('admin','GET','/api/meta')['rooms'][0]['id']
+            appointment=self.api('admin','POST','/api/appointments',{'patient_ids':[created['id']],
+                'psychologist_id':psychologist,'room_id':room,'kind':'individual',
+                'start':weekday+'T11:00','end':weekday+'T12:00'})['id']
+            visits='/api/shift-workspace?date='+weekday
+            self.assertTrue(next(v for v in self.api('admin','GET',visits) if v['appointment_id']==appointment)['consent_complete'])
+
             stored=self.api('admin','GET',f"/api/patients/{created['id']}/documents")
             self.assertEqual(len(stored),len(docs))
             self.assertTrue(all(d['registration_reference']=='consent-registration-000001' and d['paper_signed'] for d in stored))
             self.api('admin','PATCH',f"/api/patients/{created['id']}",dict(name='Updated identity requires renewed consents'))
             self.assertFalse(self.api('admin','GET',f"/api/patients/{created['id']}")['consent_status']['complete'])
+            self.assertFalse(next(v for v in self.api('admin','GET',visits) if v['appointment_id']==appointment)['consent_complete'])
+
         finally:
             current=self.api('admin','GET','/api/consent-policy')
             self.api('admin','PATCH','/api/consent-policy',dict(required=old['required'],revision=current['revision'],templates=old['templates']))
+            if appointment:
+                subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',
+                                f"DELETE FROM appointments WHERE id={appointment}"],check=True,stdout=subprocess.DEVNULL)
             if created:
                 subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',f"DELETE FROM patients WHERE id={created['id']}"],check=True,stdout=subprocess.DEVNULL)
 
@@ -242,7 +309,8 @@ class Scenario(unittest.TestCase):
             if other:sql(f'DELETE FROM audit WHERE user_id={other}; DELETE FROM users WHERE id={other}')
             self.api('admin','PATCH','/api/settings/workflow',{k:v for k,v in policy.items() if k!='id'})
             if not original_shift.get('open'):
-                sql("DELETE FROM reception_access WHERE access_date='"+day+"'; DELETE FROM shift_days WHERE shift_date='"+day+"'")
+                sql(f"DELETE FROM reception_access WHERE access_date='{day}'; "
+                    f"DELETE FROM shift_completion_reports WHERE shift_date='{day}'; DELETE FROM shift_days WHERE shift_date='{day}'")
 
     def test_a1_booking_receipt_and_rescheduling_slots(self):
         """A lost booking acknowledgement can be replayed without duplicate work."""
@@ -284,7 +352,8 @@ class Scenario(unittest.TestCase):
             if room:sql(f'DELETE FROM rooms WHERE id={room}')
             self.api('admin','PATCH','/api/settings/workflow',{k:v for k,v in policy.items() if k!='id'})
             if not original_shift.get('open'):
-                sql("DELETE FROM shift_days WHERE shift_date='"+dt.date.today().isoformat()+"'")
+                day = dt.date.today().isoformat()
+                sql(f"DELETE FROM shift_completion_reports WHERE shift_date='{day}'; DELETE FROM shift_days WHERE shift_date='{day}'")
 
     def test_a_local_desktop_cors(self):
         for method in ('GET','OPTIONS'):
@@ -733,7 +802,7 @@ class Scenario(unittest.TestCase):
         self.assertEqual(docs[0]['center_email_snapshot'],'test@example.com')
 
         scan_image=docs[0]['signature_data']
-        paper={'document_type':'other','title':'Паперовий документ','content':'Перевірений текст',
+        paper={'document_type':'service_refusal','title':'Паперовий документ','content':'Перевірений текст',
                'status':'signed','signed_by_name':'Тестовий Пацієнт','signature_data':'',
                'source':'paper_scan','scan_data':scan_image,'original_data':scan_image,'paper_signed':True}
         for change in ({'paper_signed':False},{'paper_signed':'yes'},{'scan_data':''},
@@ -848,9 +917,12 @@ class Scenario(unittest.TestCase):
             'ended_at':dt.date.today().isoformat(),
             'outcome':'Курс завершено'
         })
-        archived=self.api(rec,'GET','/api/patients?status=archived')
+        self.api(rec,'GET','/api/patients?status=archived',status=403)
+        archived=self.api(admin,'GET','/api/patients?status=archived')
         self.assertTrue(any(x['id']==pid for x in archived))
-        new_course=self.api(rec,'POST',f'/api/patients/{pid}/courses',{
+        self.api(rec,'GET',f'/api/patients/{pid}',status=403)
+        self.api(rec,'PATCH',f'/api/patients/{pid}',{'phone':'+380990085002'},status=403)
+        new_course=self.api(admin,'POST',f'/api/patients/{pid}/courses',{
             'started_at':dt.date.today().isoformat(),
             'reason':'Повторне звернення'
         })
@@ -917,6 +989,10 @@ class Scenario(unittest.TestCase):
         self.assertFalse(self.api(admin,'GET','/api/shift-readiness')['ready'])
         self.api(psy,'POST','/api/mobile-status',{'version_code':34,'version_name':'3.2.0','pending_count':0,'blocked_count':0,'error_code':''})
         self.assertTrue(self.api(admin,'GET','/api/shift-readiness')['ready'])
+        saved_report=self.file_shift_report(admin)
+        self.file_shift_report(rec,'Підсумок реєстратури за першу зміну')
+        staff_history = self.api(rec,'GET','/api/shift-completion/history')
+        self.assertEqual([r['role'] for r in staff_history], ['reception'])
         closed=self.api(admin,'POST','/api/shift-day',{'action':'close'})
         self.assertTrue(closed['sessions_terminated'])
         self.assertTrue(closed['backup_queued'])
@@ -945,6 +1021,12 @@ class Scenario(unittest.TestCase):
         self.tokens[psy]=psy_auth['token']
         self.api(psy,'GET','/api/patients',status=423)
         self.api(admin,'POST','/api/shift-day',{'action':'open'})
+        next_shift = self.api(admin,'GET','/api/shift-completion')
+        self.assertGreater(next_shift['report_round'],saved_report['report_round'])
+        self.assertIsNone(next_shift['own']['submitted_at'])
+        self.api(admin,'POST','/api/shift-completion',{
+            'shift_date':saved_report['shift_date'], 'report_round':saved_report['report_round'], 'summary':'Старий звіт'
+        },status=409)
         self.assertEqual(len(self.api(psy,'GET',f'/api/patients/{pid}')['consultations']),3)
         # Successful logins behind one reverse proxy must not exhaust the failure quota.
         self.api(psy,'POST','/api/logout',{})
@@ -1020,14 +1102,20 @@ class Scenario(unittest.TestCase):
     def test_x2_shift_binding_survives_midnight_until_explicit_close(self):
         self.api('admin','POST','/api/shift-day',{'action':'open'})
         yesterday=(dt.date.today()-dt.timedelta(days=1)).isoformat()
-        subprocess.check_call(['psql',self.database,'-v','ON_ERROR_STOP=1','-c',f"DELETE FROM shift_days WHERE shift_date='{yesterday}'; UPDATE shift_days SET shift_date='{yesterday}' WHERE shift_date=current_date::text;"])
+        subprocess.check_call(['psql',self.database,'-v','ON_ERROR_STOP=1','-c',f"DELETE FROM shift_completion_reports WHERE shift_date IN ('{yesterday}',current_date::text); DELETE FROM shift_days WHERE shift_date='{yesterday}'; UPDATE shift_days SET shift_date='{yesterday}' WHERE shift_date=current_date::text;"])
         self.api('admin','POST','/api/users',{'name':'Нічний Психолог','login':'нічний_психолог','password':'3','role':'psychologist'})
         code,auth=self.call('POST','/api/login',{'login':'нічний_психолог','password':'3','platform':'Android','device_id':'night-shift-phone'})
         self.assertEqual(code,200,auth);self.assertTrue(auth['user']['shift_bound']);self.assertEqual(auth['user']['shift_date'],yesterday)
         code,shift=self.call('GET','/api/shift-day',token=auth['token']);self.assertEqual(code,200);self.assertEqual(shift['shift_date'],yesterday)
         self.prepare_synthetic_shift_close(yesterday)
+        self.file_shift_report('admin')
+        self.api('admin','POST','/api/shift-day',{'action':'close'},status=409)
+        code, report = self.call('POST','/api/shift-reports',{'shift_date':yesterday,'summary':'Нічний звіт'},auth['token'])
+        self.assertEqual(code,200,report)
         self.api('admin','POST','/api/shift-day',{'action':'close'})
         self.assertEqual(self.call('GET','/api/me',token=auth['token'])[0],401)
+        history = self.api('admin','GET',f'/api/shift-completion/history?from={yesterday}&to={yesterday}')
+        self.assertEqual(sum(row['summary']=='Нічний звіт' for row in history), 1)
         self.api('admin','POST','/api/shift-day',{'action':'open'})
 
     def test_x_shift_device_binding_short_ukrainian_login_and_profile(self):
@@ -1051,6 +1139,7 @@ class Scenario(unittest.TestCase):
         self.assertEqual(self.call('GET','/api/me',token=again['token'])[1]['server_name'],'Додатковий')
         # Synthetic installation: complete readiness so the real close endpoint can run.
         self.prepare_synthetic_shift_close(dt.date.today().isoformat())
+        self.file_shift_report('admin')
         self.api('admin','POST','/api/shift-day',{'action':'close'})
         self.assertEqual(self.call('GET','/api/me',token=again['token'])[0],401)
         self.api('admin','POST','/api/shift-day',{'action':'open'})
@@ -1481,9 +1570,9 @@ class Scenario(unittest.TestCase):
                 self.api('admin','GET',endpoint+'?'+query,status=400)
             sql(f"UPDATE patients SET status='archived' WHERE id={ids[1]}")
             members=self.api('reception','GET',f'/api/patient-directory?family_id={family}&status=all')
-            self.assertEqual(members['total'],3)
+            self.assertEqual(members['total'],2)
             self.assertNotIn('PRIVATE_',json.dumps(members))
-            self.assertEqual(self.api('psychologist','GET',f'/api/patient-directory?family_id={family}&status=all')['total'],2)
+            self.assertEqual(self.api('psychologist','GET',f'/api/patient-directory?family_id={family}&status=all')['total'],1)
             listing=self.api('admin','GET','/api/families')
             self.assertEqual(next(f for f in listing if f['id']==family)['member_count'],3)
             for value in ('0','-1','abc','99999999999999999999'):
@@ -1568,8 +1657,8 @@ class Scenario(unittest.TestCase):
         if resources.get('disk_available'):
             self.assertGreater(resources['disk_total_bytes'],0)
             self.assertLessEqual(resources['disk_free_bytes'],resources['disk_total_bytes'])
-        self.api('reception','GET','/api/admin/system',status=403)
         self.api('admin','POST','/api/shift-day',{'action':'open'})
+        self.api('reception','GET','/api/admin/system',status=403)
         day=dt.date.today().isoformat()
         self.api('admin','POST','/api/reception-access',{'access_date':day,'start_time':'00:00','enabled':True})
         key='ci-handover-'+str(time.time_ns())
@@ -1585,7 +1674,16 @@ class Scenario(unittest.TestCase):
         for role in ('psychologist','director'):
             self.api(role,'GET','/api/operations/handover',status=403)
             self.api(role,'POST','/api/operations/handover',draft,status=403)
-        self.api('admin','PATCH',f'/api/operations/handover/{created["id"]}',{'state':'resolved'})
+        self.assertEqual(self.api('director','GET','/api/operations/handover-overdue'),[])
+        self.api('psychologist','GET','/api/operations/handover-overdue',status=403)
+        task = f'/api/operations/handover/{created["id"]}'
+        self.api('reception','PATCH',task,{'state':'accepted'})
+        self.api('reception','PATCH',task,{'state':'accepted'})
+        self.api('admin','PATCH',task,{'state':'accepted'},status=409)
+        accepted = next(row for row in self.api('admin','GET','/api/operations/handover') if row['id']==created['id'])
+        self.assertTrue(accepted['accepted_by'])
+        self.assertEqual(accepted['state'],'accepted')
+        self.api('admin','PATCH',task,{'state':'resolved'})
         self.api('admin','PATCH',f'/api/operations/handover/{created["id"]}',{'state':'resolved'},status=409)
         records=self.api('reception','GET','/api/operations/handover')
         self.assertTrue(any(row['id']==created['id'] and row['state']=='resolved' for row in records))
@@ -1682,6 +1780,92 @@ class Scenario(unittest.TestCase):
         finally:
             self.api('admin','PATCH',path,{key:previous[key] for key in profile})
 
+
+    def test_zz_clinical_workstations_and_intake_requests(self):
+        # Previous abuse-control tests intentionally exhaust the address limit.
+        self.__class__.proc.terminate()
+        self.__class__.proc.wait(timeout=10)
+        self.__class__.start()
+        if not self.api('admin','GET','/api/shift-day')['open']:
+            self.api('admin','POST','/api/shift-day',{'action':'open'})
+        today = dt.date.today().isoformat()
+        self.api('admin','POST','/api/reception-access',{'access_date':today,'start_time':'00:00','enabled':True})
+        clinician = self.api('psychologist','GET','/api/me')['id']
+        created = self.api('admin','POST','/api/patients',{
+            'name':'Synthetic intake patient','dob':'1995-05-01','phone':'+380990085001',
+            'category':'Інше','psychologist_id':clinician
+        })
+        matches = self.api('reception','GET','/api/patients/possible-matches?'+urllib.parse.urlencode({
+            'name':'  SYNTHETIC  intake patient ','dob':'1995-05-01','phone':'+380 (99) 008 50 01'}))
+        self.assertEqual([match['id'] for match in matches],[created['id']])
+        self.assertEqual(set(matches[0]),{'id','name','patient_no','status'})
+        future=next(dt.date.today()+dt.timedelta(days=n) for n in range(1,8)
+                    if (dt.date.today()+dt.timedelta(days=n)).weekday()<5).isoformat()
+        waiting_body={'patient_id':created['id'],'psychologist_id':clinician,'date_from':future,'date_to':future,
+                      'time_from':'10:00','time_to':'13:00','priority':'normal'}
+        waiting=self.api('reception','POST','/api/waiting-list',waiting_body)['id']
+        original=self.api('admin','POST','/api/patients',{'name':'Synthetic cancelled appointment','dob':'1990-01-02',
+            'phone':'+380990085002','category':'Інше','psychologist_id':clinician})['id']
+        room=self.api('admin','GET','/api/meta')['rooms'][0]['id']
+        appointment=self.api('admin','POST','/api/appointments',{'patient_ids':[original],'psychologist_id':clinician,
+            'room_id':room,'kind':'individual','start':future+'T10:00','end':future+'T11:00'})['id']
+        suggestions=f'/api/waiting-list?cancelled_appointment={appointment}'
+        self.assertFalse(self.api('reception','GET',suggestions))
+        self.api('reception','PATCH',f'/api/appointments/{appointment}',{'status':'cancelled','cancellation_reason':'Synthetic change'})
+        self.assertIn(waiting,[item['id'] for item in self.api('reception','GET',suggestions)])
+        self.api('director','GET',suggestions,status=403)
+
+        route = f"/api/patients/{created['id']}/requests"
+        document = {'client_key':'intake-retry-synthetic-1','service_code':'psychology'}
+        registered = self.api('reception','POST',route,document)
+        self.assertRegex(registered['number'], r'^LC-ZV-[0-9]{4}-[0-9]{6,}$')
+        self.assertEqual(registered['patient_no'],created['patient_no'])
+        self.assertEqual(self.api('reception','POST',route,document),registered)
+        self.api('reception','POST',route,dict(document,service_code='psychiatry'),status=409)
+        self.assertEqual(self.api('psychologist','GET',route),[registered])
+        self.api('psychologist','POST',route,document,status=403)
+        self.api('director','GET',route,status=403)
+        self.api('reception','GET','/api/patient-directory?status=archived',status=403)
+
+        shift_archive = '/api/clinical/shift-archive'
+        self.api('reception','GET',shift_archive,status=403)
+        self.api('director','GET',shift_archive,status=403)
+        own=self.api('psychologist','GET',shift_archive)
+        all_rows = self.api('admin','GET',shift_archive)['items']
+        self.assertTrue({v['id'] for v in own['items']} <= {v['id'] for v in all_rows})
+        self.assertTrue(all('note' not in v for v in all_rows))
+        doc_login = {'login':'intake-doctor','password':'synthetic-workstation-pass','platform':'Desktop'}
+        doc_id = self.api('admin','POST','/api/users',dict(doc_login,role='psychologist',name='Test clinician'))['id']
+        self.assertEqual(self.call('POST','/api/login',doc_login)[0],403)
+        code = 'a'*32
+        self.api('admin','PATCH',f'/api/users/{doc_id}',{'allow_desktop':True,'desktop_code':code})
+        self.assertEqual(self.call('POST','/api/login',dict(doc_login,device_id='b'*32))[0],403)
+        status, signed = self.call('POST','/api/login',dict(doc_login,device_id=code))
+        self.assertEqual(status,200)
+        self.assertEqual(self.call('GET',shift_archive,token=signed['token'])[1]['items'],[])
+        draft_route = '/api/clinical/desktop-draft-key'
+        status, draft_key = self.call('GET',draft_route,token=signed['token'])
+        self.assertEqual(status,200)
+        self.assertRegex(draft_key['key'],r'^[0-9a-f]{64}$')
+        self.assertEqual(draft_key['account_id'],doc_id)
+        self.api('admin','GET',draft_route,status=403)
+        status, reopened = self.call('POST','/api/login',dict(doc_login,device_id=code))
+        self.assertEqual(status,200)
+        self.assertEqual(self.call('GET',draft_route,token=signed['token'])[0],401)
+        signed = reopened
+        self.assertEqual(self.call('GET',draft_route,token=signed['token']),(200,draft_key))
+        self.api('admin','PATCH',f'/api/users/{doc_id}',{'allow_desktop':False})
+        self.assertEqual(self.call('GET',shift_archive,token=signed['token'])[0],401)
+
+        director_login={'login':'medical-director','password':'synthetic-director-archive','platform':'Desktop'}
+        director_id=self.api('admin','POST','/api/users',dict(director_login,role='director',name='Test medical director',
+            shift_archive_access=True))['id']
+        status, signed = self.call('POST','/api/login',director_login)
+        self.assertEqual(status,200)
+        self.assertTrue(self.call('GET','/api/me',token=signed['token'])[1]['shift_archive_access'])
+        self.assertEqual(self.call('GET',shift_archive,token=signed['token'])[1]['items'],all_rows)
+        self.api('admin','PATCH',f'/api/users/{director_id}',{'shift_archive_access':False})
+        self.assertEqual(self.call('GET',shift_archive,token=signed['token'])[0],401)
 
     def test_z_managed_license_limits_and_read_access(self):
         sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'publisher'))

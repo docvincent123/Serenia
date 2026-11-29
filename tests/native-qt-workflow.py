@@ -50,22 +50,59 @@ class Center(BaseHTTPRequestHandler):
             self.server.update_checks = getattr(self.server, "update_checks", 0) + 1
             if self.server.update_checks > 1:
                 update_release["sha256"] = "0" * 64
+        if path == "/api/appointments" and role == "reception":
+            from urllib.parse import parse_qs, urlsplit
+
+            day = parse_qs(urlsplit(self.path).query).get("date", ["2026-11-29"])[0]
+            return self.respond([{"id":45,"start":day+"T08:00","end":day+"T09:00","room":"Кабінет 3",
+                                  "room_id":3,"psychologist_id":7,"psychologist":"Тестовий спеціаліст",
+                                  "kind":"individual","status":"scheduled",
+                                  "patients":[{"id":19,"name":"Запис на обрану дату","patient_no":"0019"}]}])
+        if path == "/api/shift-workspace" and role == "reception":
+            visit = {"appointment_id":44,"patient_id":19,"patient":"Прийом у реєстратурі","start":"2026-11-29T17:00",
+                     "end":"2026-11-29T18:00","kind":"individual","room_id":2,"room":"Кабінет 2","psychologist_id":7,
+                     "psychologist":"Тестовий спеціаліст","status":"scheduled","visit_status":"","consent_complete":False}
+            return self.respond([
+                dict(visit, appointment_id=46, patient_id=20, patient="Коваленко Андрій", start="2026-11-29T09:00",
+                     end="2026-11-29T10:00", completed_at="2026-11-29T10:00", status="completed", consent_complete=True),
+                dict(visit, appointment_id=47, patient_id=21, patient="Савчук Олена", start="2026-11-29T10:30",
+                     end="2026-11-29T11:30", arrived_at="2026-11-29T10:20", consent_complete=True),
+                dict(visit, appointment_id=48, patient_id=22, patient="Мельник Дмитро", start="2026-11-29T11:30",
+                     end="2026-11-29T12:30", started_at="2026-11-29T11:30", consent_complete=True),
+                visit,
+            ])
+        if path == "/api/clinical/desktop-visits" and role == "psychologist":
+            return self.respond([{"appointment_id":41,"patient_id":19,"patient":"Тестова консультація","start":"2026-11-28T23:50",
+                                  "end":"2026-11-29T00:25","room":"Кабінет 2","status":"scheduled","visit_status":""}])
+        if path == "/api/waiting-list" and "cancelled_appointment=44" in self.path:
+            return self.respond([{"id":6,"patient_id":19,"psychologist_id":7,"patient":"Пацієнт із листа","phone":"+380990000111",
+                                  "date_from":"2026-11-29","date_to":"2026-11-29","time_from":"09:00","time_to":"18:00",
+                                  "version":3,"status":"waiting"}])
+        if path == "/api/shift-completion":
+            own = getattr(self.server,"shift_report",{}).get(role,{})
+            return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
         responses = {
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
             "/api/health": {"ok": True, "server_id": SERVER_ID},
-            "/api/me": {"role": role, "name": "Synthetic account"},
+            "/api/workday/home": {"active_patients": 24, "waiting_list": 3},
+            "/api/me": {"role": role, "name": "Synthetic account", "id": 7 if role == "psychologist" else 4},
+            "/api/clinical/desktop-draft-key": {"key":"bc"*32,"account_id":7},
+            "/api/patients/possible-matches": [{"id":19,"name":"Збіг у реєстрі","patient_no":"0019","status":"active"}],
+            "/api/operations/handover-overdue": [{"id":5,"summary":"Завдання попередньої зміни","state":"accepted","shift_date":"2026-11-11","accepted_by":"Реєстратор"}],
             "/api/settings/center": {"id":1,"center_name":"Тестовий центр","address":"Synthetic address","connection_mode":"local","local_api_url":"https://192.0.2.1:8443"},
             "/api/consent-policy": {"required":True,"revision":1,"templates":[{"document_type":kind,"title":kind,"content":"Synthetic approved consent text for native workflow checks.","version":1,"required":True} for kind in ["informed_consent","data_processing"]]},
             "/api/center/modules": {"license":{"status":"active" if getattr(self.server,"license_active",False) else "unmanaged","write_allowed":True,"server_id":SERVER_ID},"modules":[{"id":"patients","name":"Картки","version":"1.0.0","core":True,"enabled":True,"licensed":True,"depends":[]}]},
             "/api/operations/handover": [{"id":5,"summary":"Завдання наступній зміні","state":"open","priority":"important","created_by":"Реєстратор","shift_date":"2026-11-11"}],
             "/api/shift-day": {"open":True,"shift_date":"2026-11-11"},
+            "/api/shift-completion/history": [],
             "/api/patient-directory": {"items":[{"id":19,"name":"Тестовий пацієнт","patient_no":"0019","psychologist_id":7,"status":"active"}],"total":1},
             "/api/supervisions": [{"id":8,"psychologist":"Тестовий психолог","psychologist_id":7,"scheduled_at":"2026-11-11T12:00","duration_minutes":60,"status":"scheduled","topic":"Підтримка команди"}],
             "/api/staff/messages": [{"id":3,"body":"Зустріч команди","recipient":"Психолог","created":"2026-11-11T10:00"}],
             "/api/admin/devices": [{"name":"Тестовий психолог","device_name":"Android test","fresh":True,"pending_count":2,"blocked_count":0}],
             "/api/admin/recovery": [{"id":12,"patient":"Тестовий пацієнт","psychologist":"Тестовий психолог","state":"open","kind":"consultation","revision":2}],
             "/api/admin/recovery/12": {"id":12,"patient":"Тестовий пацієнт","state":"open","revision":2,"draft_version":3,"payload":{"note":"Запис із телефона","patient_id":19,"appointment_id":4,"client_key":"test-key-123456789"},"existing":[],"server_draft":None},
+            "/api/patients/19/requests": [],
             "/api/patients/19/documents": [{"id":1,"title":"Згода","status":"signed","content":"Текст згоди","signed_by_name":"Пацієнт"}],
             "/api/waiting-list": [{"id":6,"version":3,"patient_id":19,"psychologist_id":7,"status":"waiting"}],
             "/api/patients/19": {"id":19,"name":"Synthetic patient","psychologist_id":7,"status":"active","courses":[{"id":4,"course_no":1,"started_at":"2026-11-01","status":"active","psychologist":"Тестовий психолог"}],"documents":[{"id":1,"title":"Згода","status":"signed"}],
@@ -122,6 +159,29 @@ class Center(BaseHTTPRequestHandler):
         if self.path == "/api/login":
             return self.respond({"token": body["login"]})
         self.requests.append((self.path, body))
+        if self.path == "/api/shift-completion":
+            role = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if body.get("report_round") != 1 or body.get("shift_date") != "2026-11-11" or not body.get("summary"):
+                return self.respond({"error":"Invalid report"},422)
+            own = dict(body,submitted_at="2026-11-11T18:00:00")
+            if not hasattr(self.server,"shift_report"):
+                self.server.shift_report = {}
+            self.server.shift_report[role] = own
+            return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
+        if self.path == "/api/consultations":
+            receipt = getattr(self.server, "consultation_receipt", None)
+            if receipt is None:
+                self.server.consultation_receipt = body
+                # The write committed, but the workstation received no receipt.
+                return self.respond({"error":"Gateway did not receive the server response"},504)
+            if receipt != body:
+                return self.respond({"error":"Retry changed the submitted consultation"},409)
+            return self.respond({"id":71,"already_saved":True})
+        if self.path == "/api/patients/19/requests":
+            return self.respond({"id":26,"number":"LC-ZV-2026-000026","created":"2026-11-13T08:30:00",
+                                 "patient_no":"0019","patient_name":"Synthetic patient","dob":"1992-03-04",
+                                 "service":"Психологічне консультування","template_version":1,
+                                 "center":{"center_name":"Test hospital","department_name":"Test department"}})
         if self.path == "/api/license":
             if body.get("payload") != "server-accepted":
                 return self.respond({"error":"Сервер: ключ видавця не налаштовано"},403)
@@ -157,7 +217,7 @@ with tempfile.TemporaryDirectory() as temporary:
         worker.start()
         try:
             subprocess.run([sys.argv[1], f"https://127.0.0.1:{server.server_port}", str(cert)],
-                           check=True, timeout=40, env={**os.environ,"LEMVORI_TEST_PUBLIC_KEY":str(public_key),"LEMVORI_TEST_PRIVATE_KEY":str(private_key)})
+                           check=True, timeout=55, env={**os.environ,"XDG_DATA_HOME":str(tmp/"data"),"LEMVORI_TEST_PUBLIC_KEY":str(public_key),"LEMVORI_TEST_PRIVATE_KEY":str(private_key)})
         finally:
             server.shutdown()
             worker.join()
@@ -165,7 +225,13 @@ with tempfile.TemporaryDirectory() as temporary:
 if "--ui" in sys.argv[2:]:
     profile_updates = [body for path, body in Center.requests if path == "/api/settings/center"]
     assert profile_updates == [{"facility_type":"hospital","department_name":"Відділення психології","primary_service_code":"psychology"}], profile_updates
-    print("PASS: native role navigation, facility profile, dialogs and responsive layout")
+    intake = next(body for path, body in Center.requests if path == "/api/patients/19/requests")
+    assert intake["service_code"] == "psychology" and intake["client_key"]
+    consultations = [body for path, body in Center.requests if path == "/api/consultations"]
+    assert len(consultations)==2 and consultations[0]==consultations[1], consultations
+    assert consultations[0]["duration_minutes"]==35 and consultations[0]["client_key"]
+    assert ("/api/appointments/44", {"status":"cancelled","cancellation_reason":"Тестове перенесення"}) in Center.requests
+    print("PASS: native role navigation, intake PDF, responsive layout, encrypted draft recovery, midnight duration, exact retry and waiting suggestions")
     sys.exit(0)
 
 license_attempts=[body for path,body in Center.requests if path=="/api/license"]

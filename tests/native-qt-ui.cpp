@@ -1,5 +1,7 @@
 #include "ApiBridge.h"
-#include <QGuiApplication>
+#include <QApplication>
+#include <QPrintPreviewDialog>
+#include <QTimer>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -9,6 +11,8 @@
 #include <QPalette>
 #include <QColor>
 #include <QFile>
+#include <QDirIterator>
+#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QSettings>
 #include <QSslCertificate>
@@ -27,7 +31,7 @@ static QQuickItem *find(QQuickItem *item,const char *property,const QString &val
     return nullptr;
 }
 int main(int argc,char **argv){
-    QGuiApplication app(argc,argv); QQuickStyle::setStyle("Basic");
+    QApplication app(argc,argv); QQuickStyle::setStyle("Basic");
     if (qEnvironmentVariableIsSet("LEMVORI_TEST_DARK_PALETTE")) {
         QPalette dark;
         for (const auto group : {QPalette::Active,QPalette::Inactive,QPalette::Disabled}) {
@@ -66,6 +70,45 @@ int main(int argc,char **argv){
         verify((lookup("objectName","homepage-welcome")!=nullptr)==(name=="Головна"),"Greeting visible outside home page");};
     verify(lookup("objectName","homepage-welcome"),"Homepage greeting missing");
     verify(bridge.notice().isEmpty(),"Greeting leaked into global status");
+    auto *workday = lookup("objectName","dashboard-day");
+    verify(workday && workday->property("text").toString().startsWith("Сьогодні, ")
+        && !workday->property("text").toString().contains("[object Object]"), "Invalid workday date");
+    page("Календар");
+    auto *calendarDate = lookup("objectName","calendar-date-field");
+    auto *calendarList = lookup("objectName","calendar-list-switch");
+    verify(calendarDate && calendarList &&
+        !calendarDate->mapRectToScene(calendarDate->boundingRect()).intersects(calendarList->mapRectToScene(calendarList->boundingRect())),
+        "Calendar controls overlap");
+    page("Головна");
+    verify(lookup("objectName","care-global-search")&&lookup("objectName","quick-add-patient"),"Reception dashboard controls missing");
+    verify(lookup("objectName","care-brand-mark"),"Care brand mark missing");
+    verify(waitFor([&]{return lookup("text","Бракує згоди")!=nullptr;}),"Today's pending consent indicator missing");
+    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
+        window->resize(1280,800);pump();
+        window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/today.png");
+        window->resize(920,640);pump();
+    }
+    click("‹");
+    verify(waitFor([&]{return lookup("text","Запис на обрану дату")!=nullptr;}),"Changing the dashboard date did not load appointments");
+    verify(!lookup("text","Прийом у реєстратурі"),"Previous day's appointments leaked into the selected date");
+    click("Сьогодні");
+    verify(waitFor([&]{return lookup("text","Прийом у реєстратурі")!=nullptr;}),"Returning to today left stale appointments");
+    auto *globalSearch=lookup("objectName","care-global-search");
+    globalSearch->setProperty("text",QStringLiteral("Тест"));
+    verify(QMetaObject::invokeMethod(globalSearch,"accepted"),"Global search action missing");
+    verify(waitFor([&]{return window->property("page")=="Пацієнти"&&!bridge.patientsLoading();}),"Global search did not open the patient directory");
+    page("Головна");
+    clickObject("visit-actions-44-19");
+    auto *menu=window->findChild<QObject*>("visit-action-menu");
+    auto *cancelVisit=lookup("text","Скасувати");
+    verify(menu&&cancelVisit,"Reception visit actions missing");
+    QMetaObject::invokeMethod(cancelVisit,"triggered");QMetaObject::invokeMethod(menu,"close");pump();
+    auto *cancelReason=lookup("placeholderText","Причина скасування");
+    verify(cancelReason,"Cancellation from today missing");
+    cancelReason->setProperty("text",QStringLiteral("Тестове перенесення"));pump();
+    click("Підтвердити скасування");
+    verify(waitFor([&]{return lookup("text","Пацієнт із листа · +380990000111")!=nullptr;}),"Waitlist suggestion missing");
+    click("Закрити");
     verify(!lookup("text","Адміністрування")&&!lookup("text","Супервізії"),"Reception sees management menu");
     click(bridge.displayName());
     verify(lookup("placeholderText","Поточний пароль"),"Profile form missing");
@@ -81,6 +124,11 @@ int main(int argc,char **argv){
     QMetaObject::invokeMethod(categoryPopup,"open");pump();
     verify(categoryPopup->property("visible").toBool(),"Category popup did not open");
     QMetaObject::invokeMethod(categoryPopup,"close");pump();
+    registrationName->setProperty("text",QStringLiteral("Збіг у реєстрі"));
+    auto *registrationBirth=lookup("objectName","registration-birth-date");
+    verify(registrationBirth,"Missing date of birth field");
+    registrationBirth->setProperty("text",QStringLiteral("02.01.2000"));
+    verify(waitFor([&]{return lookup("text","Можливі збіги в реєстрі")!=nullptr;}),"Duplicate preview missing");
     click("Скасувати");
     page("Передача зміни");verify(lookup("text","Завдання наступній зміні"),"Handover row missing");click("+ Додати");
     auto *summary=lookup("objectName","summary");verify(summary,"Handover editor missing");summary->setProperty("text","Передати зміну");click("Зберегти");verify(waitFor([&]{return !bridge.working();}),"Handover save failed");pump();
@@ -91,6 +139,8 @@ int main(int argc,char **argv){
     bridge.exportAppointmentTicket(QUrl::fromLocalFile(ticketPath));
     QFile ticket(ticketPath);
     verify(ticket.open(QIODevice::ReadOnly) && ticket.read(5)=="%PDF-","Next appointment ticket not a PDF");
+    verify(!lookup("objectName","patient-tab-clinical")&&!lookup("objectName","patient-tab-rehab"),
+        "Reception can open clinical patient tabs");
     clickObject("patient-tab-visits");
     verify(lookup("text","Історія та майбутні прийоми"),"Visit timeline tab not visible");
     clickObject("patient-visits-history");
@@ -109,11 +159,35 @@ int main(int argc,char **argv){
     verify(lookup("text","Телефон: —"),"Patient overview registration field missing");
         verify(lookup("text","Новий документ")==nullptr,"Document dialog unexpectedly open");click("Додати документ");verify(lookup("placeholderText","Назва документа"),"Document form missing");clickObject("document-close");
     click("Переглянути документи");verify(waitFor([&]{return lookup("text","Текст згоди")!=nullptr;}),"Document text missing");clickObject("document-close");
+    click("Заяви");
+    verify(waitFor([&]{return bridge.intakeServices().size()==2;}),"Request directions did not load");
+    bridge.createIntakeRequest("psychology");
+    verify(waitFor([&]{return bridge.intakeRequests().size()==1;}),"Numbered request did not save");
+    verify(lookup("text","Роздрукувати"),"Print action missing");
+    QFile intake(config.filePath("clinic-intake.pdf"));
+    bridge.outputIntakeRequest(26,QUrl::fromLocalFile(intake.fileName()));
+    verify(intake.open(QIODevice::ReadOnly)&&intake.read(5)=="%PDF-","Intake document not a PDF");
+    QObject *intakeDialog=engine.rootObjects().first()->findChild<QObject*>("patient-requests-dialog");
+    verify(intakeDialog&&QMetaObject::invokeMethod(intakeDialog,"close"),"Intake dialog cannot close");
+    pump();
     click("У лист очікування");verify(lookup("objectName","date_from"),"Waiting request editor missing");click("Скасувати");clickObject("patient-close");
     verify(waitFor([&]{return !bridge.centerConfiguration().isEmpty()&&!bridge.consentPolicy().isEmpty();}),"Consent rules did not load");
     QVariantMap registration{{"name","Synthetic consent patient"},{"dob","2000-01-02"},{"phone","+380990000111"},{"category","Інше"},{"psychologist_id",7}};
     verify(bridge.printRegistration(QUrl::fromLocalFile(config.filePath("registration.pdf")),registration),"Registration PDF failed");
     verify(!bridge.registrationReference().isEmpty(),"Printed reference missing");
+    const auto printedReference=bridge.registrationReference();
+    bool previewOpened=false;
+    QTimer::singleShot(120,[&] {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            if (auto *preview=qobject_cast<QPrintPreviewDialog *>(widget); preview&&preview->isVisible()) {
+                previewOpened=true;
+                preview->reject();
+            }
+        }
+    });
+    verify(bridge.printRegistration({},registration)&&previewOpened,"Native registration print preview did not open");
+    verify(bridge.registrationReference()==printedReference,"Printing identical forms changed their reference");
+
     QImage scan(32,32,QImage::Format_RGB32);scan.fill(Qt::white);const auto scanPath=config.filePath("signed.png");verify(scan.save(scanPath),"Scan fixture failed");
     QVariantList signatures;
     for(const auto&kind:QStringList{"informed_consent","data_processing"})signatures.append(QVariantMap{{"document_type",kind},{"file",QUrl::fromLocalFile(scanPath).toString()},{"signed_by_name","Synthetic signer"},{"paper_signed",true}});
@@ -121,13 +195,59 @@ int main(int argc,char **argv){
     int registered=0;QObject::connect(&bridge,&ApiBridge::patientRegistered,[&](const QVariantMap&patient,bool){registered=patient.value("id").toInt();});
     bridge.registerWithConsents(registration,signatures,false);verify(waitFor([&]{return registered==21;}),"Registration did not attach signed scans");
     click("Записати на прийом");auto *kind=lookup("objectName","booking-kind");verify(kind,"Booking type selector missing");kind->setProperty("currentIndex",4);pump();verify(lookup("text","+ Учасник"),"Group participant selector missing");click("Закрити");
-    page("Виклик на табло");page("Архів");
+    page("Виклик на табло");verify(!lookup("text","Архів"),"Reception can access archive");
+    click("Звіт за зміну");
+    verify(waitFor([&]{return lookup("objectName","shift-report-summary")!=nullptr;}),"Reception shift report form missing");
+    lookup("objectName","shift-report-summary")->setProperty("text",QStringLiteral("Підсумок роботи реєстратури"));
+    clickObject("submit-shift-report");
+    verify(waitFor([&]{return !bridge.shiftCompletion().value("own").toMap().value("submitted_at").toString().isEmpty();}),
+        "Reception's shift report was not recorded");
+    click("Закрити");
+    page("Звіти змін");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/archive.png");
     bridge.logout();bridge.login("director","test");verify(waitFor([&]{return bridge.role()=="director";}),"Director login failed");pump();
     verify(!lookup("text","Пацієнти")&&!lookup("text","Телефони"),"Director sees confidential modules");page("Супервізії");click("+ Додати");verify(lookup("objectName","scheduled_at"),"Supervision form missing");click("Скасувати");page("Повідомлення");click("+ Додати");verify(lookup("objectName","body"),"Message editor missing");click("Скасувати");page("Навантаження");
     bridge.loadDischarges();verify(waitFor([&]{return !bridge.dischargeRows().isEmpty();}),"PDF source missing");
     const auto pdfPath=config.filePath("discharge.pdf");bridge.exportDischarge(QUrl::fromLocalFile(pdfPath),9);
     verify(waitFor([&]{return QFile::exists(pdfPath);}),"PDF export failed");QFile pdf(pdfPath);verify(pdf.open(QIODevice::ReadOnly)&&pdf.read(5)=="%PDF-","Export is not a PDF");
+    page("Головна");
+    verify(waitFor([&]{return lookup("text","Завдання попередньої зміни")!=nullptr;}),"Overdue handover missing from director home");
+    bridge.logout();
+    bridge.login("psychologist","test");
+    verify(waitFor([&]{return bridge.clinicalDraftReady() && !bridge.visits().isEmpty();}),"Clinician drafts or visits unavailable");
+    click("Запис консультації");
+    auto *note=lookup("objectName","clinical-visit-note");
+    auto *duration=lookup("objectName","clinical-visit-duration");
+    verify(note&&duration&&duration->property("value").toInt()==35,"Consultation duration lost midnight boundary");
+    const QString privateText="Synthetic private note to restore after restart";
+    note->setProperty("text",privateText);
+    verify(waitFor([&]{return bridge.clinicalDraft(41,19).value("note")==privateText;}),"Editor did not autosave");
+    QDirIterator files(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/clinical-drafts",
+                       {"*.draft"},QDir::Files,QDirIterator::Subdirectories);
+    verify(files.hasNext(),"No on-disk draft");
+    QFile encrypted(files.next());
+    verify(encrypted.open(QIODevice::ReadOnly)&&!encrypted.readAll().contains(privateText.toUtf8()),"Clinical draft was written as plaintext");
+    verify(!window->close(),"Window closed without confirmation");
+    pump();
+    click("Залишитися");
+    verify(lookup("objectName","clinical-visit-note"),"Cancel close lost the consultation editor");
+    click("Зберегти чернетку");
+    bridge.logout();
+    verify(bridge.clinicalDrafts().isEmpty(),"Draft index survived sign-out");
+    bridge.login("psychologist","test");
+    verify(waitFor([&]{return bridge.clinicalDraftReady() && bridge.clinicalDrafts().size()==1;}),"Draft was not restored from disk after sign-in");
+    click("Продовжити");
+    note=lookup("objectName","clinical-visit-note");
+    verify(note&&note->property("text")==privateText,"Restored editor lost the text");
+    click("Завершити й передати");
+    verify(waitFor([&]{return !bridge.working() && bridge.clinicalDraft(41,19).value("pending").toBool();}),"Lost receipt did not leave a durable pending submission");
+    bridge.logout();
+    bridge.login("psychologist","test");
+    verify(waitFor([&]{return bridge.clinicalDraftReady() && bridge.clinicalDrafts().size()==1;}),"Pending submission did not survive reopening");
+    click("Відкрити передавання");
+    click("Повторити передавання");
+    verify(waitFor([&]{return !bridge.working() && bridge.clinicalDrafts().isEmpty();}),"Confirmed retry did not clear the local draft");
+    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/clinician.png");
     ApiBridge admin(true);QQmlApplicationEngine adminEngine;QObject::connect(&adminEngine,&QQmlEngine::warnings,[&](const QList<QQmlError> &errors){for(const auto &error:errors)warnings<<error.toString();});
     adminEngine.rootContext()->setContextProperty("api",&admin);adminEngine.load(QUrl("qrc:/Main.qml"));verify(!adminEngine.rootObjects().isEmpty(),"Admin QML missing");
     auto *adminWindow=qobject_cast<QQuickWindow*>(adminEngine.rootObjects().first());adminWindow->resize(920,640);admin.configureServer(argv[1]);verify(waitFor([&]{return admin.connected();}),"Admin connection failed");admin.login("admin","test");verify(waitFor([&]{return admin.role()=="admin";}),"Admin login failed");pump();
@@ -143,7 +263,7 @@ int main(int argc,char **argv){
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
     auto *selectedSection=find(adminWindow->contentItem(),"text","Панель керування");verify(selectedSection,"Selected section missing");
     auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");
-    verify(selectedBackground->property("color").value<QColor>()==QColor("#1764EF"),"Active navigation lost its blue background");
+    verify(selectedBackground->property("color").value<QColor>()==QColor("#E9EDF4"),"Active navigation lost its highlight");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
         adminWindow->resize(1440,900);pump();
         adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/blue-admin-desktop.png");
@@ -172,7 +292,7 @@ int main(int argc,char **argv){
     auto *flick=centerScroll->property("contentItem").value<QObject*>();verify(flick,"Center viewport missing");
     flick->setProperty("contentY",std::max(0.0,flick->property("contentHeight").toDouble()-flick->property("height").toDouble()));pump();
     auto *headTitle=find(adminWindow->contentItem(),"objectName","admin-field-head_title");verify(headTitle,"Center text field missing");
-    verify(headTitle->property("color").value<QColor>()==QColor("#0C1C34"),"Input inherits unreadable system text");
+    verify(headTitle->property("color").value<QColor>()==QColor("#172437"),"Input inherits unreadable system text");
     verify(headTitle->property("placeholderTextColor").value<QColor>()==QColor("#526A89"),"Placeholder contrast missing");
     headTitle->setProperty("enabled",false);pump();
     verify(headTitle->property("color").value<QColor>()==QColor("#52637D"),"Disabled input unreadable");
@@ -184,7 +304,7 @@ int main(int argc,char **argv){
         auto *option=find(adminWindow->contentItem(),"objectName","care-option-"+QString::number(i));verify(option,"Connection option not visible");
         auto *label=option->property("contentItem").value<QObject*>();verify(label,"Connection option label missing");
         verify(!label->property("text").toString().isEmpty(),"Connection option text empty");
-        verify(label->property("color").value<QColor>()==QColor("#0C1C34"),"Popup option text lacks contrast");
+        verify(label->property("color").value<QColor>()==QColor("#172437"),"Popup option text lacks contrast");
     }
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/connection-options.png");
     QMetaObject::invokeMethod(connectionPopup,"close");pump();

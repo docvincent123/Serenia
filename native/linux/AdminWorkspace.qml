@@ -1,5 +1,4 @@
 import QtQuick
-import "CareVisuals.js" as Visuals
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -8,6 +7,7 @@ Item {
     id: root
     objectName: "admin-workspace"
     required property var bridge
+    signal openShiftReports()
     property string section: "overview"
     property string searchText: ""
     readonly property var filteredRows: {
@@ -21,8 +21,8 @@ Item {
             })
         })
     }
-    readonly property color ink: "#0C1C34"
-    readonly property color muted: "#405C83"
+    readonly property color ink: "#172437"
+    readonly property color muted: "#43536A"
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var sections: [
         {label:"ОГЛЯД"},
@@ -113,6 +113,9 @@ Item {
             {key:"job_title", label:"Посада (не змінює права)", options:positions, initial:""},
             {key:"primary_service_code", label:"Професійний напрямок", options:root.serviceOptions, initial:""},
             {key:"phone", label:"Телефон"},
+            {key:"allow_desktop", label:"Робота з призначеного ПК", type:"check", role:"psychologist", initial:false},
+            {key:"desktop_code", label:"Код робочого ПК (у програмі перед входом)", role:"psychologist"},
+            {key:"shift_archive_access", label:"Доступ до архіву консультацій за зміну", type:"check", role:"director", initial:false},
             {key:"password", label:"Пароль", type:"password"},
             {key:"active", label:"Обліковий запис активний", type:"check", initial:true, editOnly:true}
         ],
@@ -160,6 +163,7 @@ Item {
             {key:"phone", label:"Телефон"}, {key:"email", label:"Електронна пошта"},
             {key:"website", label:"Сайт"}, {key:"work_hours", label:"Години роботи"},
             {key:"director_name", label:"Керівник"}, {key:"head_name", label:"Завідувач"},
+            {key:"discharge_signatory", label:"Підписант виписок"},
             {key:"head_title", label:"Посада завідувача"}, {key:"document_footer", label:"Підвал документів"},
             {key:"connection_mode", label:"Підключення", options:[{key:"local",label:"Мережа центру"},{key:"vps",label:"VPS"}], initial:"local"},
             {key:"local_api_url", label:"HTTPS-адреса в мережі центру"}, {key:"vps_api_url", label:"HTTPS-адреса VPS"}
@@ -170,6 +174,7 @@ Item {
     CenterSettingsDialog { id:centerSettings; bridge:root.bridge }
     PrintableFormsDialog { id:printableForms; bridge:root.bridge }
     function select(key) {
+        if (key === "shift-reports") {root.openShiftReports();return}
         if (key === "updates") {updates.open();return}
         if (["license","modules","consent-policy"].includes(key)) {centerSettings.show(key);return}
         if (key === "forms") {printableForms.open();return}
@@ -182,6 +187,7 @@ Item {
     function edit(record) {
         form.recordId = Number(record.id || 0)
         form.values = Object.assign({}, record)
+        form.selectedRole = record.role || "reception"
         if (section === "access") {
             form.values.start_time = (record.starts_at || "").slice(11,16) || "08:00"
             form.values.enabled = record.enabled === undefined ? true : record.enabled
@@ -201,34 +207,16 @@ Item {
     }
 
     function sectionIcon(key) {
-        const icons={overview:"grid",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
+        const icons={overview:"grid",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
         return icons[key] || "grid"
     }
-    component Action: Button {
-        id:action
-        property bool primary:false
-        property bool onRail:false
-        property string iconName:""
-        implicitHeight:onRail ? 43 : 42
-        leftPadding:14;rightPadding:14
-        contentItem:RowLayout {
-            spacing:12
-            CareIcon{visible:!!action.iconName;name:action.iconName;tone:action.primary?"white":"ink";Layout.preferredWidth:21;Layout.preferredHeight:21}
-            Label{textFormat:Text.PlainText;text:action.text;Layout.fillWidth:true;horizontalAlignment:action.onRail?Text.AlignLeft:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;color:action.primary?"white":root.ink;font.pixelSize:13;font.bold:action.primary;elide:Text.ElideRight}
-        }
-        background:Rectangle {
-            radius:action.onRail?10:12
-            color:action.primary?"#1764EF":action.onRail?(action.hovered?"#E8F1FF":"transparent"):(action.hovered?"#E7EFFB":"white")
-            border.color:action.visualFocus?"#1764EF":action.onRail||action.primary?"transparent":"#CFDDF0"
-            opacity:action.enabled?1:.55
-        }
-    }
+    component Action: CareButton {}
 
     RowLayout {
         anchors.fill: parent; anchors.margins: 18; spacing: 18
         Rectangle {
             Layout.fillHeight:true; Layout.preferredWidth:root.width<940?202:224
-            color:"#F8FBFF";border.color:"#CFDDF0";radius:16
+            color:"#FFFFFF";border.color:"#E2E6ED";radius:11
             ScrollView {
                 id: adminRail
                 anchors.fill: parent; anchors.margins: 8; clip: true
@@ -284,57 +272,79 @@ Item {
                     Layout.fillWidth: true; spacing: 13
                     visible: root.section === "overview"
                     Rectangle {
-                        objectName:"admin-hero"
-                        Layout.fillWidth:true;Layout.preferredHeight:root.width>940?166:138
-                        radius:20;color:"#1559AF";clip:true
-                        Image{anchors.fill:parent;source:Visuals.hero;fillMode:Image.Stretch}
-                        ColumnLayout {
-                            anchors.fill:parent;anchors.margins:24;spacing:5
-                            Label{color:"#E8F2FF";text:"LEMVORI CARE · АДМІНІСТРУВАННЯ";font.pixelSize:11;font.bold:true}
-                            Label{Layout.fillWidth:true;color:"white";font.pixelSize:root.width>940?34:28;font.bold:true;elide:Text.ElideRight;text:root.bridge.centerConfiguration.center_name||"Lemvori Care"}
-                            Label{color:"#DFEBFF";text:"Ліцензія: "+centerSettings.licenseStateText;font.pixelSize:14}
+                        objectName: "admin-hero"
+                        Layout.fillWidth: true
+                        implicitHeight: centerSummary.implicitHeight + 28
+                        radius: 11; color: "white"; border.color: "#E2E6ED"
+                        RowLayout {
+                            id: centerSummary
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 14; spacing: 11
+                            Rectangle {
+                                Layout.preferredWidth: 42; Layout.preferredHeight: 42; radius: 10; color: "#F1F3F7"
+                                CareIcon { anchors.centerIn: parent; name: "building"; width: 22; height: 22 }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 3
+                                Label {
+                                    Layout.fillWidth: true; textFormat: Text.PlainText; elide: Text.ElideRight
+                                    text: root.bridge.centerConfiguration.center_name || "Lemvori Care"
+                                    color: root.ink; font.pixelSize: 19; font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                                    text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") +
+                                          " · " + (root.bridge.shift.open ? "Зміна відкрита" : "Зміна закрита")
+                                    color: root.muted; font.pixelSize: 12
+                                }
+                            }
+                            Label {
+                                visible: centerSummary.width >= 510
+                                text: "Ліцензія: " + centerSettings.licenseStateText
+                                color: root.muted; font.pixelSize: 12
+                            }
                         }
                     }
                     GridLayout {
                         Layout.fillWidth: true; columns: width > 620 ? 2 : 1; columnSpacing: 12; rowSpacing: 12
                         Repeater {
                             model: [
-                                {key:"center",title:"01 · Профіль закладу",info:"Назва, підрозділ і основний напрямок"},
-                                {key:"team",title:"02 · Працівники",info:"Працівники, ролі та графіки"},
-                                {key:"workflow",title:"03 · Графік прийомів",info:"Розклад, зміни та доступ реєстратури"},
-                                {key:"forms",title:"04 · Документи та шаблони",info:"PDF-бланки, згоди, виписки"},
-                                {key:"license",title:"05 · Ліцензія",info:"Активація, сервер та строк"},
-                                {key:"database",title:"06 · Безпека та бекапи",info:"Сеанси, журнал дій, резервні копії"}
+                                {key:"center",title:"Профіль закладу",info:"Назва, підрозділ і основний напрямок"},
+                                {key:"team",title:"Працівники",info:"Працівники, ролі та графіки"},
+                                {key:"workflow",title:"Графік прийомів",info:"Розклад, зміни та доступ реєстратури"},
+                                {key:"forms",title:"Документи та шаблони",info:"PDF-бланки, згоди, виписки"},
+                                {key:"license",title:"Ліцензія",info:"Активація, сервер та строк"},
+                                {key:"modules",title:"Модулі",info:"Набір функцій для центру"},
+                                {key:"shift-reports",title:"Звіти змін",info:"Підсумки роботи працівників"},
+                                {key:"database",title:"Безпека та бекапи",info:"Сеанси, журнал дій, резервні копії"}
                             ]
-                            delegate:Rectangle {
-                                id:quickCard
+                            delegate: Button {
+                                id: quickCard
                                 required property var modelData
-                                Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredHeight:96
-                                radius:15;color:cardMouse.containsMouse?"#F0F6FF":"#FFFFFF";border.color:cardMouse.containsMouse?"#8DB6FA":"#CFDDF0"
-                                RowLayout {
-                                    anchors.fill:parent;anchors.margins:16;spacing:16
+                                text: modelData.title
+                                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 81
+                                padding: 12; hoverEnabled: true
+                                enabled: !root.bridge.working
+                                onClicked: root.select(modelData.key)
+                                background: Rectangle {
+                                    radius: 11; color: quickCard.hovered ? "#F5F7FB" : "white"
+                                    border.color: quickCard.visualFocus ? "#2454A6" : "#E2E6ED"
+                                    border.width: quickCard.visualFocus ? 2 : 1
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 11
                                     Rectangle {
-                                        Layout.preferredWidth:52;Layout.preferredHeight:56;radius:13
-                                        gradient:Gradient{GradientStop{position:0;color:"#E6F4FF"}GradientStop{position:1;color:"#D7E9F7"}}
-                                        CareIcon{anchors.centerIn:parent;name:quickCard.modelData.key==="center"?"people":quickCard.modelData.key==="workflow"?"calendar":root.sectionIcon(quickCard.modelData.key);tone:"blue";width:32;height:32;sourceSize.width:40;sourceSize.height:40}
+                                        Layout.preferredWidth: 37; Layout.preferredHeight: 37; radius: 9; color: "#F1F3F7"
+                                        CareIcon { anchors.centerIn: parent; name: root.sectionIcon(quickCard.modelData.key); width: 20; height: 20 }
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth:true;Layout.minimumWidth:0;spacing:5
-                                        Label{text:quickCard.modelData.title;color:root.ink;font.pixelSize:16;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                                        Label{text:quickCard.modelData.title;color:root.ink;font.pixelSize:14;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                                         Label{text:quickCard.modelData.info;color:root.muted;font.pixelSize:12;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                                     }
                                     CareIcon{name:"chevron";Layout.preferredWidth:16;Layout.preferredHeight:18}
                                 }
-                                MouseArea{id:cardMouse;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.select(quickCard.modelData.key)}
                             }
-                        }
-                    }
-                    Rectangle {
-                        Layout.fillWidth:true;implicitHeight:infoRow.implicitHeight+28;radius:13;color:"#F3F8FF";border.color:"#D7E5F7"
-                        RowLayout {
-                            id:infoRow;x:14;y:14;width:parent.width-28;spacing:12
-                            CareIcon{name:"info";tone:"blue";Layout.preferredWidth:22;Layout.preferredHeight:22}
-                            Label{Layout.fillWidth:true;color:root.muted;wrapMode:Text.WordWrap;font.pixelSize:12;text:"Ліцензії, картки й документи зберігаються на сервері. Сервер перевіряє права співробітників та доступні модулі."}
                         }
                     }
                 }
@@ -382,7 +392,7 @@ Item {
                             color: root.ink
                             background: Rectangle {
                                 radius: 12; color: "#FFFFFF"
-                                border.color: adminSearch.activeFocus ? "#1764EF" : "#CFDDF0"
+                                border.color: adminSearch.activeFocus ? "#2454A6" : "#D5DEE9"
                                 border.width: adminSearch.activeFocus ? 2 : 1
                             }
                         }
@@ -424,7 +434,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: row.implicitHeight + 22
-                        color: "#FFFFFF"; radius: 13; border.color: "#CFDDF0"
+                        color: "#FFFFFF"; radius: 13; border.color: "#D5DEE9"
                         GridLayout {
                             columns: width > 730 ? 5 : 1
                             id: row
@@ -503,6 +513,7 @@ Item {
     Dialog {
         id: form
         property int recordId: 0
+        property string selectedRole: "reception"
         property var values: ({})
         title: root.currentSection.label
         modal: true; anchors.centerIn: Overlay.overlay
@@ -511,8 +522,8 @@ Item {
         padding: 0
         closePolicy: root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
         background: Rectangle {
-            radius: 24; color: "#F8FBFF"
-            border.color: "#CFDDF0"; border.width: 1
+            radius: 24; color: "#F8FAFC"
+            border.color: "#D5DEE9"; border.width: 1
         }
         header: Rectangle {
             implicitHeight: 76
@@ -544,6 +555,7 @@ Item {
                         (!field.createOnly || !form.recordId) && (!field.editOnly || !!form.recordId)) : []
                     delegate: ColumnLayout {
                         required property var modelData
+                        visible: !modelData.role || modelData.role === form.selectedRole
                         readonly property var original: form.values[modelData.key] ?? modelData.initial ?? ""
                         readonly property var fieldValue: editor.item ? editor.item.fieldValue : original
                         Layout.preferredWidth: 1; Layout.minimumWidth: 0
@@ -562,6 +574,9 @@ Item {
                                     objectName: "admin-field-" + modelData.key
                                     readonly property var fieldValue: currentValue
                                     model: modelData.options; textRole: "label"; valueRole: "key"
+                                    onActivated: function(index) {
+                                        if (modelData.key === "role") form.selectedRole = currentValue
+                                    }
                                     implicitHeight: 50
                                     leftPadding: 16; rightPadding: 38
                                     font.pixelSize: 14
@@ -585,7 +600,7 @@ Item {
                                     }
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: selection.activeFocus ? "#1764EF" : "#C8D8ED"
+                                        border.color: selection.activeFocus ? "#2454A6" : "#C8D8ED"
                                         border.width: selection.activeFocus ? 2 : 1
                                     }
 
@@ -610,7 +625,7 @@ Item {
                                     implicitHeight: 50
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: numeric.activeFocus ? "#1764EF" : "#C8D8ED"
+                                        border.color: numeric.activeFocus ? "#2454A6" : "#C8D8ED"
                                     }
                                 }
                             }
@@ -627,12 +642,12 @@ Item {
                                     leftPadding: 16; rightPadding: 16
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: input.activeFocus ? "#1764EF" : "#C8D8ED"
+                                        border.color: input.activeFocus ? "#2454A6" : "#C8D8ED"
                                         border.width: input.activeFocus ? 2 : 1
                                     }
                                 }
                             }
-                            Component { id: areaEditor; CareTextArea { id:area; readonly property string fieldValue:text; text:String(original); selectByMouse:true; wrapMode:TextEdit.Wrap; implicitHeight:200; leftPadding:15; rightPadding:15; topPadding:12; background:Rectangle{radius:15;color:"white";border.color:area.activeFocus?"#1764EF":"#C8D8ED"} } }
+                            Component { id: areaEditor; CareTextArea { id:area; readonly property string fieldValue:text; text:String(original); selectByMouse:true; wrapMode:TextEdit.Wrap; implicitHeight:200; leftPadding:15; rightPadding:15; topPadding:12; background:Rectangle{radius:15;color:"white";border.color:area.activeFocus?"#2454A6":"#C8D8ED"} } }
                         }
                     }
                 }
@@ -654,7 +669,7 @@ Item {
                         const body = {}
                         for (let i=0; i<editorFields.count; i++) {
                             const field = editorFields.itemAt(i)
-                            if (root.section !== "center" || field.fieldValue !== field.original)
+                            if (field.visible && (root.section !== "center" || field.fieldValue !== field.original))
                                 body[field.modelData.key] = field.fieldValue
                         }
                         root.bridge.saveAdminEntry(root.section, form.recordId, body)
@@ -679,7 +694,7 @@ Item {
         height: Math.min(630, Overlay.overlay.height - 32)
         padding: 0
         closePolicy: root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
-        background: Rectangle { radius: 24; color: "#F8FBFF"; border.color: "#CFDDF0" }
+        background: Rectangle { radius: 24; color: "#F8FAFC"; border.color: "#D5DEE9" }
         header: Rectangle {
             implicitHeight: 100; color: "transparent"
             ColumnLayout {
@@ -777,7 +792,7 @@ Item {
         modal: true; anchors.centerIn: Overlay.overlay
         width: Math.min(540, root.width - 32)
         padding: 20
-        background: Rectangle { radius: 22; color:"#F8FBFF"; border.color:"#CFDDF0" }
+        background: Rectangle { radius: 22; color:"#F8FAFC"; border.color:"#D5DEE9" }
         ColumnLayout {
             width: parent.width; spacing: 13
             Label {
@@ -793,9 +808,9 @@ Item {
             Label { text:"Шлях до архіву (лише з /var/backups/lemvori-care)"; font.bold:true; color:root.ink }
             CareTextField {
                 id: restorePath; Layout.fillWidth:true; implicitHeight:46
-                placeholderText:"/var/backups/lemvori-care/lemvori-core-....dump"
+                placeholderText:"/var/backups/lemvori-care/lemvori-core-....dump.age"
                 selectByMouse:true; leftPadding:13
-                background:Rectangle{radius:12;color:"white";border.color:restorePath.activeFocus?"#1764EF":"#CFDDF0"}
+                background:Rectangle{radius:12;color:"white";border.color:restorePath.activeFocus?"#2454A6":"#D5DEE9"}
             }
             Label {
                 textFormat: Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap
@@ -806,7 +821,7 @@ Item {
             CareTextField {
                 id: restoreConfirmation; Layout.fillWidth:true; implicitHeight:46
                 placeholderText:"ВІДНОВИТИ"; selectByMouse:true; leftPadding:13
-                background:Rectangle{radius:12;color:"white";border.color:restoreConfirmation.activeFocus?"#1764EF":"#CFDDF0"}
+                background:Rectangle{radius:12;color:"white";border.color:restoreConfirmation.activeFocus?"#2454A6":"#D5DEE9"}
             }
             RowLayout {
                 Layout.fillWidth:true;spacing:12
