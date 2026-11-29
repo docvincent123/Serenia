@@ -110,7 +110,7 @@ ApplicationWindow {
             ? ["Головна","Календар","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Психологи","Виклик на табло"]
             : api.role === "psychologist"
             ? ["Головна","Архів зміни"]
-            : ["Головна","Адміністрування","Прийоми","Календар","Лист очікування","Пацієнти","Сім’ї","Архів","Архів зміни","Передача зміни","Психологи","Супервізії","Повідомлення","Звіти","Навантаження","Виписки","Виклик на табло","Телефони","Синхронізація","Сервер"]
+            : ["Головна","Адміністрування","Прийоми","Календар","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
         const filtered = pages.filter(function(page){ return root.pageAllowed(page) })
         const groups = []
         let last = ""
@@ -663,13 +663,14 @@ ApplicationWindow {
                                 Label {
                                     visible: modelData.header
                                     text: modelData.group
-                                    color: "#C6D2E3"; font.pixelSize: 10; font.letterSpacing: 1.1; font.bold: true
+                                    color: "#C6D2E3"; font.pixelSize: 10; font.letterSpacing: root.width < 1100 ? 0.5 : 1.1; font.bold: true
+                                    Layout.fillWidth: true; Layout.rightMargin: 8; wrapMode: Text.WordWrap
                                     Layout.leftMargin: 14; Layout.topMargin: modelData.group === "ОГЛЯД" ? 6 : 13
                                     Layout.bottomMargin: 3
                                 }
                                 SolviaButton {
                                     Layout.fillWidth: true
-                                    text: api.role === "reception" && modelData.page === "Головна" ? "Сьогодні" : modelData.page
+                                    text: modelData.page !== "Головна" ? modelData.page : api.role === "reception" ? "Сьогодні" : root.clinician ? "Мої прийоми" : modelData.page
                                     iconName: root.pageIcon(modelData.page)
                                     onRail: true
                                     primary: root.page === modelData.page
@@ -713,7 +714,8 @@ ApplicationWindow {
                             SectionHeading { objectName: root.page === "Головна" && !root.clinician ? "homepage-welcome" : ""; text:root.page === "Головна" ? (api.role === "reception" ? "Сьогодні" : root.clinician ? "Мої прийоми" : api.role === "director" ? "Медичний нагляд" : "Огляд центру") : root.page; Layout.fillWidth:true }
                             Label { textFormat:Text.PlainText;
                                 Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                text: root.receptionToday ? Qt.locale("uk_UA").toString(new Date(), "dddd, d MMMM yyyy") : root.pageDescriptions[root.page] || ""
+                                text: root.receptionToday || root.clinician && root.page === "Головна"
+                                      ? Qt.locale("uk_UA").toString(new Date(), "dddd, d MMMM yyyy") : root.pageDescriptions[root.page] || ""
                                 color: root.muted; font.pixelSize: 13
                             }
                         }
