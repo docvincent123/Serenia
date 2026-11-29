@@ -110,6 +110,7 @@ void ApiBridge::clearSession() {
     blockedModules_.clear();
     working_ = false;
     shift_.clear(); overview_.clear(); system_.clear(); visits_.clear();
+    calendarDate_.clear();
     patients_.clear(); appointments_.clear(); roster_.clear();
     patientQuery_.clear(); patientPage_ = 1; patientTotal_ = 0; patientsLoading_ = false;
     psychologists_.clear(); rooms_.clear();

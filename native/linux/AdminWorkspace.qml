@@ -1,5 +1,4 @@
 import QtQuick
-import "CareVisuals.js" as Visuals
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -214,7 +213,7 @@ Item {
         anchors.fill: parent; anchors.margins: 18; spacing: 18
         Rectangle {
             Layout.fillHeight:true; Layout.preferredWidth:root.width<940?202:224
-            color:"#F8FAFC";border.color:"#D5DEE9";radius:16
+            color:"#FFFFFF";border.color:"#E2E6ED";radius:11
             ScrollView {
                 id: adminRail
                 anchors.fill: parent; anchors.margins: 8; clip: true
@@ -270,15 +269,37 @@ Item {
                     Layout.fillWidth: true; spacing: 13
                     visible: root.section === "overview"
                     Rectangle {
-                        objectName:"admin-hero"
-                        Layout.fillWidth:true;Layout.preferredHeight:root.width>940?166:138
-                        radius:20;color:"#1559AF";clip:true
-                        Image{anchors.fill:parent;source:Visuals.hero;fillMode:Image.Stretch}
-                        ColumnLayout {
-                            anchors.fill:parent;anchors.margins:24;spacing:5
-                            Label{color:"#E8F2FF";text:"LEMVORI CARE · АДМІНІСТРУВАННЯ";font.pixelSize:11;font.bold:true}
-                            Label{Layout.fillWidth:true;color:"white";font.pixelSize:root.width>940?34:28;font.bold:true;elide:Text.ElideRight;text:root.bridge.centerConfiguration.center_name||"Lemvori Care"}
-                            Label{color:"#DFEBFF";text:"Ліцензія: "+centerSettings.licenseStateText;font.pixelSize:14}
+                        objectName: "admin-hero"
+                        Layout.fillWidth: true
+                        implicitHeight: centerSummary.implicitHeight + 28
+                        radius: 11; color: "white"; border.color: "#E2E6ED"
+                        RowLayout {
+                            id: centerSummary
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 14; spacing: 11
+                            Rectangle {
+                                Layout.preferredWidth: 42; Layout.preferredHeight: 42; radius: 10; color: "#F1F3F7"
+                                CareIcon { anchors.centerIn: parent; name: "building"; width: 22; height: 22 }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 3
+                                Label {
+                                    Layout.fillWidth: true; textFormat: Text.PlainText; elide: Text.ElideRight
+                                    text: root.bridge.centerConfiguration.center_name || "Lemvori Care"
+                                    color: root.ink; font.pixelSize: 19; font.bold: true
+                                }
+                                Label {
+                                    Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                                    text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") +
+                                          " · " + (root.bridge.shift.open ? "Зміна відкрита" : "Зміна закрита")
+                                    color: root.muted; font.pixelSize: 12
+                                }
+                            }
+                            Label {
+                                visible: centerSummary.width >= 510
+                                text: "Ліцензія: " + centerSettings.licenseStateText
+                                color: root.muted; font.pixelSize: 12
+                            }
                         }
                     }
                     GridLayout {
@@ -292,35 +313,33 @@ Item {
                                 {key:"license",title:"Ліцензія",info:"Активація, сервер та строк"},
                                 {key:"database",title:"Безпека та бекапи",info:"Сеанси, журнал дій, резервні копії"}
                             ]
-                            delegate:Rectangle {
-                                id:quickCard
+                            delegate: Button {
+                                id: quickCard
                                 required property var modelData
-                                Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredHeight:96
-                                radius:15;color:cardMouse.containsMouse?"#F0F6FF":"#FFFFFF";border.color:cardMouse.containsMouse?"#8DB6FA":"#D5DEE9"
-                                RowLayout {
-                                    anchors.fill:parent;anchors.margins:16;spacing:16
+                                text: modelData.title
+                                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 81
+                                padding: 12; hoverEnabled: true
+                                enabled: !root.bridge.working
+                                onClicked: root.select(modelData.key)
+                                background: Rectangle {
+                                    radius: 11; color: quickCard.hovered ? "#F5F7FB" : "white"
+                                    border.color: quickCard.visualFocus ? "#2454A6" : "#E2E6ED"
+                                    border.width: quickCard.visualFocus ? 2 : 1
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 11
                                     Rectangle {
-                                        Layout.preferredWidth:52;Layout.preferredHeight:56;radius:13
-                                        gradient:Gradient{GradientStop{position:0;color:"#E6F4FF"}GradientStop{position:1;color:"#D7E9F7"}}
-                                        CareIcon{anchors.centerIn:parent;name:quickCard.modelData.key==="center"?"people":quickCard.modelData.key==="workflow"?"calendar":root.sectionIcon(quickCard.modelData.key);tone:"blue";width:32;height:32;sourceSize.width:40;sourceSize.height:40}
+                                        Layout.preferredWidth: 37; Layout.preferredHeight: 37; radius: 9; color: "#F1F3F7"
+                                        CareIcon { anchors.centerIn: parent; name: root.sectionIcon(quickCard.modelData.key); width: 20; height: 20 }
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth:true;Layout.minimumWidth:0;spacing:5
-                                        Label{text:quickCard.modelData.title;color:root.ink;font.pixelSize:16;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                                        Label{text:quickCard.modelData.title;color:root.ink;font.pixelSize:14;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                                         Label{text:quickCard.modelData.info;color:root.muted;font.pixelSize:12;Layout.fillWidth:true;wrapMode:Text.WordWrap}
                                     }
                                     CareIcon{name:"chevron";Layout.preferredWidth:16;Layout.preferredHeight:18}
                                 }
-                                MouseArea{id:cardMouse;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.select(quickCard.modelData.key)}
                             }
-                        }
-                    }
-                    Rectangle {
-                        Layout.fillWidth:true;implicitHeight:infoRow.implicitHeight+28;radius:13;color:"#F3F8FF";border.color:"#D7E5F7"
-                        RowLayout {
-                            id:infoRow;x:14;y:14;width:parent.width-28;spacing:12
-                            CareIcon{name:"info";tone:"blue";Layout.preferredWidth:22;Layout.preferredHeight:22}
-                            Label{Layout.fillWidth:true;color:root.muted;wrapMode:Text.WordWrap;font.pixelSize:12;text:"Ліцензії, картки й документи зберігаються на сервері. Сервер перевіряє права співробітників та доступні модулі."}
                         }
                     }
                 }

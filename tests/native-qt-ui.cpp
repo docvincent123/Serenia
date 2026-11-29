@@ -70,14 +70,30 @@ int main(int argc,char **argv){
         verify((lookup("objectName","homepage-welcome")!=nullptr)==(name=="Головна"),"Greeting visible outside home page");};
     verify(lookup("objectName","homepage-welcome"),"Homepage greeting missing");
     verify(bridge.notice().isEmpty(),"Greeting leaked into global status");
-    verify(lookup("text","Сьогодні"),"Reception workday heading missing");
+    verify(lookup("objectName","dashboard-day"),"Reception workday date missing");
+    verify(lookup("objectName","care-global-search")&&lookup("objectName","quick-add-patient"),"Reception dashboard controls missing");
+    verify(lookup("objectName","care-brand-mark"),"Care brand mark missing");
     verify(waitFor([&]{return lookup("text","Бракує згоди")!=nullptr;}),"Today's pending consent indicator missing");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
         window->resize(1280,800);pump();
         window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/today.png");
         window->resize(920,640);pump();
     }
-    click("Скасувати");
+    click("‹");
+    verify(waitFor([&]{return lookup("text","Запис на обрану дату")!=nullptr;}),"Changing the dashboard date did not load appointments");
+    verify(!lookup("text","Прийом у реєстратурі"),"Previous day's appointments leaked into the selected date");
+    click("Сьогодні");
+    verify(waitFor([&]{return lookup("text","Прийом у реєстратурі")!=nullptr;}),"Returning to today left stale appointments");
+    auto *globalSearch=lookup("objectName","care-global-search");
+    globalSearch->setProperty("text",QStringLiteral("Тест"));
+    verify(QMetaObject::invokeMethod(globalSearch,"accepted"),"Global search action missing");
+    verify(waitFor([&]{return window->property("page")=="Пацієнти"&&!bridge.patientsLoading();}),"Global search did not open the patient directory");
+    page("Головна");
+    clickObject("visit-actions-44-19");
+    auto *menu=window->findChild<QObject*>("visit-action-menu");
+    auto *cancelVisit=lookup("text","Скасувати");
+    verify(menu&&cancelVisit,"Reception visit actions missing");
+    QMetaObject::invokeMethod(cancelVisit,"triggered");QMetaObject::invokeMethod(menu,"close");pump();
     auto *cancelReason=lookup("placeholderText","Причина скасування");
     verify(cancelReason,"Cancellation from today missing");
     cancelReason->setProperty("text",QStringLiteral("Тестове перенесення"));pump();
@@ -228,7 +244,7 @@ int main(int argc,char **argv){
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
     auto *selectedSection=find(adminWindow->contentItem(),"text","Панель керування");verify(selectedSection,"Selected section missing");
     auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");
-    verify(selectedBackground->property("color").value<QColor>()==QColor("#2454A6"),"Active navigation lost its blue background");
+    verify(selectedBackground->property("color").value<QColor>()==QColor("#E9EDF4"),"Active navigation lost its highlight");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
         adminWindow->resize(1440,900);pump();
         adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/blue-admin-desktop.png");

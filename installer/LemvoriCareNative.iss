@@ -7,11 +7,12 @@ DefaultDirName={autopf}\LemvoriLab\Lemvori Care
 DefaultGroupName=Lemvori Care
 PrivilegesRequired=admin
 OutputDir=..\out\native-installer
-OutputBaseFilename=Lemvori-Care-3.13.0-build-182047-Windows-Setup
+OutputBaseFilename=Lemvori-Care-3.13.0-build-182048-Windows-Setup
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
+SetupIconFile=..\native\linux\brand.ico
 UninstallDisplayIcon={app}\Lemvori Care.exe
 
 [Languages]

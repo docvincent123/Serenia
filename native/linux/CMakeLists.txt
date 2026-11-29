@@ -12,7 +12,12 @@ qt_add_executable(solvia-native
     ApiBridge.cpp
     ${draft_sources}
 )
-set(brand_png "${CMAKE_CURRENT_SOURCE_DIR}/../../frontend/public/solvia-icon.png")
+set(brand_png "${CMAKE_CURRENT_SOURCE_DIR}/brand.png")
+if(WIN32)
+    enable_language(RC)
+    target_include_directories(solvia-native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_sources(solvia-native PRIVATE Brand.rc)
+endif()
 set_source_files_properties("${brand_png}" PROPERTIES QT_RESOURCE_ALIAS "brand.png")
 qt_add_resources(solvia-native "solvia_qml" PREFIX "/"
     FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml ClinicianWorkspace.qml "${brand_png}"

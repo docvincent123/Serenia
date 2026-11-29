@@ -50,10 +50,27 @@ class Center(BaseHTTPRequestHandler):
             self.server.update_checks = getattr(self.server, "update_checks", 0) + 1
             if self.server.update_checks > 1:
                 update_release["sha256"] = "0" * 64
+        if path == "/api/appointments" and role == "reception":
+            from urllib.parse import parse_qs, urlsplit
+
+            day = parse_qs(urlsplit(self.path).query).get("date", ["2026-11-29"])[0]
+            return self.respond([{"id":45,"start":day+"T08:00","end":day+"T09:00","room":"Кабінет 3",
+                                  "room_id":3,"psychologist_id":7,"psychologist":"Тестовий спеціаліст",
+                                  "kind":"individual","status":"scheduled",
+                                  "patients":[{"id":19,"name":"Запис на обрану дату","patient_no":"0019"}]}])
         if path == "/api/shift-workspace" and role == "reception":
-            return self.respond([{"appointment_id":44,"patient_id":19,"patient":"Прийом у реєстратурі","start":"2026-11-29T17:00",
-                                  "end":"2026-11-29T18:00","kind":"individual","room_id":2,"room":"Кабінет 2","psychologist_id":7,
-                                  "psychologist":"Тестовий спеціаліст","status":"scheduled","visit_status":"","consent_complete":False}])
+            visit = {"appointment_id":44,"patient_id":19,"patient":"Прийом у реєстратурі","start":"2026-11-29T17:00",
+                     "end":"2026-11-29T18:00","kind":"individual","room_id":2,"room":"Кабінет 2","psychologist_id":7,
+                     "psychologist":"Тестовий спеціаліст","status":"scheduled","visit_status":"","consent_complete":False}
+            return self.respond([
+                dict(visit, appointment_id=46, patient_id=20, patient="Коваленко Андрій", start="2026-11-29T09:00",
+                     end="2026-11-29T10:00", completed_at="2026-11-29T10:00", status="completed", consent_complete=True),
+                dict(visit, appointment_id=47, patient_id=21, patient="Савчук Олена", start="2026-11-29T10:30",
+                     end="2026-11-29T11:30", arrived_at="2026-11-29T10:20", consent_complete=True),
+                dict(visit, appointment_id=48, patient_id=22, patient="Мельник Дмитро", start="2026-11-29T11:30",
+                     end="2026-11-29T12:30", started_at="2026-11-29T11:30", consent_complete=True),
+                visit,
+            ])
         if path == "/api/clinical/desktop-visits" and role == "psychologist":
             return self.respond([{"appointment_id":41,"patient_id":19,"patient":"Тестова консультація","start":"2026-11-28T23:50",
                                   "end":"2026-11-29T00:25","room":"Кабінет 2","status":"scheduled","visit_status":""}])
@@ -65,6 +82,7 @@ class Center(BaseHTTPRequestHandler):
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
             "/api/health": {"ok": True, "server_id": SERVER_ID},
+            "/api/workday/home": {"active_patients": 24, "waiting_list": 3},
             "/api/me": {"role": role, "name": "Synthetic account", "id": 7 if role == "psychologist" else 4},
             "/api/clinical/desktop-draft-key": {"key":"bc"*32,"account_id":7},
             "/api/patients/possible-matches": [{"id":19,"name":"Збіг у реєстрі","patient_no":"0019","status":"active"}],

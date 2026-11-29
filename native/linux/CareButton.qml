@@ -18,7 +18,7 @@ Button {
         CareIcon {
             visible: !!control.iconName
             name: control.iconName
-            tone: control.primary ? "white" : "ink"
+            tone: control.primary && !control.onRail ? "white" : "ink"
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
         }
@@ -27,7 +27,7 @@ Button {
             textFormat: Text.PlainText
             text: control.text
             font: control.font
-            color: !control.enabled ? "#526175" : control.primary ? "white" : "#172437"
+            color: !control.enabled ? "#526175" : control.primary && !control.onRail ? "white" : "#172437"
             horizontalAlignment: control.onRail ? Text.AlignLeft : Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -36,6 +36,7 @@ Button {
     background: Rectangle {
         radius: 7
         color: !control.enabled ? "#EEF1F5" :
+            control.onRail && control.primary ? "#E9EDF4" :
             control.primary ? (control.down ? "#193C7F" : control.hovered ? "#204992" : "#2454A6") :
             control.down ? "#DAE6F8" : control.hovered ? "#EBF1FB" : control.onRail ? "transparent" : "white"
         border.width: control.visualFocus ? 2 : 1
