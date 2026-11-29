@@ -788,6 +788,11 @@ ApplicationWindow {
                         }
                         background: Rectangle { radius: 8; color: "#F4F6F9"; border.color: shellSearch.activeFocus ? root.accent : "#E8EBF1" }
                     }
+                    Label {
+                        visible: !api.online
+                        text: "Офлайн"; color: "#9A302D"; font.pixelSize: 11; font.bold: true
+                        Accessible.name: "Сервер недоступний"
+                    }
                     SolviaButton { text: "Сповіщення"; iconName: "bell"; iconOnly: true; subtle: true; onClicked: statusDialog.open() }
                     Button {
                         id: accountButton
@@ -1890,7 +1895,11 @@ ApplicationWindow {
             ColumnLayout {
             width:profileScroll.availableWidth; spacing:10
             Label { text:"Версія 3.13 · build 182048"; font.bold:true; color:root.muted }
-            SolviaButton { text:"Оновлення програми"; enabled:!api.working; onClicked:clientUpdateDialog.open() }
+            Flow {
+                Layout.fillWidth: true; spacing: 6
+                SolviaButton { text:"Оновлення програми"; enabled:!api.working; onClicked:clientUpdateDialog.open() }
+                SolviaButton { text:"Довідка"; iconName: "help"; onClicked: { profileDialog.close(); helpDialog.open() } }
+            }
             Label { textFormat:Text.PlainText; text:api.displayName; font.bold:true; color:root.ink }
             Label { textFormat:Text.PlainText; text:root.roleLabel; color:root.muted }
             Label { textFormat:Text.PlainText; text:api.serverUrl; color:root.muted; Layout.fillWidth:true; wrapMode:Text.WrapAnywhere }
