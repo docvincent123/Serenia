@@ -9,6 +9,7 @@ on:
       - 'tests/native-qt-*.cpp'
       - 'tests/publisher-key-setup.py'
       - 'deploy/lemvori-care/install-publisher-key.sh'
+      - 'tools/ci-ubuntu-apt*'
       - '.github/workflows/native-qt-linux.yml'
   pull_request:
     paths:
@@ -18,6 +19,7 @@ on:
       - 'tests/native-qt-*.cpp'
       - 'tests/publisher-key-setup.py'
       - 'deploy/lemvori-care/install-publisher-key.sh'
+      - 'tools/ci-ubuntu-apt*'
       - '.github/workflows/native-qt-linux.yml'
   workflow_dispatch:
 concurrency:
@@ -31,9 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Qt 6 compiler and QML runtime
+        timeout-minutes: 8
         run: |
           bash tools/ci-ubuntu-apt.sh
-          sudo apt-get install -y cmake ninja-build g++ libssl-dev qt6-base-dev qt6-declarative-dev qt6-svg-dev \
+          python3 tools/ci-ubuntu-apt-install.py qt6-base-dev qt6-declarative-dev qt6-svg-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel qml6-module-qtquick-layouts \
             qml6-module-qtquick-window qml6-module-qtqml qml6-module-qtqml-models \
             qml6-module-qtquick-templates qml6-module-qtquick-shapes \
