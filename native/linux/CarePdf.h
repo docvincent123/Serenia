@@ -2,6 +2,7 @@
 #include <QVariant>
 #include <QPrinter>
 #include <QPrintDialog>
+#include <QPrintPreviewDialog>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QSaveFile>
@@ -18,6 +19,18 @@ inline void print(const QString& title,const QString& html){
  QTextDocument document;
  document.setHtml(html);
  document.print(&printer);
+}
+inline void preview(const QString &title, const QString &html) {
+ QPrinter printer(QPrinter::HighResolution);
+ printer.setPageSize(QPageSize(QPageSize::A4));
+ printer.setDocName(title);
+ QTextDocument document;
+ document.setHtml(html);
+ QPrintPreviewDialog dialog(&printer);
+ dialog.setWindowTitle(title);
+ QObject::connect(&dialog, &QPrintPreviewDialog::paintRequested, &dialog,
+                  [&document](QPrinter *target) { document.print(target); });
+ dialog.exec();
 }
 inline bool save(const QUrl&url,const QString&title,const QString&html){
  if(!url.isLocalFile())return false;

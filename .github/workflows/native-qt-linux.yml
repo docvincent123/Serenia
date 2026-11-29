@@ -33,7 +33,7 @@ jobs:
       - name: Qt 6 compiler and QML runtime
         run: |
           bash tools/ci-ubuntu-apt.sh
-          sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-declarative-dev qt6-svg-dev \
+          sudo apt-get install -y cmake ninja-build g++ libssl-dev qt6-base-dev qt6-declarative-dev qt6-svg-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel qml6-module-qtquick-layouts \
             qml6-module-qtquick-window qml6-module-qtqml qml6-module-qtqml-models \
             qml6-module-qtquick-templates qml6-module-qtquick-shapes \
@@ -105,11 +105,14 @@ jobs:
           python -m pip install aqtinstall
           python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O "${{ runner.temp }}\qt"
           "QT_DIR=${{ runner.temp }}\qt\6.8.3\msvc2022_64" >> $env:GITHUB_ENV
+      - name: Install OpenSSL for draft storage
+        shell: pwsh
+        run: vcpkg install openssl:x64-windows-static-md --classic
       - name: Build native Qt applications and package dependencies
         shell: pwsh
         run: |
           $env:PATH = "$env:QT_DIR\bin;$env:PATH"
-          cmake -S native/linux -B build/native-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_DIR" -DBUILD_TESTING=OFF
+          cmake -S native/linux -B build/native-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_DIR" "-DOPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md" -DOPENSSL_USE_STATIC_LIBS=TRUE -DBUILD_TESTING=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build/native-windows --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -118,6 +121,7 @@ jobs:
           & "$env:QT_DIR\bin\windeployqt.exe" --release --no-compiler-runtime --qmldir native/linux "out/lemvori-care-native/Lemvori Care.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item "out/lemvori-care-native/Lemvori Care.exe" "out/lemvori-care-native/Lemvori Care Admin.exe"
+          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md/share/openssl/copyright" "out/lemvori-care-native/OpenSSL-LICENSE.txt"
           if (Get-ChildItem out/lemvori-care-native -Recurse -File | Where-Object Name -Match "WebEngine|WebView2|Chromium") {
             throw "The native package includes a browser engine."
           }

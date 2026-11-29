@@ -911,3 +911,15 @@ CREATE TABLE IF NOT EXISTS patient_requests(
  UNIQUE(patient_id,created_by,client_key)
 );
 CREATE INDEX IF NOT EXISTS idx_patient_requests_patient ON patient_requests(patient_id,id DESC);
+
+-- Desktop drafts stay encrypted on disk. A per-account key is available only
+-- through an authenticated session on the currently approved workstation.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS desktop_workstation_hash TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS desktop_draft_keys (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  secret TEXT NOT NULL CHECK(char_length(secret)=64)
+);
+ALTER TABLE shift_handover ADD COLUMN IF NOT EXISTS accepted_by BIGINT REFERENCES users(id);
+ALTER TABLE shift_handover ADD COLUMN IF NOT EXISTS accepted_at TEXT;
+ALTER TABLE shift_handover DROP CONSTRAINT IF EXISTS shift_handover_state_check;
+ALTER TABLE shift_handover ADD CONSTRAINT shift_handover_state_check CHECK(state IN ('open','accepted','resolved'));

@@ -62,7 +62,7 @@ Dialog {
             Label {
                 visible: !root.bridge.intakeRequests.length
                 text: "До цієї картки ще не додано заяв."
-                color: "#405C83"
+                color: "#43536A"
             }
             Repeater {
                 model: root.bridge.intakeRequests
@@ -80,7 +80,7 @@ Dialog {
                                 font.bold: true
                                 wrapMode: Text.WordWrap
                             }
-                            Label { text: String(modelData.created).slice(0, 10); color: "#405C83" }
+                            Label { text: String(modelData.created).slice(0, 10); color: "#43536A" }
                         }
                         Button {
                             text: "PDF"

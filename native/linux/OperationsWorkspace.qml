@@ -12,8 +12,8 @@ Item {
     onSectionChanged: archivePage = 1
     signal bookPatient(var patient)
     signal bookWaiting(var entry)
-    readonly property color ink: "#0C1C34"
-    readonly property color muted: "#405C83"
+    readonly property color ink: "#172437"
+    readonly property color muted: "#43536A"
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var titles: ({handover:"Передача зміни",waiting:"Лист очікування",families:"Сім’ї",archive:"Архів карток",shiftArchive:"Архів зміни",supervisions:"Супервізії",messages:"Повідомлення",workload:"Навантаження",reports:"Звіти психологів",tv:"Виклик на табло",devices:"Телефони психологів",recovery:"Проблеми синхронізації"})
     readonly property var descriptions: ({handover:"Завдання для наступної зміни без приватних консультаційних записів",waiting:"Побажання пацієнтів і запис у вільний час",families:"Об’єднуйте картки членів родини через поле «Сім’я» в картці пацієнта",archive:"Пошук архівних карток і повторне відкриття курсу",shiftArchive:"Пацієнти із завершеними консультаціями за вибрану зміну",supervisions:"Планування зустрічей, підсумки та рекомендації",messages:"Службові повідомлення на Android психолога. Статуси доставки та прочитання",workload:"Показники центру за вибраний період",reports:"Звіти, подані психологами за зміни",tv:"Виклик доступний після відмітки прибуття пацієнта",devices:"Зв’язок, версія програми та черга синхронізації з телефона",recovery:"Непроведені записи з Android. Обробка потребує звірки з оригіналом"})
@@ -49,7 +49,9 @@ Item {
     }
     function summary(row) {
         switch(section) {
-        case "handover": return [label(row.priority),row.created_by,row.shift_date,label(row.state)].filter(Boolean).join(" · ")
+        case "handover": return [label(row.priority), row.shift_date,
+            row.state === "resolved" ? "Виконав(-ла) " + row.resolved_by :
+            row.state === "accepted" ? "Відповідальний: " + row.accepted_by : "Очікує прийняття"].filter(Boolean).join(" · ")
         case "waiting": return [row.psychologist,row.date_from+" — "+row.date_to,row.time_from+"–"+row.time_to,label(row.status),row.contact_note].filter(Boolean).join(" · ")
         case "families": return String(row.member_count || 0)+" членів сім’ї"
         case "shiftArchive": return [row.patient_no, String(row.start || "").slice(11,16),row.psychologist].filter(Boolean).join(" · ")
@@ -64,17 +66,10 @@ Item {
         }
         return ""
     }
-    component Action: Button {
-        id: control
-        property bool primary: false
-        implicitHeight: 40
-        leftPadding: 16; rightPadding: 16
-        contentItem: Text { text:control.text; color:control.primary ? "white" : root.ink; opacity:control.enabled?1:0.5; font.pixelSize:13; font.bold:true; horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter; elide:Text.ElideRight }
-        background: Rectangle { radius:12; color:control.primary?"#1764EF":control.hovered?"#CFDDF0":"white"; border.color:control.primary?"#1764EF":"#CFDDF0" }
-    }
+    component Action: CareButton {}
     component Field: CareTextField {
         implicitHeight:42; leftPadding:12; rightPadding:12; selectByMouse:true; color:root.ink
-        background: Rectangle { radius:10; color:"white"; border.color:parent.activeFocus?root.muted:"#CFDDF0" }
+        background: Rectangle { radius:10; color:"white"; border.color:parent.activeFocus?root.muted:"#D5DEE9" }
     }
     Timer { interval:15000; repeat:true; running:root.visible && root.bridge.authenticated && root.section!=="shiftArchive"; onTriggered: { if (!form.opened && !patientDialog.opened && !root.bridge.workspaceLoading) root.load() } }
     ScrollView {
@@ -123,7 +118,11 @@ Item {
                         Label { textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:root.summary(modelData) }
                         Flow {
                             Layout.fillWidth:true; spacing:8
-                            Action { text:"Виконано"; visible:root.section==="handover"&&modelData.state==="open"; enabled:!root.bridge.working; onClicked:root.bridge.workspaceAction("handover","resolve",modelData.id,{}) }
+                            Action { text: "Прийняти"; primary: true; visible: root.section==="handover" && modelData.state==="open";
+                                enabled: !root.bridge.working; onClicked: root.bridge.workspaceAction("handover","accept",modelData.id,{}) }
+                            Action { text:"Виконано"; visible: root.section==="handover" && modelData.state==="accepted" &&
+                                    (Number(modelData.accepted_by_id) === root.bridge.accountId || root.bridge.role === "admin");
+                                enabled:!root.bridge.working; onClicked:root.bridge.workspaceAction("handover","resolve",modelData.id,{}) }
                             Action { text:"Запропоновано"; visible:root.section==="waiting"&&modelData.status==="waiting"; enabled:!root.bridge.working; onClicked:root.bridge.workspaceAction("waiting","offered",modelData.id,{version:modelData.version}) }
                             Action { text:"Записати"; primary:true; visible:root.section==="waiting"&&["waiting","offered"].includes(modelData.status); onClicked:root.bookWaiting(modelData) }
                             Action { text:"Скасувати очікування"; visible:root.section==="waiting"&&["waiting","offered"].includes(modelData.status); enabled:!root.bridge.working; onClicked:{ confirm.entry=modelData; confirm.open() } }
@@ -217,7 +216,7 @@ Item {
         width:Math.min(760,Overlay.overlay.width-40); height:Math.min(700,Overlay.overlay.height-40)
         closePolicy:root.bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
         onOpened:validation=""
-        background:Rectangle{radius:21;color:"#F3F7FD";border.color:"#CFDDF0"}
+        background:Rectangle{radius:21;color:"#F4F6F9";border.color:"#D5DEE9"}
         header:Rectangle {
             color:"transparent";implicitHeight:83
             ColumnLayout{anchors.fill:parent;anchors.leftMargin:22;anchors.rightMargin:22;spacing:4
@@ -252,13 +251,13 @@ Item {
                             Component {id:comboEditor;CareComboBox{
                                 objectName:modelData.key;implicitHeight:46;readonly property var fieldValue:currentValue
                                 model:modelData.options;textRole:"label";valueRole:"key"
-                                background:Rectangle{radius:12;color:"white";border.color:"#CFDDF0"}
+                                background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
                                 Component.onCompleted:{const index=indexOfValue(original);currentIndex=index>=0?index:0}
                             }}
                             Component {id:numberEditor;SpinBox{
                                 implicitHeight:46;readonly property int fieldValue:value
                                 from:modelData.from;to:modelData.to;value:Number(original);editable:true
-                                background:Rectangle{radius:12;color:"white";border.color:"#CFDDF0"}
+                                background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
                             }}
                             Component {id:textEditor;Field{
                                 objectName:modelData.key;implicitHeight:46
@@ -269,7 +268,7 @@ Item {
                                 id:area;objectName:modelData.key;readonly property string fieldValue:text
                                 text:String(original);selectByMouse:true;wrapMode:TextEdit.Wrap
                                 implicitHeight:120;color:root.ink;leftPadding:14;topPadding:12
-                                background:Rectangle{radius:12;color:"white";border.color:area.activeFocus?"#1764EF":"#CFDDF0"}
+                                background:Rectangle{radius:12;color:"white";border.color:area.activeFocus?"#2454A6":"#D5DEE9"}
                             }}
                         }
                     }
@@ -300,7 +299,7 @@ Item {
         modal: true; anchors.centerIn: Overlay.overlay
         width: Math.min(490, Overlay.overlay.width-36)
         closePolicy:root.bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-        background:Rectangle{radius:19;color:"#F3F7FD";border.color:"#CFDDF0"}
+        background:Rectangle{radius:19;color:"#F4F6F9";border.color:"#D5DEE9"}
         onOpened:{
             const index=referralChoice.indexOfValue(referral.status || "recommended")
             referralChoice.currentIndex=index>=0?index:0
@@ -320,7 +319,7 @@ Item {
                     {value:"cancelled",label:"Скасовано"}
                 ]
                 textRole:"label";valueRole:"value"
-                background:Rectangle{radius:12;color:"white";border.color:"#CFDDF0"}
+                background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
             }
             Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted;font.pixelSize:12
                 text:"Оновлення збережеться в історії змін сервера. Не позначайте направлення виконаним без підтвердження."}
@@ -342,6 +341,9 @@ Item {
         id: patientDialog
         property string activeTab: "overview"
         readonly property var patient: root.bridge.patientRecord
+        readonly property var lastConsultation: (patient.consultations || [])[0] || ({})
+        readonly property var nextVisit: root.bridge.patientVisitsPeriod === "upcoming" && root.bridge.patientVisitsPage === 1 ?
+                                               (root.bridge.patientVisits[0] || ({})) : ({})
         readonly property var tabs: {
             const items = [{key:"overview",label:"Огляд"}, {key:"courses",label:"Курси"},
                            {key:"visits",label:"Прийоми"}]
@@ -349,7 +351,7 @@ Item {
             items.push({key:"referrals",label:"Направлення"})
             if (root.bridge.role==="admin" && root.bridge.moduleEnabled("rehabilitation"))
                 items.push({key:"rehab",label:"План реабілітації"})
-            if (root.bridge.role==="admin" && root.bridge.moduleEnabled("clinical"))
+            if (["admin","psychologist"].includes(root.bridge.role) && root.bridge.moduleEnabled("clinical"))
                 items.push({key:"clinical",label:"Консультації"})
             return items
         }
@@ -359,7 +361,7 @@ Item {
         width: Math.min(980, Overlay.overlay.width-36)
         height: Math.min(770, Overlay.overlay.height-36)
         padding: 0
-        background: Rectangle { radius: 22; color:"#F4F6F6"; border.color:"#CFDDF0" }
+        background: Rectangle { radius: 22; color:"#F4F6F6"; border.color:"#D5DEE9" }
         onOpened: activeTab="overview"
         onClosed: root.bridge.closePatient()
 
@@ -397,7 +399,16 @@ Item {
                 Flow {
                     Layout.fillWidth:true; spacing:8; visible:!!patientDialog.patient.id
                     Action { text:"Реєстраційні дані"; visible:root.canRegister; onClicked:root.edit("patient","edit",patientDialog.patient,"Реєстраційні дані") }
-                    Action { text:"Записати"; primary:true; visible:root.canRegister && patientDialog.patient.status==="active"; onClicked:{const patient=patientDialog.patient;patientDialog.close();root.bookPatient(patient)} }
+                    Action {
+                        text:"Записати повторно"; primary:true
+                        visible:root.canRegister && patientDialog.patient.status==="active"
+                        onClicked:{
+                            const patient = Object.assign({}, patientDialog.patient)
+                            patient.last_visit_kind = patientDialog.patient.last_visit_kind || ""
+                            patientDialog.close()
+                            root.bookPatient(patient)
+                        }
+                    }
                     Action { text:"У лист очікування"; visible:root.canRegister && patientDialog.patient.status==="active"; onClicked:root.edit("waiting","create",{patient_id:patientDialog.patient.id,psychologist_id:patientDialog.patient.psychologist_id},"Побажання пацієнта") }
                     Action { text:"Новий курс"; visible:root.canRegister && patientDialog.patient.status!=="active"; onClicked:root.edit("courseOpen","course-open",patientDialog.patient,"Новий курс супроводу") }
                     Action { text:"Друк карти"; onClicked:{cardPicker.clinical=false;cardPicker.open()} }
@@ -462,7 +473,7 @@ Item {
                     Layout.fillWidth:true;spacing:12
                     Rectangle {
                         Layout.fillWidth:true;radius:16;implicitHeight:identityBlock.implicitHeight+36
-                        color:"white";border.color:"#CFDDF0"
+                        color:"white";border.color:"#D5DEE9"
                         ColumnLayout {id:identityBlock;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:18;spacing:9
                             Label {text:"РЕЄСТРАЦІЙНІ ДАНІ";font.pixelSize:11;font.bold:true;color:root.muted}
                             Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
@@ -477,7 +488,23 @@ Item {
                                 text:"Джерело звернення: "+(patientDialog.patient.referral_source||"—")}
                         }
                     }
-                    Label {text:"Останній активний курс і документи доступні у вкладках вище.";color:root.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap}
+                    Label {
+                        visible: !!patientDialog.nextVisit.id
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                        color: root.ink
+                        text: "Наступний прийом · " + [patientDialog.nextVisit.start, patientDialog.nextVisit.psychologist, patientDialog.nextVisit.room].filter(Boolean).join(" · ")
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: !!patientDialog.lastConsultation.id && root.bridge.moduleEnabled("clinical")
+                        Label { text: "Остання консультація"; font.bold: true; font.pixelSize: 17 }
+                        Label {
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                            text: [patientDialog.lastConsultation.created, patientDialog.lastConsultation.result_text,
+                                   patientDialog.lastConsultation.recommendations].filter(Boolean).join("\n")
+                        }
+                        Action { text: "Історія консультацій"; onClicked: patientDialog.activeTab = "clinical" }
+                    }
                     Repeater {
                         model:root.bridge.role==="admin"&&patientDialog.activeTab==="overview"?(patientDialog.patient.admin_notes||[]):[]
                         delegate: Rectangle {
@@ -618,11 +645,11 @@ Item {
                     Label {visible:!root.bridge.rehabilitationGoals.length;text:"Клінічних цілей поки немає.";color:root.muted}
                 }
                 ColumnLayout {
-                    visible:patientDialog.activeTab==="clinical"&&root.bridge.role==="admin"
+                    visible:patientDialog.activeTab==="clinical"&&["admin","psychologist"].includes(root.bridge.role)
                     Layout.fillWidth:true;spacing:10
                     Label {text:"Консультації";font.bold:true;font.pixelSize:18;color:root.ink}
                     Repeater {
-                        model:patientDialog.activeTab==="clinical"&&root.bridge.role==="admin"?(patientDialog.patient.consultations||[]):[]
+                        model:patientDialog.activeTab==="clinical"&&["admin","psychologist"].includes(root.bridge.role)?(patientDialog.patient.consultations||[]):[]
                         delegate: Rectangle {
                             required property var modelData;Layout.fillWidth:true;radius:15
                             implicitHeight:clinicalLine.implicitHeight+28;color:"white";border.color:"#D4DDDF"

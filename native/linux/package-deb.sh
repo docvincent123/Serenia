@@ -5,7 +5,7 @@ set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 build=${SOLVIA_NATIVE_BUILD_DIR:-"$root/build/native-linux"}
 binary="$build/solvia-native"
-version=${SOLVIA_NATIVE_VERSION:-3.13.0+182046}
+version=${SOLVIA_NATIVE_VERSION:-3.13.0+182047}
 [[ -x $binary ]] || { echo "Спочатку зберіть $binary" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "Потрібен dpkg-deb" >&2; exit 1; }
 stage=$(mktemp -d)
@@ -27,7 +27,7 @@ Architecture: amd64
 Section: office
 Priority: optional
 Maintainer: LemvoriLab
-Depends: pkexec, openssl, util-linux, libqt6network6t64, libqt6printsupport6t64, libqt6quick6, libqt6quickcontrols2-6, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qt-labs-folderlistmodel, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtquick-templates, qml6-module-qtquick-shapes
+Depends: pkexec, openssl, libssl3t64, util-linux, libqt6network6t64, libqt6printsupport6t64, libqt6quick6, libqt6quickcontrols2-6, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qt-labs-folderlistmodel, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtquick-templates, qml6-module-qtquick-shapes
 Description: Lemvori Care and Lemvori Care Admin for Linux
  Native Qt Quick/QML workplace for Lemvori Care, connecting to the
  separate Lemvori Care C++ HTTPS API on port 8443. This package does not

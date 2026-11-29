@@ -74,6 +74,12 @@ void ApiBridge::notify(const QString &message) {
 }
 
 void ApiBridge::clearSession() {
+    accountId_ = 0;
+    findPatientMatches({}, {}, {});
+    loadWaitingSuggestions(0);
+    overdueHandover_.clear();
+    draftStore_.close(); draftIndex_.clear(); draftUnlocking_ = false;
+    emit clinicalDraftsChanged();
     shiftArchiveAccess_=false;
     intakeRequests_.clear(); intakeServices_.clear(); intakeKey_.clear(); intakeService_.clear();
     clinicalAppointment_=0; clinicalPatient_=0; clinicalKey_.clear();
@@ -324,29 +330,40 @@ void ApiBridge::login(const QString &username, const QString &password) {
                 return;
             }
             role_ = accountRole;
+            accountId_ = data.value("id").toInt();
             shiftArchiveAccess_ = data.value("shift_archive_access").toBool();
             name_ = data.value("name").toString();
             working_ = false;
             notify(QString()); // Welcome belongs to the home page, not the global status banner.
             refresh();
+            unlockClinicalDrafts();
         });
     });
 }
 
+QNetworkReply *ApiBridge::sendLogout(int timeout) {
+    if (token_.isEmpty()) return nullptr;
+    QNetworkRequest request(QUrl(origin_ + "/api/logout"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setRawHeader("Authorization", "Bearer " + token_.toUtf8());
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(timeout);
+    auto *reply = network_.post(request, QByteArray("{}"));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    return reply;
+}
+
 void ApiBridge::logout() {
-    if (!token_.isEmpty()) {
-        // Forget the bearer locally before the asynchronous remote revocation.
-        const QByteArray bearer = token_.toUtf8();
-        QNetworkRequest req(QUrl(origin_ + "/api/logout"));
-        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        req.setRawHeader("Authorization", "Bearer " + bearer);
-        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-        req.setTransferTimeout(15000);
-        auto *reply = network_.post(req, QByteArray("{}"));
-        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
-    }
+    sendLogout(15000);
     clearSession();
     notify("Ви вийшли із системи.");
+}
+
+void ApiBridge::logoutAndExit() {
+    auto *reply = sendLogout(1500);
+    clearSession();
+    if (!reply) { emit exitReady(); return; }
+    connect(reply, &QNetworkReply::finished, this, &ApiBridge::exitReady);
 }
 
 void ApiBridge::getShift(int generation) {
@@ -456,6 +473,11 @@ void ApiBridge::refresh() {
             }
             if (next != blockedModules_) {
                 blockedModules_ = next;
+                if (role_ == "psychologist" && blockedModules_.contains("clinical")) {
+                    draftStore_.close();
+                    draftIndex_.clear();
+                    emit clinicalDraftsChanged();
+                }
                 emit dataChanged();
             }
         }, true);
@@ -470,12 +492,56 @@ void ApiBridge::refresh() {
     } else {
         getOverview(generation);
         if (role_ == "psychologist") getVisits(generation);
+        if (role_ == "director" && moduleEnabled("documents")) loadDischarges();
+        if (role_ == "director" && moduleEnabled("appointments")) {
+            request("GET", "/api/operations/handover-overdue", {}, [this,generation](const QJsonValue &value) {
+                if (generation != refreshGeneration_) return;
+                overdueHandover_ = value.toArray().toVariantList();
+                emit dataChanged();
+            }, true);
+        }
     }
     if (role_ != "psychologist") getRoster(generation);
     if (role_ == "admin") getSystem(generation);
     collectingRefresh_ = false;
     emit stateChanged();
 }
+void ApiBridge::findPatientMatches(const QString &name, const QString &dob, const QString &phone) {
+    const int generation = ++matchGeneration_;
+    if (!patientMatches_.isEmpty()) { patientMatches_.clear(); emit patientMatchesChanged(); }
+    if (!canWrite() || name.trimmed().isEmpty() || !QDate::fromString(dob, Qt::ISODate).isValid()) return;
+    QUrlQuery query;
+    query.addQueryItem("name", name.trimmed());
+    query.addQueryItem("dob", dob);
+    query.addQueryItem("phone", phone.trimmed());
+    request("GET", "/api/patients/possible-matches?" + query.toString(QUrl::FullyEncoded), {}, [this,generation](const QJsonValue &value) {
+        if (generation != matchGeneration_) return;
+        patientMatches_ = value.toArray().toVariantList();
+        emit patientMatchesChanged();
+    }, true);
+}
+
+void ApiBridge::loadWaitingSuggestions(int appointment) {
+    const int generation = ++waitingSuggestionGeneration_;
+    waitingSuggestions_.clear();
+    waitingSuggestionsError_.clear();
+    waitingSuggestionsLoading_ = appointment > 0 && workspaceAllowed("waiting");
+    emit waitingSuggestionsChanged();
+    if (!waitingSuggestionsLoading_) return;
+    request("GET", "/api/waiting-list?cancelled_appointment=" + QString::number(appointment),
+        {}, [this,generation](const QJsonValue &value) {
+            if (generation != waitingSuggestionGeneration_) return;
+            waitingSuggestions_ = value.toArray().toVariantList();
+            waitingSuggestionsLoading_ = false;
+            emit waitingSuggestionsChanged();
+        }, true, [this,generation](const QString &reason) {
+            if (generation != waitingSuggestionGeneration_) return;
+            waitingSuggestionsError_ = reason;
+            waitingSuggestionsLoading_ = false;
+            emit waitingSuggestionsChanged();
+        });
+}
+
 void ApiBridge::searchPatients(const QString &text) {
     if (!authenticated() || !canWrite()) return;
     patientQuery_ = text.trimmed();
@@ -1119,7 +1185,11 @@ void ApiBridge::workspaceAction(const QString &section, const QString &action, i
     bool keyed = false;
     if (section == "handover") {
         path = workspaceEndpoints.value(section);
-        if (action == "resolve" && id > 0) { path += "/" + QString::number(id); method = "PATCH"; body = {{"state", "resolved"}}; }
+        if ((action == "resolve" || action == "accept") && id > 0) {
+            path += "/" + QString::number(id);
+            method = "PATCH";
+            body = {{"state", action == "accept" ? "accepted" : "resolved"}};
+        }
         else if (action == "create") keyed = true;
         else return;
     } else if (section == "families" && action == "create") path = workspaceEndpoints.value(section);
@@ -1469,7 +1539,9 @@ bool ApiBridge::printRegistration(const QUrl&file,const QVariantMap&fields){
  if(!requireStaffRole()||working_||centerConfiguration_.isEmpty()||consentPolicy_.isEmpty())return false;
  const auto birth=QDate::fromString(fields.value("dob").toString(),Qt::ISODate);
  if(fields.value("name").toString().trimmed().isEmpty()||fields.value("name").toString().toUtf8().size()>150||!birth.isValid()||birth<QDate(1900,1,1)||birth>QDate::currentDate()){issue("Заповніть ПІБ та дату народження перед друком.");return false;}
- QString reference=QUuid::createUuid().toString(QUuid::WithoutBraces);
+ const QString reference = fields == registrationSnapshot_ && !registrationReference_.isEmpty()
+        ? registrationReference_ : QUuid::createUuid().toString(QUuid::WithoutBraces);
+ const int session = sessionGeneration_;
  const QString header="<h2>"+CarePdf::text(centerConfiguration_.value("center_name","Lemvori Care"))+"</h2><p>"+CarePdf::text(centerConfiguration_.value("address"))+"<br>"+CarePdf::text(centerConfiguration_.value("phone"))+"</p>";
  QString html=header+"<h1>Реєстраційна картка</h1><p><b>Посилання на реєстрацію:</b> "+reference+"</p><p><b>Пацієнт:</b> "+CarePdf::text(fields.value("name"))+"<br><b>Дата народження:</b> "+CarePdf::text(fields.value("dob"))+"<br><b>Телефон:</b> "+CarePdf::text(fields.value("phone"))+"<br><b>Категорія:</b> "+CarePdf::text(fields.value("category"))+"</p><p>Дата __________________ Підпис __________________</p>";
  for(const auto&entry:consentPolicy_.value("templates").toList()){
@@ -1477,8 +1549,19 @@ bool ApiBridge::printRegistration(const QUrl&file,const QVariantMap&fields){
   if(consent.value("content").toString().size()<20){issue("Адміністратор має затвердити тексти згод перед друком.");return false;}
   html+="<div style='page-break-before:always'>"+header+"<h2>"+CarePdf::text(consent.value("title"))+"</h2><p>Версія "+CarePdf::text(consent.value("version"))+" · "+reference+"</p><p>Пацієнт: "+CarePdf::text(fields.value("name"))+"<br>Дата народження: "+CarePdf::text(fields.value("dob"))+"</p><p>"+CarePdf::text(consent.value("content"))+"</p><br><p>ПІБ підписанта ______________________________</p><p>Дата __________________ Підпис __________________</p></div>";
  }
- if(!CarePdf::save(file,"Реєстрація · "+fields.value("name").toString(),html)){issue("Не вдалося зберегти бланки PDF.");return false;}
- registrationSnapshot_=fields;registrationReference_=reference;emit configurationChanged();notify("Бланки PDF готові до друку. Підпишіть і завантажте скани.");return true;
+ const QString title = "Реєстрація · " + fields.value("name").toString();
+ if (file.isEmpty()) {
+    working_ = true; emit stateChanged();
+    CarePdf::preview(title, html);
+    if (session != sessionGeneration_) return false;
+    working_ = false;
+ } else if (!CarePdf::save(file, title, html)) {
+    issue("Не вдалося зберегти бланки PDF.");
+    return false;
+ }
+ registrationSnapshot_=fields;registrationReference_=reference;emit configurationChanged();
+ notify("Підпишіть роздруковані бланки й додайте скани.");
+ return true;
 }
 void ApiBridge::registerWithConsents(const QVariantMap&fields,const QVariantList&consents,bool bookAfter){
  if(!requireStaffRole()||working_)return;
@@ -1527,21 +1610,105 @@ void ApiBridge::copyWorkstationCode() {
     notify("Код робочого ПК скопійовано.");
 }
 
-void ApiBridge::saveClinicalVisit(int appointment, int patient, const QVariantMap &fields) {
-    if (role_!="psychologist" || working_ || !moduleEnabled("clinical") || appointment<=0 || patient<=0) return;
-    if (fields.value("note").toString().trimmed().isEmpty())
-        return issue("Заповніть підсумок прийому.");
-    if (clinicalAppointment_!=appointment || clinicalPatient_!=patient || clinicalKey_.isEmpty()) {
-        clinicalAppointment_=appointment; clinicalPatient_=patient;
-        clinicalKey_=QUuid::createUuid().toString(QUuid::WithoutBraces);
+void ApiBridge::unlockClinicalDrafts() {
+    if (role_ != "psychologist" || !moduleEnabled("clinical") || draftStore_.ready() || draftUnlocking_) return;
+    draftUnlocking_ = true;
+    request("GET", "/api/clinical/desktop-draft-key", {}, [this](const QJsonValue &response) {
+        draftUnlocking_ = false;
+        const auto data = response.toObject();
+        const QString center = QString::fromLatin1(QCryptographicHash::hash(pinnedId_.toUtf8(), QCryptographicHash::Sha256).toHex());
+        if (!moduleEnabled("clinical") || !draftStore_.open(center, data.value("account_id").toInt(), QByteArray::fromHex(data.value("key").toString().toLatin1())))
+            return;
+        for (const auto &draft : draftStore_.entries()) updateClinicalDraftIndex(draft);
+        emit clinicalDraftsChanged();
+    }, true, [this](const QString &) { draftUnlocking_ = false; });
+}
+
+QVariantList ApiBridge::clinicalDrafts() const {
+    return role_ == "psychologist" && moduleEnabled("clinical") ? draftIndex_ : QVariantList{};
+}
+
+QVariantMap ApiBridge::clinicalDraft(int appointment, int patient) const {
+    if (role_ != "psychologist" || !moduleEnabled("clinical")) return {};
+    return draftStore_.read(appointment, patient).toVariantMap();
+}
+
+void ApiBridge::updateClinicalDraftIndex(const QJsonObject &draft) {
+    auto summary = draft.toVariantMap();
+    for (const auto &field : {"note", "result_text", "recommendations", "client_key"}) summary.remove(field);
+    for (auto &entry : draftIndex_) {
+        const auto current = entry.toMap();
+        if (current.value("appointment_id") == summary.value("appointment_id") &&
+            current.value("patient_id") == summary.value("patient_id")) {
+            entry = summary;
+            return;
+        }
     }
-    auto body=QJsonObject::fromVariantMap(fields);
-    body.insert("appointment_id",appointment);
-    body.insert("patient_id",patient);
-    body.insert("client_key",clinicalKey_);
-    working_=true; error_.clear(); emit stateChanged();
-    request("POST","/api/consultations",body,[this](const QJsonValue&){
-        working_=false; clinicalKey_.clear(); notify("Консультацію збережено в архіві зміни.");
+    draftIndex_.append(summary);
+}
+
+bool ApiBridge::storeClinicalDraft(int appointment, int patient, const QVariantMap &fields) {
+    if (role_ != "psychologist" || !moduleEnabled("clinical") || !draftStore_.ready()) return false;
+    const auto previous = draftStore_.read(appointment, patient);
+    if (previous.value("pending").toBool()) return false;
+    QJsonObject draft = QJsonObject::fromVariantMap(fields);
+    draft.insert("appointment_id", appointment);
+    draft.insert("patient_id", patient);
+    draft.insert("pending", false);
+    if (!draftStore_.write(draft)) return false;
+    updateClinicalDraftIndex(draft);
+    emit clinicalDraftsChanged();
+    return true;
+}
+
+bool ApiBridge::discardClinicalDraft(int appointment, int patient) {
+    if (role_ != "psychologist" || !moduleEnabled("clinical") || !draftStore_.remove(appointment, patient)) return false;
+    for (auto item = draftIndex_.begin(); item != draftIndex_.end(); ++item) {
+        const auto draft = item->toMap();
+        if (draft.value("appointment_id").toInt() == appointment && draft.value("patient_id").toInt() == patient) {
+            draftIndex_.erase(item);
+            break;
+        }
+    }
+    emit clinicalDraftsChanged();
+    return true;
+}
+
+void ApiBridge::saveClinicalVisit(int appointment, int patient, const QVariantMap &fields) {
+    if (role_ != "psychologist" || working_ || !moduleEnabled("clinical") || appointment<=0 || patient<=0) return;
+    const auto previous = draftStore_.read(appointment, patient);
+    auto draft = previous.value("pending").toBool() ? previous : QJsonObject::fromVariantMap(fields);
+    if (draft.value("note").toString().trimmed().isEmpty()) return issue("Заповніть підсумок прийому.");
+    if (clinicalAppointment_ != appointment || clinicalPatient_ != patient || clinicalKey_.isEmpty()) {
+        clinicalAppointment_ = appointment;
+        clinicalPatient_ = patient;
+        clinicalKey_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
+    if (!draft.value("pending").toBool()) {
+        draft.insert("appointment_id", appointment);
+        draft.insert("patient_id", patient);
+        draft.insert("client_key", clinicalKey_);
+        draft.insert("pending", true);
+        if (draftStore_.ready()) {
+            if (!draftStore_.write(draft)) return issue("Не вдалося зберегти запис на ПК. Повторіть після перевірки диска.");
+            updateClinicalDraftIndex(draft);
+            emit clinicalDraftsChanged();
+        }
+    }
+    QJsonObject body;
+    for (const auto &field : {"appointment_id", "patient_id", "client_key", "note", "result_text", "recommendations", "duration_minutes"})
+        body.insert(field, draft.value(field));
+    working_ = true;
+    error_.clear();
+    emit stateChanged();
+    request("POST", "/api/consultations", body, [this,appointment,patient](const QJsonValue &response) {
+        if (response.toObject().value("id").toInt() <= 0)
+            return issue("Сервер не підтвердив консультацію. Повторіть передавання.");
+        working_ = false;
+        clinicalKey_.clear();
+        const bool cleared = !draftStore_.ready() || discardClinicalDraft(appointment, patient);
+        notify(cleared ? "Консультацію збережено в архіві зміни." :
+                         "Консультацію збережено на сервері. Локальний запис залишився на ПК.");
         emit operationCompleted("clinicalVisit");
         refresh();
     });

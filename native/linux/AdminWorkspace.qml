@@ -21,8 +21,8 @@ Item {
             })
         })
     }
-    readonly property color ink: "#0C1C34"
-    readonly property color muted: "#405C83"
+    readonly property color ink: "#172437"
+    readonly property color muted: "#43536A"
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var sections: [
         {label:"ОГЛЯД"},
@@ -208,31 +208,13 @@ Item {
         const icons={overview:"grid",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
         return icons[key] || "grid"
     }
-    component Action: Button {
-        id:action
-        property bool primary:false
-        property bool onRail:false
-        property string iconName:""
-        implicitHeight:onRail ? 43 : 42
-        leftPadding:14;rightPadding:14
-        contentItem:RowLayout {
-            spacing:12
-            CareIcon{visible:!!action.iconName;name:action.iconName;tone:action.primary?"white":"ink";Layout.preferredWidth:21;Layout.preferredHeight:21}
-            Label{textFormat:Text.PlainText;text:action.text;Layout.fillWidth:true;horizontalAlignment:action.onRail?Text.AlignLeft:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;color:action.primary?"white":root.ink;font.pixelSize:13;font.bold:action.primary;elide:Text.ElideRight}
-        }
-        background:Rectangle {
-            radius:action.onRail?10:12
-            color:action.primary?"#1764EF":action.onRail?(action.hovered?"#E8F1FF":"transparent"):(action.hovered?"#E7EFFB":"white")
-            border.color:action.visualFocus?"#1764EF":action.onRail||action.primary?"transparent":"#CFDDF0"
-            opacity:action.enabled?1:.55
-        }
-    }
+    component Action: CareButton {}
 
     RowLayout {
         anchors.fill: parent; anchors.margins: 18; spacing: 18
         Rectangle {
             Layout.fillHeight:true; Layout.preferredWidth:root.width<940?202:224
-            color:"#F8FBFF";border.color:"#CFDDF0";radius:16
+            color:"#F8FAFC";border.color:"#D5DEE9";radius:16
             ScrollView {
                 id: adminRail
                 anchors.fill: parent; anchors.margins: 8; clip: true
@@ -314,7 +296,7 @@ Item {
                                 id:quickCard
                                 required property var modelData
                                 Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredHeight:96
-                                radius:15;color:cardMouse.containsMouse?"#F0F6FF":"#FFFFFF";border.color:cardMouse.containsMouse?"#8DB6FA":"#CFDDF0"
+                                radius:15;color:cardMouse.containsMouse?"#F0F6FF":"#FFFFFF";border.color:cardMouse.containsMouse?"#8DB6FA":"#D5DEE9"
                                 RowLayout {
                                     anchors.fill:parent;anchors.margins:16;spacing:16
                                     Rectangle {
@@ -386,7 +368,7 @@ Item {
                             color: root.ink
                             background: Rectangle {
                                 radius: 12; color: "#FFFFFF"
-                                border.color: adminSearch.activeFocus ? "#1764EF" : "#CFDDF0"
+                                border.color: adminSearch.activeFocus ? "#2454A6" : "#D5DEE9"
                                 border.width: adminSearch.activeFocus ? 2 : 1
                             }
                         }
@@ -428,7 +410,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: row.implicitHeight + 22
-                        color: "#FFFFFF"; radius: 13; border.color: "#CFDDF0"
+                        color: "#FFFFFF"; radius: 13; border.color: "#D5DEE9"
                         GridLayout {
                             columns: width > 730 ? 5 : 1
                             id: row
@@ -516,8 +498,8 @@ Item {
         padding: 0
         closePolicy: root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
         background: Rectangle {
-            radius: 24; color: "#F8FBFF"
-            border.color: "#CFDDF0"; border.width: 1
+            radius: 24; color: "#F8FAFC"
+            border.color: "#D5DEE9"; border.width: 1
         }
         header: Rectangle {
             implicitHeight: 76
@@ -594,7 +576,7 @@ Item {
                                     }
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: selection.activeFocus ? "#1764EF" : "#C8D8ED"
+                                        border.color: selection.activeFocus ? "#2454A6" : "#C8D8ED"
                                         border.width: selection.activeFocus ? 2 : 1
                                     }
 
@@ -619,7 +601,7 @@ Item {
                                     implicitHeight: 50
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: numeric.activeFocus ? "#1764EF" : "#C8D8ED"
+                                        border.color: numeric.activeFocus ? "#2454A6" : "#C8D8ED"
                                     }
                                 }
                             }
@@ -636,12 +618,12 @@ Item {
                                     leftPadding: 16; rightPadding: 16
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: input.activeFocus ? "#1764EF" : "#C8D8ED"
+                                        border.color: input.activeFocus ? "#2454A6" : "#C8D8ED"
                                         border.width: input.activeFocus ? 2 : 1
                                     }
                                 }
                             }
-                            Component { id: areaEditor; CareTextArea { id:area; readonly property string fieldValue:text; text:String(original); selectByMouse:true; wrapMode:TextEdit.Wrap; implicitHeight:200; leftPadding:15; rightPadding:15; topPadding:12; background:Rectangle{radius:15;color:"white";border.color:area.activeFocus?"#1764EF":"#C8D8ED"} } }
+                            Component { id: areaEditor; CareTextArea { id:area; readonly property string fieldValue:text; text:String(original); selectByMouse:true; wrapMode:TextEdit.Wrap; implicitHeight:200; leftPadding:15; rightPadding:15; topPadding:12; background:Rectangle{radius:15;color:"white";border.color:area.activeFocus?"#2454A6":"#C8D8ED"} } }
                         }
                     }
                 }
@@ -688,7 +670,7 @@ Item {
         height: Math.min(630, Overlay.overlay.height - 32)
         padding: 0
         closePolicy: root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
-        background: Rectangle { radius: 24; color: "#F8FBFF"; border.color: "#CFDDF0" }
+        background: Rectangle { radius: 24; color: "#F8FAFC"; border.color: "#D5DEE9" }
         header: Rectangle {
             implicitHeight: 100; color: "transparent"
             ColumnLayout {
@@ -786,7 +768,7 @@ Item {
         modal: true; anchors.centerIn: Overlay.overlay
         width: Math.min(540, root.width - 32)
         padding: 20
-        background: Rectangle { radius: 22; color:"#F8FBFF"; border.color:"#CFDDF0" }
+        background: Rectangle { radius: 22; color:"#F8FAFC"; border.color:"#D5DEE9" }
         ColumnLayout {
             width: parent.width; spacing: 13
             Label {
@@ -804,7 +786,7 @@ Item {
                 id: restorePath; Layout.fillWidth:true; implicitHeight:46
                 placeholderText:"/var/backups/lemvori-care/lemvori-core-....dump.age"
                 selectByMouse:true; leftPadding:13
-                background:Rectangle{radius:12;color:"white";border.color:restorePath.activeFocus?"#1764EF":"#CFDDF0"}
+                background:Rectangle{radius:12;color:"white";border.color:restorePath.activeFocus?"#2454A6":"#D5DEE9"}
             }
             Label {
                 textFormat: Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap
@@ -815,7 +797,7 @@ Item {
             CareTextField {
                 id: restoreConfirmation; Layout.fillWidth:true; implicitHeight:46
                 placeholderText:"ВІДНОВИТИ"; selectByMouse:true; leftPadding:13
-                background:Rectangle{radius:12;color:"white";border.color:restoreConfirmation.activeFocus?"#1764EF":"#CFDDF0"}
+                background:Rectangle{radius:12;color:"white";border.color:restoreConfirmation.activeFocus?"#2454A6":"#D5DEE9"}
             }
             RowLayout {
                 Layout.fillWidth:true;spacing:12

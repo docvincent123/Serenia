@@ -52,7 +52,25 @@ J privateDraft(DB&db,const J&u,int pid,const std::string&method,const J&body){
 J waitingList(DB&db,const J&u,const httplib::Request&r,const J&b){
     allow(u,{"admin","reception"});auto path=r.path,method=r.method;
     if(path=="/api/waiting-list"){
-        if(method=="GET")return db.query("SELECT w.*,p.name patient,p.phone,p.patient_no,us.name psychologist FROM waiting_list w JOIN patients p ON p.id=w.patient_id JOIN users us ON us.id=w.psychologist_id ORDER BY CASE WHEN w.status IN ('waiting','offered') THEN 0 ELSE 1 END,CASE WHEN w.priority='high' THEN 0 ELSE 1 END,w.created,w.id LIMIT 500");
+        if(method=="GET"){
+            const std::string select="SELECT w.*,p.name patient,p.phone,p.patient_no,us.name psychologist FROM waiting_list w "
+                "JOIN patients p ON p.id=w.patient_id JOIN users us ON us.id=w.psychologist_id ";
+            if(r.has_param("cancelled_appointment")){
+                const auto raw=r.get_param_value("cancelled_appointment");
+                check(std::regex_match(raw,std::regex("[1-9][0-9]{0,8}")),"Некоректний номер прийому");
+                const auto id=std::stoi(raw);
+                return db.query(select+"JOIN appointments a ON a.id=? AND a.status='cancelled' "
+                    "WHERE p.status='active' AND p.psychologist_id=w.psychologist_id AND w.psychologist_id=a.psychologist_id "
+                    "AND w.status IN ('waiting','offered') AND left(a.start,10) BETWEEN w.date_from AND w.date_to "
+                    "AND left(a.start,10)=left(a.\"end\",10) AND substring(a.start,12,5)>=w.time_from "
+                    "AND substring(a.\"end\",12,5)<=w.time_to AND a.start>=? "
+                    "AND NOT EXISTS(SELECT 1 FROM attendees at WHERE at.appointment_id=a.id AND at.patient_id=w.patient_id) "
+                    "ORDER BY (w.priority='high') DESC,w.created,w.id LIMIT 15",{id,now().substr(0,16)});
+            }
+            return db.query(select+"ORDER BY CASE WHEN w.status IN ('waiting','offered') THEN 0 ELSE 1 END,"
+                "CASE WHEN w.priority='high' THEN 0 ELSE 1 END,w.created,w.id LIMIT 500");
+        }
+
         check(method=="POST","Метод не дозволений",405);
         int pid=num(b,"patient_id"),psy=num(b,"psychologist_id");auto patient=getPatient(db,u,pid);
         check(patient["status"]=="active"&&patient["psychologist_id"]==psy,"Оберіть активного пацієнта та його психолога");

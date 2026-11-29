@@ -50,11 +50,25 @@ class Center(BaseHTTPRequestHandler):
             self.server.update_checks = getattr(self.server, "update_checks", 0) + 1
             if self.server.update_checks > 1:
                 update_release["sha256"] = "0" * 64
+        if path == "/api/shift-workspace" and role == "reception":
+            return self.respond([{"appointment_id":44,"patient_id":19,"patient":"Прийом у реєстратурі","start":"2026-11-29T17:00",
+                                  "end":"2026-11-29T18:00","kind":"individual","room_id":2,"room":"Кабінет 2","psychologist_id":7,
+                                  "psychologist":"Тестовий спеціаліст","status":"scheduled","visit_status":"","consent_complete":False}])
+        if path == "/api/clinical/desktop-visits" and role == "psychologist":
+            return self.respond([{"appointment_id":41,"patient_id":19,"patient":"Тестова консультація","start":"2026-11-28T23:50",
+                                  "end":"2026-11-29T00:25","room":"Кабінет 2","status":"scheduled","visit_status":""}])
+        if path == "/api/waiting-list" and "cancelled_appointment=44" in self.path:
+            return self.respond([{"id":6,"patient_id":19,"psychologist_id":7,"patient":"Пацієнт із листа","phone":"+380990000111",
+                                  "date_from":"2026-11-29","date_to":"2026-11-29","time_from":"09:00","time_to":"18:00",
+                                  "version":3,"status":"waiting"}])
         responses = {
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
             "/api/health": {"ok": True, "server_id": SERVER_ID},
-            "/api/me": {"role": role, "name": "Synthetic account"},
+            "/api/me": {"role": role, "name": "Synthetic account", "id": 7 if role == "psychologist" else 4},
+            "/api/clinical/desktop-draft-key": {"key":"bc"*32,"account_id":7},
+            "/api/patients/possible-matches": [{"id":19,"name":"Збіг у реєстрі","patient_no":"0019","status":"active"}],
+            "/api/operations/handover-overdue": [{"id":5,"summary":"Завдання попередньої зміни","state":"accepted","shift_date":"2026-11-11","accepted_by":"Реєстратор"}],
             "/api/settings/center": {"id":1,"center_name":"Тестовий центр","address":"Synthetic address","connection_mode":"local","local_api_url":"https://192.0.2.1:8443"},
             "/api/consent-policy": {"required":True,"revision":1,"templates":[{"document_type":kind,"title":kind,"content":"Synthetic approved consent text for native workflow checks.","version":1,"required":True} for kind in ["informed_consent","data_processing"]]},
             "/api/center/modules": {"license":{"status":"active" if getattr(self.server,"license_active",False) else "unmanaged","write_allowed":True,"server_id":SERVER_ID},"modules":[{"id":"patients","name":"Картки","version":"1.0.0","core":True,"enabled":True,"licensed":True,"depends":[]}]},
@@ -123,6 +137,15 @@ class Center(BaseHTTPRequestHandler):
         if self.path == "/api/login":
             return self.respond({"token": body["login"]})
         self.requests.append((self.path, body))
+        if self.path == "/api/consultations":
+            receipt = getattr(self.server, "consultation_receipt", None)
+            if receipt is None:
+                self.server.consultation_receipt = body
+                # The write committed, but the workstation received no receipt.
+                return self.respond({"error":"Gateway did not receive the server response"},504)
+            if receipt != body:
+                return self.respond({"error":"Retry changed the submitted consultation"},409)
+            return self.respond({"id":71,"already_saved":True})
         if self.path == "/api/patients/19/requests":
             return self.respond({"id":26,"number":"LC-ZV-2026-000026","created":"2026-11-13T08:30:00",
                                  "patient_no":"0019","patient_name":"Synthetic patient","dob":"1992-03-04",
@@ -163,7 +186,7 @@ with tempfile.TemporaryDirectory() as temporary:
         worker.start()
         try:
             subprocess.run([sys.argv[1], f"https://127.0.0.1:{server.server_port}", str(cert)],
-                           check=True, timeout=40, env={**os.environ,"LEMVORI_TEST_PUBLIC_KEY":str(public_key),"LEMVORI_TEST_PRIVATE_KEY":str(private_key)})
+                           check=True, timeout=55, env={**os.environ,"XDG_DATA_HOME":str(tmp/"data"),"LEMVORI_TEST_PUBLIC_KEY":str(public_key),"LEMVORI_TEST_PRIVATE_KEY":str(private_key)})
         finally:
             server.shutdown()
             worker.join()
@@ -173,7 +196,11 @@ if "--ui" in sys.argv[2:]:
     assert profile_updates == [{"facility_type":"hospital","department_name":"Відділення психології","primary_service_code":"psychology"}], profile_updates
     intake = next(body for path, body in Center.requests if path == "/api/patients/19/requests")
     assert intake["service_code"] == "psychology" and intake["client_key"]
-    print("PASS: native role navigation, numbered intake PDF, facility profile and responsive layout")
+    consultations = [body for path, body in Center.requests if path == "/api/consultations"]
+    assert len(consultations)==2 and consultations[0]==consultations[1], consultations
+    assert consultations[0]["duration_minutes"]==35 and consultations[0]["client_key"]
+    assert ("/api/appointments/44", {"status":"cancelled","cancellation_reason":"Тестове перенесення"}) in Center.requests
+    print("PASS: native role navigation, intake PDF, responsive layout, encrypted draft recovery, midnight duration, exact retry and waiting suggestions")
     sys.exit(0)
 
 license_attempts=[body for path,body in Center.requests if path=="/api/license"]
