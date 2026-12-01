@@ -2,7 +2,7 @@ name: Lemvori Care Android APK
 
 on:
   push:
-    branches: [main, design/linux-mint-workspace, feature/rehab-center-readiness]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: solvia-android-${{ github.ref }}
+  group: lemvori-care-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -141,7 +141,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: SOLVIA-3.1.2-native-mobile-checks
+          name: Lemvori-Care-native-mobile-checks
           path: out/
           retention-days: 14
 

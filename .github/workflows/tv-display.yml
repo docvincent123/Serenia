@@ -1,0 +1,26 @@
+name: Lemvori Care TV display
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  tv:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tv-display/package-lock.json
+      - run: npm ci --prefix tv-display
+      - run: npm run build --prefix tv-display
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lemvori-Care-TV-display
+          path: tv-display/dist/
+          if-no-files-found: error

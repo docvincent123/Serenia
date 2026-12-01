@@ -1,7 +1,7 @@
 name: Lemvori Care native desktop
 on:
   push:
-    branches: [feature/rehab-center-readiness]
+    branches: [main]
     paths:
       - 'native/linux/**'
       - 'installer/LemvoriCareNative.iss'
@@ -22,6 +22,7 @@ on:
       - 'tools/ci-ubuntu-apt*'
       - '.github/workflows/native-qt-linux.yml'
   workflow_dispatch:
+  workflow_call:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

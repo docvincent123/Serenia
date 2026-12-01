@@ -1,5 +1,7 @@
 name: Lemvori Care independent Linux server
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - 'deploy/lemvori-care/**'
@@ -11,6 +13,7 @@ on:
       - 'tests/lemvori-care-network.py'
       - '.github/workflows/lemvori-care-server.yml'
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   server-deployment-check:

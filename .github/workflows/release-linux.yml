@@ -19,7 +19,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       mobile_version: ${{ steps.version.outputs.mobile_version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
       - name: Validate version and production signing
         id: version
         env:
@@ -29,7 +29,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.SOLVIA_ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
-          version=$(sed -n 's/^project(Solvia VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)
+          version=$(sed -n 's/^project(LemvoriCare VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
           if [[ -z $KEYSTORE || -z $STORE_PASSWORD || -z $KEY_ALIAS || -z $KEY_PASSWORD ]]; then
@@ -40,24 +40,30 @@ jobs:
           [[ "$mobile_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "mobile_version=$mobile_version" >> "$GITHUB_OUTPUT"
-  installer:
+  native:
     needs: validate
-    uses: ./.github/workflows/installer-lint.yml
-  desktop-server:
+    uses: ./.github/workflows/native-qt-linux.yml
+  server:
+    needs: validate
+    uses: ./.github/workflows/lemvori-care-server.yml
+  integration:
     needs: validate
     uses: ./.github/workflows/build.yml
+  tv:
+    needs: validate
+    uses: ./.github/workflows/tv-display.yml
   mobile:
     needs: validate
     uses: ./.github/workflows/android.yml
     secrets: inherit
   release:
-    needs: [validate, installer, desktop-server, mobile]
+    needs: [validate, native, server, integration, tv, mobile]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
           path: downloads
       - name: Assemble versioned packages and checksums
@@ -67,8 +73,10 @@ jobs:
         shell: bash
         run: |
           mkdir release-files
-          cp "downloads/Lemvori-Care-$VERSION-Linux-x64-installer/Lemvori-Care-$VERSION-Linux-x64.tar.gz" release-files/
-          cp "downloads/Lemvori-Care-$VERSION-Setup-EXE/Lemvori-Care-Setup-$VERSION-Windows-x64.exe" release-files/
+          cp downloads/lemvori-care-native-linux-x64/*.deb release-files/
+          cp downloads/lemvori-care-native-windows-installer-x64/*.exe release-files/
+          git archive --format=tar.gz --prefix=LemvoriCare/ HEAD > "release-files/Lemvori-Care-$VERSION-server-source.tar.gz"
+          tar -C downloads/Lemvori-Care-TV-display -czf "release-files/Lemvori-Care-$VERSION-TV.tar.gz" .
           cp "downloads/Lemvori-Care-3.13.0-build-182046-Android-release-APK/app-release.apk" "release-files/Lemvori-Care-$MOBILE_VERSION-Android.apk"
           cd release-files
           for file in *; do sha256sum "$file" > "$file.sha256"; done
