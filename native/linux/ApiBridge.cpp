@@ -105,7 +105,7 @@ void ApiBridge::clearSession() {
     ++adminGeneration_;
     ++slotsGeneration_;
     ++calendarGeneration_;
-    adminRows_.clear(); adminDetails_.clear(); adminSection_.clear(); dischargeRows_.clear(); serviceChoices_.clear();
+    adminRows_.clear(); adminDetails_.clear(); adminSection_.clear(); adminSectionError_.clear(); adminSectionLoading_=false; dischargeRows_.clear(); serviceChoices_.clear();
     loadingSlots_ = false; slots_.clear(); slotError_.clear();
     pendingBooking_ = {}; bookingKey_.clear();
     emit slotsChanged();
@@ -882,33 +882,54 @@ const QHash<QString, QString> adminEndpoints{
 };
 }
 
+void ApiBridge::leaveAdminSection() {
+    if (!adminEdition_ || role_ != "admin" || working_) return;
+    ++adminGeneration_;
+    adminSection_.clear(); adminSectionError_.clear(); adminSectionLoading_ = false;
+    adminRows_.clear(); adminDetails_.clear(); serviceChoices_.clear(); staffChoices_.clear();
+    error_.clear(); notice_.clear();
+    emit dataChanged(); emit stateChanged();
+}
+
 void ApiBridge::loadAdminSection(const QString &section) {
     if (!adminEdition_ || role_ != "admin" || !adminEndpoints.contains(section)) return;
+    if (adminSection_ != section) leaveAdminSection();
+    adminSection_ = section;
     const int generation = ++adminGeneration_;
-    if (adminSection_ != section) {
-        adminSection_ = section;
-        adminRows_.clear(); adminDetails_.clear(); serviceChoices_.clear(); staffChoices_.clear();
+    adminSectionError_.clear(); adminSectionLoading_ = true;
+    emit dataChanged();
+    const auto failed = [this,generation](const QString &endpoint, const QString &why) {
+        if (generation != adminGeneration_) return;
+        const QString detail = why + " (" + endpoint + ")";
+        if (adminSectionError_.isEmpty()) adminSectionError_ = detail;
+        else if (!adminSectionError_.contains(detail)) adminSectionError_ += "\n" + detail;
         emit dataChanged();
-    }
+    };
     if (section == "team" || section == "center") {
         request("GET", "/api/services", {}, [this, generation](const QJsonValue &result) {
             if (generation != adminGeneration_) return;
             serviceChoices_ = result.toArray().toVariantList();
             emit dataChanged();
-        }, true);
+        }, true, [failed](const QString &why){ failed("/api/services",why); });
     }
     if (section == "staff-availability" && staffChoices_.isEmpty()) {
         request("GET", "/api/users", {}, [this, generation](const QJsonValue &result) {
             if (generation != adminGeneration_) return;
             staffChoices_ = result.toArray().toVariantList();
             emit dataChanged();
-        });
+        }, true, [failed](const QString &why){ failed("/api/users",why); });
     }
-    request("GET", adminEndpoints.value(section), {}, [this, generation](const QJsonValue &result) {
+    const QString endpoint = adminEndpoints.value(section);
+    request("GET", endpoint, {}, [this, generation](const QJsonValue &result) {
         if (generation != adminGeneration_) return;
         adminRows_ = result.toArray().toVariantList();
         adminDetails_ = result.toObject().toVariantMap();
+        adminSectionLoading_ = false;
         emit dataChanged();
+    }, true, [this,generation,failed,endpoint](const QString &why){
+        if (generation != adminGeneration_) return;
+        adminSectionLoading_ = false;
+        failed(endpoint,why);
     });
 }
 
