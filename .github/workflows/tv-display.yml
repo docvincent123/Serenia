@@ -19,6 +19,7 @@ jobs:
           cache-dependency-path: tv-display/package-lock.json
       - run: npm ci --prefix tv-display
       - run: npm run build --prefix tv-display
+      - run: node tests/tv-display.mjs && node tests/workflow-events.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: Lemvori-Care-TV-display

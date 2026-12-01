@@ -6,7 +6,7 @@ import {resolve,extname} from 'node:path';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.SOLVIA_PLAYWRIGHT_MODULE||'playwright');
-const root=resolve('frontend/dist');
+const root=resolve('tv-display/dist');
 const server=createServer(async(req,res)=>{try{
   const pathname=new URL(req.url,'http://localhost').pathname;
   const path=resolve(root,pathname==='/tv'?'tv/index.html':'.'+pathname);
@@ -29,7 +29,7 @@ try{
     if(revoked){await route.fulfill({status:401,json:{error:'Доступ відкликано'}});return;}
     if(path==='/api/tv/pairing'){await route.fulfill({json:{paired}});return;}
     assert.equal(path,'/api/tv/schedule');
-    await route.fulfill({json:{server_time:'2026-10-18T14:30:00',server_epoch:1792323000,date:'2026-10-18',center:'Тестовий центр SOLVIA',display_name:'Хол',message:'Останні новини центру\nНова група підтримки щоп’ятниці',page_seconds:6,entries}});
+    await route.fulfill({json:{server_time:'2026-10-18T14:30:00',server_epoch:1792323000,date:'2026-10-18',center:'Тестовий центр Lemvori Care',display_name:'Хол',message:'Останні новини центру\nНова група підтримки щоп’ятниці',page_seconds:6,entries}});
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/tv`);
   await page.getByRole('button',{name:'Отримати код підключення'}).click();
@@ -54,7 +54,7 @@ try{
   await page.locator('.tv-event-flash').getByText('Запрошуємо до кабінету',{exact:true}).waitFor();
   const before=await page.locator('.tv-row').first().textContent();
   await page.waitForFunction(text=>document.querySelector('.tv-row')?.textContent!==text,before);
-  await mkdir('out/design',{recursive:true});await page.screenshot({path:'out/design/solvia-tv-720p.png'});
+  await mkdir('out/design',{recursive:true});await page.screenshot({path:'out/design/lemvori-care-tv-720p.png'});
   offline=true;
   await page.getByText('З’єднання із сервером втрачено',{exact:true}).waitFor();
   assert.equal(await page.locator('.tv-row').count(),0,'No stale patient names during outages');

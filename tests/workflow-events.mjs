@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {feedbackFor,incomingWorkflow,mergeWorkflow} from '../frontend/src/workflow-events.mjs';
-import {tvChanges} from '../frontend/src/tv/model.mjs';
+import {feedbackFor,incomingWorkflow,mergeWorkflow} from '../tv-display/src/workflow-events.mjs';
+import {tvChanges} from '../tv-display/src/tv/model.mjs';
 const created={id:7,kind:'appointment.created',actor_id:2},arrived={id:8,kind:'patient.arrived',actor_id:3};
 assert.equal(feedbackFor('GET','/api/appointments'),null);
 assert.equal(feedbackFor('POST','/api/appointments',{}).title,'Запис створено');

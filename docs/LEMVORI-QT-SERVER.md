@@ -1,8 +1,7 @@
 # Lemvori Care Qt Native — clean Linux HTTPS API
 
 This deployment runs the **existing C++20 server** for Qt Native, not the old
-SOLVIA Linux installation. Application/server source still names its CMake
-target `SolviaServer` for compatibility. It does **not** create the old
+SOLVIA Linux installation. The CMake target and executable are `lemvori-care-api`. It does **not** create the old
 `16/solvia` PostgreSQL cluster or alter any other database.
 
 ## Prerequisites
@@ -19,7 +18,7 @@ target `SolviaServer` for compatibility. It does **not** create the old
 sudo bash deploy/lemvori-care/install.sh
 ```
 
-The installer builds `SolviaServer` as `/opt/lemvori-care/lemvori-care-api`,
+The installer builds `lemvori-care-api` as `/opt/lemvori-care/lemvori-care-api`,
 checks database authentication using a protected PostgreSQL password file,
 runs the C++ server's `--init` entry point, and starts HTTPS on TCP 8443.
 It asks once for the PostgreSQL role password and, for a fresh database,
