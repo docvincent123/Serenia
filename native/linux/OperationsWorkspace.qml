@@ -565,6 +565,9 @@ Item {
                             Label {textFormat:Text.PlainText;text:"Стать: "+(patientDialog.patient.sex||"—")}
                             Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
                                 text:"Джерело звернення: "+(patientDialog.patient.referral_source||"—")}
+                            Label { textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.ink
+                                visible: root.bridge.role === "admin" && root.bridge.moduleEnabled("clinical") && !!patientDialog.patient.referral_source_details
+                                text: visible ? "Скарги / причина звернення: "+patientDialog.patient.referral_source_details : "" }
                         }
                     }
                     Label {

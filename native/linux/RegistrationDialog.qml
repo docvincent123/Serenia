@@ -81,6 +81,19 @@ Dialog {
             GridLayout {
                 Layout.fillWidth:true;columns:scroll.availableWidth>580?2:1
                 columnSpacing:14;rowSpacing:10
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1; Layout.minimumWidth: 0; Layout.alignment: Qt.AlignTop
+                    Label { text: "Стать"; font.bold: true; color: "#172437" }
+                    CareComboBox {
+                        id: sex
+                        objectName: "registration-sex"
+                        Accessible.name: "Стать пацієнта"
+                        Layout.fillWidth: true
+                        model: ["Не вказано", "Чоловіча", "Жіноча", "Інша"]
+                        currentIndex: 0
+                    }
+                }
                 ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:5
                     Label{text:"Телефон *";font.bold:true;color:"#172437"}
                     Field { id:phone;Layout.fillWidth:true;placeholderText:"+380…";Accessible.name:"Телефон"
@@ -117,19 +130,6 @@ Dialog {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Label { text: "Стать"; font.bold: true; color: "#172437" }
-                    CareComboBox {
-                        id: sex
-                        objectName: "registration-sex"
-                        Accessible.name: "Стать пацієнта"
-                        Layout.fillWidth: true
-                        model: ["Не вказано", "Чоловіча", "Жіноча", "Інша"]
-                        currentIndex: 0
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
                     Label { text: "Джерело звернення"; font.bold: true }
                     Field { id: referralSource; Layout.fillWidth: true; maximumLength: 120 }
                 }
@@ -152,7 +152,7 @@ Dialog {
                 }
                 Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#43536A"; font.pixelSize: 11
                     text: "Необов’язково. Зберігається в деталях звернення для уповноважених працівників, не в загальному реєстрі." }
-                Label { visible: !root.complaintsValid; text: "Скоротіть текст скарг (до 1000 байтів)."; color: "#8C3632"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Label { visible: !root.complaintsValid; text: "Скоротіть текст скарг — перевищено допустимий обсяг."; color: "#8C3632"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             }
             Label {visible:!root.bridge.bookingPsychologists.length
                 text:"Немає психологів, доступних для призначення. Перевірте графік зміни.";Layout.fillWidth:true

@@ -234,6 +234,8 @@ with tempfile.TemporaryDirectory() as temporary:
             worker.join()
 
 if "--ui" in sys.argv[2:]:
+    registration = next(body for path, body in Center.requests if path == "/api/patients" and body.get("name") == "Synthetic consent patient")
+    assert registration["sex"] == "Жіноча" and registration["referral_source_details"] == "Synthetic patient complaint", registration
     profile_updates = [body for path, body in Center.requests if path == "/api/settings/center"]
     assert profile_updates == [{"facility_type":"hospital","department_name":"Відділення психології","primary_service_code":"psychology"}], profile_updates
     intake = next(body for path, body in Center.requests if path == "/api/patients/19/requests")
