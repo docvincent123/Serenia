@@ -188,6 +188,17 @@ int main(int argc, char **argv) {
     verify(waitFor([&] { return !admin.working(); }) && !admin.error().isEmpty(),"Hash mismatch accepted");
     { QFile f(downloadPath); verify(f.open(QIODevice::ReadOnly) && f.readAll()==package,"Rejected download overwrote existing file"); }
 
+    admin.loadShiftCompletion();
+    verify(waitFor([&]{return !admin.working() && admin.shiftCompletion().value("open").toBool();}),"Shift report did not load");
+    admin.setShift(false);
+    verify(waitFor([&]{return !admin.working() && admin.error().contains("звіт");}),"Server rejection must remain visible");
+    admin.submitShiftCompletion({{"summary","Synthetic shift summary"},{"incidents",""},{"handover",""}});
+    verify(waitFor([&]{return !admin.working() && !admin.shiftCompletion().value("own").toMap().value("submitted_at").toString().isEmpty();}),"Admin report not saved");
+    admin.setShift(false);
+    verify(waitFor([&]{return !admin.working() && !admin.shift().value("open").toBool() && admin.notice().contains("закрито");}),"Confirmed shift close did not update desktop");
+    admin.setShift(true);
+    verify(waitFor([&]{return !admin.working() && admin.shift().value("open").toBool();}),"Shift reopening failed");
+
     const auto profile = QUrl::fromLocalFile(config.filePath("test.solvia"));
     admin.exportProfile(profile, true);
     verify(waitFor([&] { return QFile::exists(profile.toLocalFile()); }), "Admin profile export failed");

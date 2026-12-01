@@ -379,8 +379,9 @@ void ApiBridge::logoutAndExit() {
 }
 
 void ApiBridge::getShift(int generation) {
-    request("GET", "/api/shift-day", {}, [this,generation](const QJsonValue &v){
-        if (generation != refreshGeneration_) return;
+    const int shiftGeneration = shiftMutationGeneration_;
+    request("GET", "/api/shift-day", {}, [this,generation,shiftGeneration](const QJsonValue &v){
+        if (generation != refreshGeneration_ || shiftGeneration != shiftMutationGeneration_) return;
         const auto next = v.toObject().toVariantMap();
         if (shift_ == next) return;
         shift_ = next;
@@ -656,9 +657,15 @@ void ApiBridge::setShift(bool open) {
     error_.clear();
     emit stateChanged();
     request("POST","/api/shift-day",{{"action",open?"open":"close"}},
-            [this](const QJsonValue &){
+            [this,open](const QJsonValue &value){
+        const auto next = value.toObject().toVariantMap();
+        if (!next.contains("open") || next.value("open").toBool() != open) { issue("Сервер не підтвердив зміну стану. Поновіть дані."); refresh(); return; }
+        ++shiftMutationGeneration_;
+        shift_ = next;
+        if (!open) { shiftCompletion_ = next; emit shiftCompletionChanged(); }
         working_ = false;
-        notify("Стан зміни оновлено.");
+        emit dataChanged();
+        notify(open ? "Зміну відкрито." : "Зміну закрито. Сервер прийняв запит на резервне копіювання.");
         emit operationCompleted("shift");
         refresh();
     });
@@ -668,15 +675,34 @@ QString ApiBridge::localizedDay(const QString &date) const {
     return day.isValid()?QLocale(QLocale::Ukrainian,QLocale::Ukraine).toString(day,"d MMMM"):date;
 }
 
+void ApiBridge::finishShiftCompletion(const QJsonValue &value, bool submitted) {
+    shiftCompletion_ = value.toObject().toVariantMap();
+    const auto finish = [this,submitted] {
+        working_ = false;
+        emit shiftCompletionChanged();
+        if (submitted) {
+            notify("Звіт за зміну збережено.");
+            emit operationCompleted("shift-report");
+        } else emit stateChanged();
+    };
+    if (role_ != "admin" || !shiftCompletion_.value("open").toBool()) { finish(); return; }
+    const auto day = shiftCompletion_.value("shift_date").toString();
+    if (!QDate::fromString(day,Qt::ISODate).isValid()) { finish(); return; }
+    request("GET","/api/shift-readiness?date="+day,{},[this,finish](const QJsonValue &readiness){
+        shiftCompletion_.insert("readiness",readiness.toObject().toVariantMap());
+        finish();
+    },true,[this,finish](const QString &why){
+        shiftCompletion_.insert("readiness_error",why);
+        finish();
+    });
+}
+
 void ApiBridge::loadShiftCompletion() {
     if (!authenticated() || working_) return;
-    working_=true; error_.clear(); emit stateChanged();
+    working_=true; error_.clear(); notice_.clear(); emit stateChanged();
     request("GET","/api/shift-completion",{},[this](const QJsonValue &value){
-        working_=false;
-        shiftCompletion_=value.toObject().toVariantMap();
-        emit shiftCompletionChanged();
-        emit stateChanged();
-    },false,[this](const QString &){working_=false;});
+        finishShiftCompletion(value,false);
+    },false,[this](const QString &){working_=false; shiftCompletion_.clear(); emit shiftCompletionChanged(); emit stateChanged();});
 }
 
 void ApiBridge::submitShiftCompletion(const QVariantMap &fields) {
@@ -691,11 +717,7 @@ void ApiBridge::submitShiftCompletion(const QVariantMap &fields) {
     body.insert("report_round",shiftCompletion_.value("report_round").toInt());
     working_=true; error_.clear(); emit stateChanged();
     request("POST","/api/shift-completion",body,[this](const QJsonValue &value){
-        working_=false;
-        shiftCompletion_=value.toObject().toVariantMap();
-        emit shiftCompletionChanged();
-        notify("Звіт за зміну збережено.");
-        emit operationCompleted("shift-report");
+        finishShiftCompletion(value,true);
     });
 }
 

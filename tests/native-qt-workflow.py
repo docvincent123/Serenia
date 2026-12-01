@@ -80,7 +80,7 @@ class Center(BaseHTTPRequestHandler):
                                   "version":3,"status":"waiting"}])
         if path == "/api/shift-completion":
             own = getattr(self.server,"shift_report",{}).get(role,{})
-            return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
+            return self.respond({"open":getattr(self.server,"shift_open",True),"shift_date":"2026-11-11","report_round":1,"own":own,"pending":[]})
         responses = {
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
@@ -94,7 +94,8 @@ class Center(BaseHTTPRequestHandler):
             "/api/consent-policy": {"required":True,"revision":1,"templates":[{"document_type":kind,"title":kind,"content":"Synthetic approved consent text for native workflow checks.","version":1,"required":True} for kind in ["informed_consent","data_processing"]]},
             "/api/center/modules": {"license":{"status":"active" if getattr(self.server,"license_active",False) else "unmanaged","write_allowed":True,"server_id":SERVER_ID},"modules":[{"id":"patients","name":"Картки","version":"1.0.0","core":True,"enabled":True,"licensed":True,"depends":[]}]},
             "/api/operations/handover": [{"id":5,"summary":"Завдання наступній зміні","state":"open","priority":"important","created_by":"Реєстратор","shift_date":"2026-11-11"}],
-            "/api/shift-day": {"open":True,"shift_date":"2026-11-11"},
+            "/api/shift-day": {"open":getattr(self.server,"shift_open",True),"shift_date":"2026-11-11"},
+            "/api/shift-readiness": {"ready":True,"unfinished":[],"devices":[],"unknown_psychologists":[]},
             "/api/shift-completion/history": [],
             "/api/patient-directory": {"items":[{"id":19,"name":"Тестовий пацієнт","patient_no":"0019","psychologist_id":7,"status":"active"}],"total":1},
             "/api/supervisions": [{"id":8,"psychologist":"Тестовий психолог","psychologist_id":7,"scheduled_at":"2026-11-11T12:00","duration_minutes":60,"status":"scheduled","topic":"Підтримка команди"}],
@@ -173,6 +174,11 @@ class Center(BaseHTTPRequestHandler):
                 self.server.shift_report = {}
             self.server.shift_report[role] = own
             return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
+        if self.path == "/api/shift-day":
+            if body.get("action") == "close" and not getattr(self.server,"shift_report",{}).get("admin"):
+                return self.respond({"error":"Подайте свій звіт перед закриттям зміни."},409)
+            self.server.shift_open = body.get("action") == "open"
+            return self.respond({"open":self.server.shift_open,"shift_date":"2026-11-11","backup_queued":not self.server.shift_open})
         if self.path == "/api/consultations":
             receipt = getattr(self.server, "consultation_receipt", None)
             if receipt is None:

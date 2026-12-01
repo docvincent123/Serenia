@@ -119,6 +119,11 @@ int main(int argc,char **argv){
     const auto registrationBounds=registrationName->mapRectToScene(registrationName->boundingRect());
     verify(registrationBounds.left()>=0&&registrationBounds.right()<=window->width(),"Registration fields overflow small window");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/registration.png");
+    auto *sex=lookup("objectName","registration-sex"); verify(sex,"Registration sex selector missing");
+    sex->setProperty("currentIndex",1);pump();verify(sex->property("currentText").toString()=="Чоловіча","Male selection failed");
+    sex->setProperty("currentIndex",2);pump();verify(sex->property("currentText").toString()=="Жіноча","Female selection failed");
+    auto *complaints=lookup("objectName","registration-complaints");verify(complaints,"Patient-reported complaints missing");
+    complaints->setProperty("text",QStringLiteral("Synthetic patient complaint"));
     auto *category=lookup("objectName","registration-category");verify(category,"Category selector missing");
     auto *categoryPopup=category->property("popup").value<QObject*>();verify(categoryPopup,"Category popup missing");
     QMetaObject::invokeMethod(categoryPopup,"open");pump();
@@ -172,7 +177,7 @@ int main(int argc,char **argv){
     pump();
     click("У лист очікування");verify(lookup("objectName","date_from"),"Waiting request editor missing");click("Скасувати");clickObject("patient-close");
     verify(waitFor([&]{return !bridge.centerConfiguration().isEmpty()&&!bridge.consentPolicy().isEmpty();}),"Consent rules did not load");
-    QVariantMap registration{{"name","Synthetic consent patient"},{"dob","2000-01-02"},{"phone","+380990000111"},{"category","Інше"},{"psychologist_id",7}};
+    QVariantMap registration{{"name","Synthetic consent patient"},{"dob","2000-01-02"},{"phone","+380990000111"},{"category","Інше"},{"psychologist_id",7},{"sex","Жіноча"},{"referral_source_details","Synthetic patient complaint"}};
     verify(bridge.printRegistration(QUrl::fromLocalFile(config.filePath("registration.pdf")),registration),"Registration PDF failed");
     verify(!bridge.registrationReference().isEmpty(),"Printed reference missing");
     const auto printedReference=bridge.registrationReference();

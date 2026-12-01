@@ -325,6 +325,7 @@ private:
     void getRoster(int generation);
     void getAppointments(int generation);
     void getShift(int generation);
+    void finishShiftCompletion(const QJsonValue &value, bool submitted);
     bool canWrite() const;
     bool requireStaffRole() const;
     QVariantMap consentPolicy_, centerConfiguration_, licenseStatus_, registrationSnapshot_;
@@ -383,4 +384,5 @@ private:
     int refreshPending_ = 0;
     bool collectingRefresh_ = false, refreshQueued_ = false;
     int sessionGeneration_ = 0, refreshGeneration_ = 0, patientGeneration_ = 0;
+    int shiftMutationGeneration_ = 0;
 };
