@@ -104,46 +104,58 @@ ApplicationWindow {
     }
     property string adminExpandedGroup: ""
     readonly property var adminGroups: ({
+        center: [
+            {key:"center",label:"Профіль закладу"},
+            {key:"rooms",label:"Кабінети"},
+            {key:"services",label:"Напрямки роботи"},
+            {key:"workflow",label:"Правила запису"}
+        ],
+        staff: [
+            {key:"team",label:"Працівники"},
+            {key:"staff-availability",label:"Графіки й відпустки"},
+            {key:"permissions",label:"Права доступу"},
+            {key:"access",label:"Доступ реєстратури"}
+        ],
         documents: [
             {key:"forms",label:"Бланки й підписи"},
             {key:"consent-policy",label:"Згоди пацієнтів"},
             {key:"templates",label:"Шаблони"}
         ],
+        devices: [
+            {key:"sessions",label:"Пристрої та сеанси"},
+            {key:"kiosks",label:"Lemvori Kiosk"},
+            {key:"tv-displays",label:"Електронне табло"},
+            {key:"updates",label:"Оновлення пристроїв"}
+        ],
         system: [
             {key:"license",label:"Ліцензія"},
             {key:"modules",label:"Модулі"},
-            {key:"sessions",label:"Пристрої та сеанси"},
             {key:"database",label:"База й копії"},
             {key:"audit",label:"Журнал дій"},
-            {key:"service-state",label:"Режим сервера"},
-            {key:"updates",label:"Оновлення пристроїв"}
+            {key:"service-state",label:"Режим сервера"}
         ],
-        operations: [
-            {key:"access",label:"Доступ реєстратури"},
-            {key:"kiosks",label:"Lemvori Kiosk"},
-            {key:"tv-displays",label:"Електронне табло"}
-        ]
+        operations: []
     })
     readonly property var navigation: {
         if (api.role === "admin" && api.adminEdition) {
             const items = [
                 {key:"overview",label:"Lemvori Control Center"},
-                {key:"center",label:"Профіль закладу"},
-                {key:"team",label:"Працівники"},
-                {key:"staff-availability",label:"Графіки й відпустки"},
-                {key:"permissions",label:"Права доступу"},
-                {key:"rooms",label:"Кабінети"},
-                {key:"services",label:"Напрямки роботи"},
-                {key:"workflow",label:"Правила запису"},
                 {key:"shift-reports",label:"Звіти змін"}
             ]
-            const groups = [{key:"documents",label:"Документи",icon:"file"},{key:"system",label:"Система",icon:"settings"},{key:"operations",label:"Робочі модулі",icon:"grid"}]
+            const groups = [
+                {key:"center",label:"Заклад",icon:"building"},
+                {key:"staff",label:"Персонал",icon:"people"},
+                {key:"documents",label:"Документи",icon:"file"},
+                {key:"devices",label:"Пристрої",icon:"server"},
+                {key:"system",label:"Система",icon:"settings"},
+                {key:"operations",label:"Операційний нагляд",icon:"grid"}
+            ]
             groups.forEach(function(group) {
                 items.push({key:"group:"+group.key,label:group.label,icon:group.icon})
                 if (root.adminExpandedGroup !== group.key) return
                 root.adminGroups[group.key].forEach(item => items.push(Object.assign({},item,{nested:true})))
                 if (group.key === "operations") {
-                    const operations = ["Головна","Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
+                    const operations = ["Головна","Навантаження","Звіти","Пацієнти","Архів","Архів зміни","Виписки","Телефони","Синхронізація","Сервер"]
                     operations.filter(p => root.pageAllowed(p)).forEach(p => items.push({page:p,label:p === "Головна" ? "Операційний огляд" : p,nested:true}))
                 }
             })
