@@ -133,7 +133,7 @@ jobs:
           if (Get-ChildItem out/lemvori-care-native -Recurse -File | Where-Object Name -Match "WebEngine|WebView2|Chromium") {
             throw "The native package includes a browser engine."
           }
-      - name: Launch both packaged native executables
+      - name: Launch all packaged native executables
         shell: pwsh
         env:
           QT_QPA_PLATFORM: windows

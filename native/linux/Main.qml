@@ -770,7 +770,7 @@ ApplicationWindow {
                                 required property var modelData
                                 Layout.fillWidth: true; spacing: 3
                                 Label {
-                                    visible: modelData.header && !!modelData.group && api.role !== "reception" && modelData.group !== "ОГЛЯД"
+                                    visible: modelData.header === true && !!modelData.group && api.role !== "reception" && modelData.group !== "ОГЛЯД"
                                     text: modelData.group || ""; color: root.muted; font.pixelSize: 9; font.bold: true
                                     Layout.fillWidth: true; Layout.leftMargin: 9; Layout.rightMargin: 4
                                     Layout.topMargin: 9; Layout.bottomMargin: 2; wrapMode: Text.WordWrap

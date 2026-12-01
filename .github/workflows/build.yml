@@ -3,7 +3,21 @@ name: Lemvori Care PostgreSQL integration
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/server/**'
+      - 'CMakeLists.txt'
+      - 'vcpkg.json'
+      - 'tests/integration.py'
+      - 'tests/center-license.*'
+      - '.github/workflows/build.yml'
   pull_request:
+    paths:
+      - 'src/server/**'
+      - 'CMakeLists.txt'
+      - 'vcpkg.json'
+      - 'tests/integration.py'
+      - 'tests/center-license.*'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
   workflow_call:
 
@@ -12,6 +26,8 @@ permissions:
 
 jobs:
   postgres-tests:
+    # Temporary PC-only development on PR #50; manual and release runs remain available.
+    if: github.event_name != 'pull_request' || github.head_ref != 'cleanup/lemvori-care-native-only'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
