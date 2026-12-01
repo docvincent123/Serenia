@@ -338,12 +338,13 @@ Item {
                                 Repeater {
                                     model: [{key:"team",label:"Працівники"},{key:"staff-availability",label:"Графіки й відпустки"},{key:"shift-reports",label:"Звіти змін"},{key:"database",label:"Резервні копії"}]
                                     delegate: Action {
+                                        id: compactAction
                                         required property var modelData
                                         Layout.fillWidth: true; Layout.minimumWidth: 0
                                         text: modelData.label; iconName: root.sectionIcon(modelData.key); onRail: true
                                         enabled: !root.bridge.working
                                         onClicked: root.select(modelData.key)
-                                        background: Rectangle { radius: 7; color: parent.hovered ? "#E9EDF4" : "#F4F6F9"; border.color: parent.visualFocus ? "#2454A6" : "#E8EBF1" }
+                                        background: Rectangle { radius: 7; color: compactAction.hovered ? "#E9EDF4" : "#F4F6F9"; border.color: compactAction.visualFocus ? "#2454A6" : "#E8EBF1" }
                                     }
                                 }
                             }

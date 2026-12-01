@@ -102,44 +102,52 @@ ApplicationWindow {
         if (["Психологи","Супервізії","Навантаження","Звіти","Звіти змін"].includes(page)) return "КОМАНДА"
         return "КОМУНІКАЦІЇ ТА СИСТЕМА"
     }
-    property bool adminOperationsExpanded: false
+    property string adminExpandedGroup: ""
+    readonly property var adminGroups: ({
+        documents: [
+            {key:"forms",label:"Бланки й підписи"},
+            {key:"consent-policy",label:"Згоди пацієнтів"},
+            {key:"templates",label:"Шаблони"}
+        ],
+        system: [
+            {key:"license",label:"Ліцензія"},
+            {key:"modules",label:"Модулі"},
+            {key:"sessions",label:"Пристрої та сеанси"},
+            {key:"database",label:"База й копії"},
+            {key:"audit",label:"Журнал дій"},
+            {key:"service-state",label:"Режим сервера"},
+            {key:"updates",label:"Оновлення пристроїв"}
+        ],
+        operations: [
+            {key:"access",label:"Доступ реєстратури"},
+            {key:"kiosks",label:"Lemvori Kiosk"},
+            {key:"tv-displays",label:"Електронне табло"}
+        ]
+    })
     readonly property var navigation: {
         if (api.role === "admin" && api.adminEdition) {
             const items = [
-                {key:"overview",label:"Lemvori Control Center",group:""},
-                {key:"center",label:"Профіль закладу",group:"ЦЕНТР"},
-                {key:"team",label:"Працівники",group:"ЦЕНТР"},
-                {key:"staff-availability",label:"Графіки й відпустки",group:"ЦЕНТР"},
-                {key:"permissions",label:"Права доступу",group:"ЦЕНТР"},
-                {key:"rooms",label:"Кабінети",group:"ЦЕНТР"},
-                {key:"services",label:"Напрямки роботи",group:"ЦЕНТР"},
-                {key:"workflow",label:"Правила запису",group:"ЦЕНТР"},
-                {key:"shift-reports",label:"Звіти змін",group:"ЦЕНТР"},
-                {key:"forms",label:"Бланки й підписи",group:"ДОКУМЕНТИ"},
-                {key:"consent-policy",label:"Згоди пацієнтів",group:"ДОКУМЕНТИ"},
-                {key:"templates",label:"Шаблони",group:"ДОКУМЕНТИ"},
-                {key:"license",label:"Ліцензія",group:"СИСТЕМА"},
-                {key:"modules",label:"Модулі",group:"СИСТЕМА"},
-                {key:"sessions",label:"Пристрої та сеанси",group:"СИСТЕМА"},
-                {key:"database",label:"База й копії",group:"СИСТЕМА"},
-                {key:"audit",label:"Журнал дій",group:"СИСТЕМА"},
-                {key:"service-state",label:"Режим сервера",group:"СИСТЕМА"},
-                {key:"updates",label:"Оновлення пристроїв",group:"СИСТЕМА"},
-                {key:"access",label:"Доступ реєстратури",group:"РОБОЧІ ПРОЦЕСИ"},
-                {key:"kiosks",label:"Lemvori Kiosk",group:"РОБОЧІ ПРОЦЕСИ"},
-                {key:"tv-displays",label:"Електронне табло",group:"РОБОЧІ ПРОЦЕСИ"},
-                {key:"operations-toggle",label:root.adminOperationsExpanded ? "Згорнути робочі модулі" : "Інші робочі модулі",group:"РОБОЧІ ПРОЦЕСИ"}
+                {key:"overview",label:"Lemvori Control Center"},
+                {key:"center",label:"Профіль закладу"},
+                {key:"team",label:"Працівники"},
+                {key:"staff-availability",label:"Графіки й відпустки"},
+                {key:"permissions",label:"Права доступу"},
+                {key:"rooms",label:"Кабінети"},
+                {key:"services",label:"Напрямки роботи"},
+                {key:"workflow",label:"Правила запису"},
+                {key:"shift-reports",label:"Звіти змін"}
             ]
-            if (root.adminOperationsExpanded) {
-                const operations = ["Головна","Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
-                operations.filter(p => root.pageAllowed(p)).forEach(p => items.push({page:p,label:p === "Головна" ? "Операційний огляд" : p,group:"РОБОЧІ ПРОЦЕСИ"}))
-            }
-            let previous = ""
-            return items.map(function(item) {
-                const header = item.group !== previous
-                previous = item.group
-                return Object.assign({},item,{header:header})
+            const groups = [{key:"documents",label:"Документи",icon:"file"},{key:"system",label:"Система",icon:"settings"},{key:"operations",label:"Робочі модулі",icon:"grid"}]
+            groups.forEach(function(group) {
+                items.push({key:"group:"+group.key,label:group.label,icon:group.icon})
+                if (root.adminExpandedGroup !== group.key) return
+                root.adminGroups[group.key].forEach(item => items.push(Object.assign({},item,{nested:true})))
+                if (group.key === "operations") {
+                    const operations = ["Головна","Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
+                    operations.filter(p => root.pageAllowed(p)).forEach(p => items.push({page:p,label:p === "Головна" ? "Операційний огляд" : p,nested:true}))
+                }
             })
+            return items
         }
         const pages = api.role === "director"
             ? ["Головна","Психологи","Навантаження","Супервізії","Виписки","Архів зміни","Звіти змін","Повідомлення"]
@@ -277,7 +285,7 @@ ApplicationWindow {
     }
     function showAdminSection(key) {
         if (!api.adminEdition || api.role !== "admin") return
-        if (key === "operations-toggle") { root.adminOperationsExpanded = !root.adminOperationsExpanded; return }
+        if (key.indexOf("group:") === 0) { const group = key.slice(6); root.adminExpandedGroup = root.adminExpandedGroup === group ? "" : group; return }
         if (key === "shift-reports") { root.showPage("Звіти змін"); return }
         root.page = "Адміністрування"
         adminWorkspace.select(key)
@@ -387,7 +395,7 @@ ApplicationWindow {
             }
             if (!api.authenticated) {
                 root.homeOpened = false
-                root.adminOperationsExpanded = false
+                root.adminExpandedGroup = ""
                 root.page = "Головна"
                 root.changeCalendar(root.today)
                 shellSearch.clear()
@@ -763,7 +771,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true; spacing: 3
                                 Label {
                                     visible: modelData.header && !!modelData.group && api.role !== "reception" && modelData.group !== "ОГЛЯД"
-                                    text: modelData.group; color: root.muted; font.pixelSize: 9; font.bold: true
+                                    text: modelData.group || ""; color: root.muted; font.pixelSize: 9; font.bold: true
                                     Layout.fillWidth: true; Layout.leftMargin: 9; Layout.rightMargin: 4
                                     Layout.topMargin: 9; Layout.bottomMargin: 2; wrapMode: Text.WordWrap
                                 }
@@ -773,11 +781,13 @@ ApplicationWindow {
                                           root.clinician ? "Мої прийоми" : modelData.page) :
                                           modelData.page === "Календар" && root.registeringStaff ? (root.width < 1100 ? "Календар" : "Записи на прийом") :
                                           modelData.page === "Психологи" && root.registeringStaff ? "Команда на зміні" : modelData.page)
-                                    iconName: modelData.key ? (modelData.key === "operations-toggle" ? "layers" : adminWorkspace.sectionIcon(modelData.key)) : root.pageIcon(modelData.page)
+                                    iconName: modelData.icon || (modelData.key ? adminWorkspace.sectionIcon(modelData.key) : root.pageIcon(modelData.page))
                                     onRail: true
                                     primary: modelData.key ? (modelData.key === "shift-reports" ? root.page === "Звіти змін" : root.page === "Адміністрування" && adminWorkspace.section === modelData.key) : root.page === modelData.page
                                     enabled: !api.working
-                                    leftPadding: 9; rightPadding: 6
+                                    leftPadding: modelData.nested ? 20 : 9; rightPadding: 6
+                                    ToolTip.visible: hovered && (modelData.label || text).length > 18
+                                    ToolTip.text: text
                                     onClicked: modelData.key ? root.showAdminSection(modelData.key) : root.showPage(modelData.page)
                                 }
                             }
@@ -885,6 +895,12 @@ ApplicationWindow {
                 visible: root.page === "Адміністрування" && api.adminEdition && api.authenticated
                 Layout.fillWidth: true; Layout.fillHeight: true
                 bridge: api
+                onSectionChanged: {
+                    if (!api.adminEdition) return
+                    for (const group of Object.keys(root.adminGroups)) {
+                        if (root.adminGroups[group].some(item => item.key === section)) { root.adminExpandedGroup = group; return }
+                    }
+                }
                 onOpenShiftReports: root.showPage("Звіти змін")
                 onOpenOperation: function(page) { root.showPage(page) }
             }

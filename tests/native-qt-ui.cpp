@@ -267,6 +267,11 @@ int main(int argc,char **argv){
     auto select=[&](const QString &section){verify(QMetaObject::invokeMethod(workspace,"select",Q_ARG(QVariant,QVariant(section))),"Admin section failed");pump();};
     select("overview");
     verify(find(adminWindow->contentItem(),"text","Швидкі дії"),"Compact admin dashboard missing");
+    verify(find(adminWindow->contentItem(),"text","Система"),"Admin system navigation group missing");
+    verify(QMetaObject::invokeMethod(adminWindow,"showAdminSection",Q_ARG(QVariant,QVariant("group:system"))),"System group did not open");pump();
+    verify(adminWindow->property("adminExpandedGroup").toString()=="system","System navigation not expanded");
+    verify(find(adminWindow->contentItem(),"text","Ліцензія"),"License navigation missing");
+    QMetaObject::invokeMethod(adminWindow,"showAdminSection",Q_ARG(QVariant,QVariant("group:system")));pump();
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
     auto *selectedSection=find(adminWindow->contentItem(),"text","Lemvori Control Center");verify(selectedSection,"Selected section missing");
     auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");
