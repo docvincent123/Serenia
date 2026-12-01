@@ -263,8 +263,10 @@ int main(int argc,char **argv){
     verify(closeRecovery,"Recovery close missing");QMetaObject::invokeMethod(closeRecovery,"clicked");pump();
     QMetaObject::invokeMethod(adminWindow,"showPage",Q_ARG(QVariant,QVariant("Адміністрування")));pump();
     auto *workspace=find(adminWindow->contentItem(),"objectName","admin-workspace");verify(workspace,"Admin workspace missing");
+    verify(!find(adminWindow->contentItem(),"objectName","admin-secondary-rail"),"Admin has a redundant sidebar");
     auto select=[&](const QString &section){verify(QMetaObject::invokeMethod(workspace,"select",Q_ARG(QVariant,QVariant(section))),"Admin section failed");pump();};
     select("overview");
+    verify(find(adminWindow->contentItem(),"text","Швидкі дії"),"Compact admin dashboard missing");
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
     auto *selectedSection=find(adminWindow->contentItem(),"text","Lemvori Control Center");verify(selectedSection,"Selected section missing");
     auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");
