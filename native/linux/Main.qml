@@ -120,7 +120,7 @@ ApplicationWindow {
         })
         return groups
     }
-    title: (api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care") + (api.authenticated ? " · " + centerName : "")
+    title: api.editionName + (api.authenticated ? " · " + centerName : "")
     color: "#F8F9FB"
     font.pixelSize: 14
     property string page: "Головна"
@@ -621,7 +621,7 @@ ApplicationWindow {
                     color: root.ink; font.pixelSize: 30; font.bold: true
                 }
                 Label {
-                    text: api.adminEdition ? "Кабінет адміністратора" : "Увійдіть з обліковим записом закладу"
+                    text: api.editionName + " · Вхід до закладу"
                     color: root.muted; font.pixelSize: 14
                 }
                 Label { textFormat:Text.PlainText; text: "Логін"; color: root.ink; font.pixelSize: 13; Layout.topMargin: 10 }

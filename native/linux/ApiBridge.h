@@ -57,6 +57,7 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(bool workspaceLoading READ workspaceLoading NOTIFY workspaceChanged)
     Q_PROPERTY(QString workspaceError READ workspaceError NOTIFY workspaceChanged)
     Q_PROPERTY(bool adminEdition READ adminEdition CONSTANT)
+    Q_PROPERTY(QString editionName READ editionName CONSTANT)
     Q_PROPERTY(QVariantList adminRows READ adminRows NOTIFY dataChanged)
     Q_PROPERTY(QVariantList staffChoices READ staffChoices NOTIFY dataChanged)
     Q_PROPERTY(QString kioskCredential READ kioskCredential NOTIFY dataChanged)
@@ -128,7 +129,8 @@ public:
     Q_INVOKABLE void loadUpdates();
     Q_INVOKABLE void publishUpdate(const QUrl &file, const QString &platform, const QString &version,
                                   int build, const QString &notes, const QString &pilotIds);
-    explicit ApiBridge(bool adminEdition = false, QObject *parent = nullptr);
+    explicit ApiBridge(bool adminEdition = false, QObject *parent = nullptr, const QString &allowedRole = QString());
+    QString editionName() const { return adminEdition_ ? QStringLiteral("Lemvori Care Admin") : allowedRole_ == "reception" ? QStringLiteral("Lemvori Care Reception") : allowedRole_ == "clinical" ? QStringLiteral("Lemvori Care Clinical") : QStringLiteral("Lemvori Care"); }
     QString licenseError() const { return licenseError_; }
     QString licenseNotice() const { return licenseNotice_; }
     bool publisherKeyToolsAvailable() const;
@@ -346,6 +348,7 @@ private:
     QJsonObject mutationBody_;
     QNetworkAccessManager network_;
     const bool adminEdition_;
+    const QString allowedRole_;
     bool loadingSlots_ = false, databaseWorking_ = false, patientsLoading_ = false;
     int patientPage_ = 1, patientTotal_ = 0;
     QString patientQuery_;

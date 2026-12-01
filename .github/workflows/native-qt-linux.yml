@@ -56,10 +56,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
         run: |
-          timeout 15s build/native-linux/lemvori-care-native --smoke
-          timeout 15s build/native-linux/lemvori-care-native --admin --smoke
+          timeout 15s build/native-linux/lemvori-care-reception --smoke
+          timeout 15s build/native-linux/lemvori-care-admin --smoke
+          timeout 15s build/native-linux/lemvori-care-clinical --smoke
       - name: Verify company settings migration
-        run: python3 tests/native-qt-settings.py build/native-linux/lemvori-care-native
+        run: python3 tests/native-qt-settings.py build/native-linux/lemvori-care-reception
       - name: Verify slow-server refresh coalescing and unchanged models
         run: python3 tests/native-qt-refresh.py build/native-linux/lemvori-native-refresh-check
       - name: Verify staff and admin workflows through HTTPS
@@ -77,7 +78,7 @@ jobs:
         run: python3 tests/native-qt-workflow.py build/native-linux/lemvori-native-ui-check --ui
       - name: Check no WebKit or Chrome dependency is linked
         run: |
-          if ldd build/native-linux/lemvori-care-native | grep -Ei 'webkit|chromium|electron|webengine'; then
+          if ldd build/native-linux/lemvori-care-{reception,admin,clinical} | grep -Ei 'webkit|chromium|electron|webengine'; then
             echo 'Native executable unexpectedly depends on web rendering'; exit 1
           fi
       - name: Create installable Lemvori Care Debian package
@@ -89,7 +90,9 @@ jobs:
         with:
           name: lemvori-care-native-linux-x64
           path: |
-            build/native-linux/lemvori-care-native
+            build/native-linux/lemvori-care-reception
+            build/native-linux/lemvori-care-admin
+            build/native-linux/lemvori-care-clinical
             build/native-linux/lemvori-care-native_*.deb
           retention-days: 14
           if-no-files-found: error
@@ -121,10 +124,11 @@ jobs:
           cmake --build build/native-windows --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force out/lemvori-care-native | Out-Null
-          Copy-Item build/native-windows/Release/lemvori-care-native.exe "out/lemvori-care-native/Lemvori Care.exe"
-          & "$env:QT_DIR\bin\windeployqt.exe" --release --no-compiler-runtime --qmldir native/linux "out/lemvori-care-native/Lemvori Care.exe"
+          Copy-Item build/native-windows/Release/lemvori-care-reception.exe "out/lemvori-care-native/Lemvori Care Reception.exe"
+          Copy-Item build/native-windows/Release/lemvori-care-admin.exe "out/lemvori-care-native/Lemvori Care Admin.exe"
+          Copy-Item build/native-windows/Release/lemvori-care-clinical.exe "out/lemvori-care-native/Lemvori Care Clinical.exe"
+          & "$env:QT_DIR\bin\windeployqt.exe" --release --no-compiler-runtime --qmldir native/linux "out/lemvori-care-native/Lemvori Care Reception.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item "out/lemvori-care-native/Lemvori Care.exe" "out/lemvori-care-native/Lemvori Care Admin.exe"
           Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md/share/openssl/copyright" "out/lemvori-care-native/OpenSSL-LICENSE.txt"
           if (Get-ChildItem out/lemvori-care-native -Recurse -File | Where-Object Name -Match "WebEngine|WebView2|Chromium") {
             throw "The native package includes a browser engine."
@@ -136,7 +140,7 @@ jobs:
           QT_QUICK_BACKEND: software
           QT_FORCE_STDERR_LOGGING: "1"
         run: |
-          foreach ($name in @("Lemvori Care.exe", "Lemvori Care Admin.exe")) {
+          foreach ($name in @("Lemvori Care Reception.exe", "Lemvori Care Admin.exe", "Lemvori Care Clinical.exe")) {
             $log = Join-Path $env:RUNNER_TEMP "$name-stderr.log"
             $exe = (Resolve-Path (Join-Path "out/lemvori-care-native" $name)).Path
             $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList "--smoke" -RedirectStandardError $log -PassThru
@@ -172,7 +176,7 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'Lemvori-installed'
           $installed = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /SP- /NORESTART /TYPE=administration /DIR=`"$target`"" -Wait -PassThru
           if ($installed.ExitCode -ne 0) { throw "Lemvori Care installer failed: $($installed.ExitCode)" }
-          foreach ($name in @("Lemvori Care.exe", "Lemvori Care Admin.exe")) {
+          foreach ($name in @("Lemvori Care Reception.exe", "Lemvori Care Admin.exe", "Lemvori Care Clinical.exe")) {
             $process = Start-Process (Join-Path $target $name) -WorkingDirectory $target -ArgumentList "--smoke" -PassThru
             if (!$process.WaitForExit(20000)) { $process.Kill(); throw "$name did not start after installation" }
             if ($process.ExitCode -ne 0) { throw "$name exited with $($process.ExitCode)" }

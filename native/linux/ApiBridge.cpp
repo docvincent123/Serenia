@@ -36,7 +36,7 @@
 #include <QUrlQuery>
 #include <QUuid>
 
-ApiBridge::ApiBridge(bool adminEdition, QObject *parent) : QObject(parent), adminEdition_(adminEdition) {
+ApiBridge::ApiBridge(bool adminEdition, QObject *parent, const QString &allowedRole) : QObject(parent), adminEdition_(adminEdition), allowedRole_(allowedRole) {
     QSettings settings;
     // Company rename must retain the center URL and pinned identity on upgrade.
     if (!settings.contains("server/url")) {
@@ -330,10 +330,15 @@ void ApiBridge::login(const QString &username, const QString &password) {
             const auto data = profile.toObject();
             const QString accountRole = data.value("role").toString();
             if ((adminEdition_ && accountRole != "admin") ||
-                (!adminEdition_ && accountRole != "reception" && accountRole != "director" && accountRole != "psychologist")) {
+                (!adminEdition_ && accountRole != "reception" && accountRole != "director" && accountRole != "psychologist") ||
+                (allowedRole_ == "reception" && accountRole != "reception") ||
+                (allowedRole_ == "clinical" && accountRole != "director" && accountRole != "psychologist")) {
                 logout();
                 if (adminEdition_) issue("Lemvori Care Admin доступна лише адміністраторам.");
-                else issue("Для облікового запису адміністратора відкрийте Lemvori Care Admin.");
+                else if (accountRole == "admin") issue("Для облікового запису адміністратора відкрийте Lemvori Care Admin.");
+                else if (allowedRole_ == "reception") issue("Lemvori Care Reception доступна лише реєстраторам.");
+                else if (allowedRole_ == "clinical") issue("Lemvori Care Clinical доступна лише клінічним працівникам і медичним директорам.");
+                else issue("Ця роль не підтримується робочим місцем.");
                 return;
             }
             role_ = accountRole;
