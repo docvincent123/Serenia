@@ -6,7 +6,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 set(draft_sources ClinicalDraftStore.cpp ClinicalDraftStore.h)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Quick QuickControls2 Network PrintSupport)
-qt_add_executable(solvia-native
+qt_add_executable(lemvori-care-native
     main.cpp
     ApiBridge.h
     ApiBridge.cpp
@@ -15,21 +15,21 @@ qt_add_executable(solvia-native
 set(brand_png "${CMAKE_CURRENT_SOURCE_DIR}/brand.png")
 if(WIN32)
     enable_language(RC)
-    target_include_directories(solvia-native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_sources(solvia-native PRIVATE Brand.rc)
+    target_include_directories(lemvori-care-native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_sources(lemvori-care-native PRIVATE Brand.rc)
 endif()
 set_source_files_properties("${brand_png}" PROPERTIES QT_RESOURCE_ALIAS "brand.png")
-qt_add_resources(solvia-native "solvia_qml" PREFIX "/"
+qt_add_resources(lemvori-care-native "lemvori_qml" PREFIX "/"
     FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml ClinicianWorkspace.qml "${brand_png}"
 )
-target_link_libraries(solvia-native PRIVATE
+target_link_libraries(lemvori-care-native PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::PrintSupport OpenSSL::Crypto
 )
-set_target_properties(solvia-native PROPERTIES
-    OUTPUT_NAME solvia-native
+set_target_properties(lemvori-care-native PROPERTIES
+    OUTPUT_NAME lemvori-care-native
     WIN32_EXECUTABLE TRUE
 )
-install(TARGETS solvia-native RUNTIME DESTINATION bin)
+install(TARGETS lemvori-care-native RUNTIME DESTINATION bin)
 
 include(CTest)
 if(BUILD_TESTING)

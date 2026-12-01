@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
     const bool adminEdition = app.arguments().contains(QStringLiteral("--admin"))
         || QFileInfo(app.applicationFilePath()).completeBaseName().compare("Lemvori Care Admin", Qt::CaseInsensitive) == 0;
     app.setApplicationDisplayName(adminEdition ? "Lemvori Care Admin" : "Lemvori Care");
-    app.setDesktopFileName(adminEdition ? "lemvori-care-admin" : "solvia-native");
+    app.setDesktopFileName(adminEdition ? "lemvori-care-admin" : "lemvori-care-native");
     app.setWindowIcon(QIcon(":/brand.png"));
     QQuickStyle::setStyle("Basic");
 

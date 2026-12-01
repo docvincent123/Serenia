@@ -36,8 +36,8 @@ pg_isready -h 127.0.0.1 -p 5432 || { echo "PostgreSQL 5432 is not listening" >&2
 
 # Build the same C++ backend expected by the Qt Native API bridge.
 cmake -S "$source_dir" -B "$source_dir/build/lemvori-api" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-cmake --build "$source_dir/build/lemvori-api" --target SolviaServer --parallel 2
-[[ -x $source_dir/build/lemvori-api/SolviaServer ]] || { echo "Build failed" >&2; exit 1; }
+cmake --build "$source_dir/build/lemvori-api" --target lemvori-care-api --parallel 2
+[[ -x $source_dir/build/lemvori-api/lemvori-care-api ]] || { echo "Build failed" >&2; exit 1; }
 if ss -ltnH | awk '{print $4}' | grep -Eq '(^|:)8443$' &&
    ! systemctl is-active --quiet lemvori-care.service; then
   echo "Port 8443 is used by another service. Refusing to take over." >&2; exit 1;
@@ -70,7 +70,7 @@ chown root:lemvori-care /etc/lemvori-care/server.env
 chmod 0640 /etc/lemvori-care/server.env
 
 if [[ $mode == prepare ]]; then
-  runuser -u lemvori-care --preserve-environment -- "$source_dir/build/lemvori-api/SolviaServer" --prepare-center
+  runuser -u lemvori-care --preserve-environment -- "$source_dir/build/lemvori-api/lemvori-care-api" --prepare-center
   exit
 fi
 has_users=$(dbpsql -Atc "SELECT to_regclass('public.users') IS NOT NULL")
@@ -103,7 +103,7 @@ install -o root -g root -m 0644 "$package/backup-archive.sh" /opt/lemvori-care/b
 
 # Keep previous database and local CA during reinstall.
 systemctl stop lemvori-care-network.timer lemvori-care.service 2>/dev/null || true
-install -o root -g root -m 0755 "$source_dir/build/lemvori-api/SolviaServer" \
+install -o root -g root -m 0755 "$source_dir/build/lemvori-api/lemvori-care-api" \
   /opt/lemvori-care/lemvori-care-api
 install -o root -g root -m 0755 "$package/network-address.py" /opt/lemvori-care/network-address.py
 install -o root -g root -m 0755 "$package/network-tls.sh" /opt/lemvori-care/network-tls.sh

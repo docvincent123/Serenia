@@ -11,7 +11,7 @@ for bin in psql pg_dump pg_restore curl sudo systemctl; do command -v "$bin" >/d
 sudo install -d -o root -g root -m 0755 /opt/lemvori-care
 sudo install -d -o lemvori-care -g lemvori-care -m 0750 /var/lib/lemvori-care
 sudo install -d -o root -g lemvori-care -m 0750 /etc/lemvori-care /etc/lemvori-care/license
-sudo install -o root -g root -m 0755 build/lemvori-ci/SolviaServer /opt/lemvori-care/lemvori-care-api
+sudo install -o root -g root -m 0755 build/lemvori-ci/lemvori-care-api /opt/lemvori-care/lemvori-care-api
 sudo install -o root -g root -m 0755 deploy/lemvori-care/network-tls.sh /opt/lemvori-care/network-tls.sh
 sudo install -o root -g root -m 0755 deploy/lemvori-care/network-address.py /opt/lemvori-care/network-address.py
 sudo install -o root -g root -m 0755 deploy/lemvori-care/restore.sh /opt/lemvori-care/restore.sh

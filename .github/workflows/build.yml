@@ -51,7 +51,7 @@ jobs:
         run: cmake -S . -B build-server -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=/tmp/vcpkg/scripts/buildsystems/vcpkg.cmake -DBUILD_TESTING=ON
 
       - name: Build server
-        run: cmake --build build-server --target SolviaServer SolviaLicenseTests --parallel 2
+        run: cmake --build build-server --target lemvori-care-api lemvori-care-license-tests --parallel 2
 
       - name: Run PostgreSQL privacy and workflow tests
         env:

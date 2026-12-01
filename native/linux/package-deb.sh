@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 build=${SOLVIA_NATIVE_BUILD_DIR:-"$root/build/native-linux"}
-binary="$build/solvia-native"
+binary="$build/lemvori-care-native"
 version=${SOLVIA_NATIVE_VERSION:-3.13.0+182049}
 [[ -x $binary ]] || { echo "Спочатку зберіть $binary" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "Потрібен dpkg-deb" >&2; exit 1; }
@@ -14,10 +14,10 @@ install -d "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/share/applications" \
     "$stage/usr/share/icons/hicolor/scalable/apps"
 install -d "$stage/usr/lib/lemvori-care"
 install -m 0755 "$root/deploy/lemvori-care/install-publisher-key.sh" "$stage/usr/lib/lemvori-care/install-publisher-key"
-install -m 0755 "$binary" "$stage/usr/bin/solvia-native"
-install -m 0644 "$root/native/linux/brand.svg" "$stage/usr/share/icons/hicolor/scalable/apps/solvia-admin.svg"
-for launcher in solvia-native lemvori-care-admin; do
-    sed 's#^Exec=/usr/local/bin/solvia-native#Exec=/usr/bin/solvia-native#' \
+install -m 0755 "$binary" "$stage/usr/bin/lemvori-care-native"
+install -m 0644 "$root/native/linux/brand.svg" "$stage/usr/share/icons/hicolor/scalable/apps/lemvori-care.svg"
+for launcher in lemvori-care-native lemvori-care-admin; do
+    sed 's#^Exec=/usr/local/bin/lemvori-care-native#Exec=/usr/bin/lemvori-care-native#' \
         "$root/native/linux/$launcher.desktop" > "$stage/usr/share/applications/$launcher.desktop"
 done
 cat > "$stage/DEBIAN/control" <<EOF

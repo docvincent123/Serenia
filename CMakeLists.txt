@@ -34,22 +34,22 @@ file(READ src/server/kiosk/style.css LEMVORI_KIOSK_CSS)
 file(READ src/server/kiosk/app.js LEMVORI_KIOSK_SCRIPT)
 configure_file(src/server/kiosk_assets.h.in generated/kiosk_assets.h @ONLY)
 
-add_executable(SolviaServer src/server/main.cpp)
-target_include_directories(SolviaServer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(SolviaServer PRIVATE
+add_executable(lemvori-care-api src/server/main.cpp)
+target_include_directories(lemvori-care-api PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(lemvori-care-api PRIVATE
   nlohmann_json::nlohmann_json
   httplib::httplib
   PostgreSQL::PostgreSQL
   OpenSSL::Crypto
   OpenSSL::SSL
 )
-target_compile_definitions(SolviaServer PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT SOLVIA_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(lemvori-care-api PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT SOLVIA_VERSION="${PROJECT_VERSION}")
 
 
 if(MSVC)
-  target_compile_options(SolviaServer PRIVATE /utf-8 /W4)
+  target_compile_options(lemvori-care-api PRIVATE /utf-8 /W4)
 else()
-  target_compile_options(SolviaServer PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(lemvori-care-api PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 include(CTest)
@@ -57,17 +57,17 @@ if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
   add_test(
     NAME integration
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:SolviaServer>
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:lemvori-care-api>
   )
 endif()
 
 
 
 if(BUILD_TESTING)
-  add_executable(SolviaLicenseTests tests/center-license.cpp)
-  target_link_libraries(SolviaLicenseTests PRIVATE nlohmann_json::nlohmann_json OpenSSL::Crypto)
+  add_executable(lemvori-care-license-tests tests/center-license.cpp)
+  target_link_libraries(lemvori-care-license-tests PRIVATE nlohmann_json::nlohmann_json OpenSSL::Crypto)
   if(MSVC)
-    target_compile_options(SolviaLicenseTests PRIVATE /utf-8)
+    target_compile_options(lemvori-care-license-tests PRIVATE /utf-8)
   endif()
-  add_test(NAME center_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/center-license.py $<TARGET_FILE:SolviaLicenseTests>)
+  add_test(NAME center_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/center-license.py $<TARGET_FILE:lemvori-care-license-tests>)
 endif()

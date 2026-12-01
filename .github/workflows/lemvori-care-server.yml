@@ -69,8 +69,8 @@ jobs:
           sudo apt-get install -y cmake g++ libpq-dev libssl-dev \
             nlohmann-json3-dev libcpp-httplib-dev
           cmake -S . -B build/lemvori-ci -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-          cmake --build build/lemvori-ci --target SolviaServer --parallel 2
-          test -x build/lemvori-ci/SolviaServer
+          cmake --build build/lemvori-ci --target lemvori-care-api --parallel 2
+          test -x build/lemvori-ci/lemvori-care-api
 
       - name: Exercise fresh PostgreSQL init and HTTPS API
         env:
@@ -89,7 +89,7 @@ jobs:
           test "$(sudo stat -c '%a:%U' "$pgpass")" = '600:lemvori-care'
           export PGPASSFILE="$RUNNER_TEMP/lemvori-pgpass"
           export LEMVORI_DATABASE_URL="host=127.0.0.1 port=5432 dbname=lemvori_core user=lemvori_app"
-          build/lemvori-ci/SolviaServer --init
+          build/lemvori-ci/lemvori-care-api --init
           mkdir -p "$RUNNER_TEMP/lemvori-tls"
           openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 \
             -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
@@ -98,7 +98,7 @@ jobs:
           openssl pkey -in "$RUNNER_TEMP/license-private.pem" -pubout -out "$RUNNER_TEMP/license-public.pem"
           export LEMVORI_LICENSE_REQUIRED=1
           export LEMVORI_LICENSE_PUBLIC_KEY="$RUNNER_TEMP/license-public.pem"
-          build/lemvori-ci/SolviaServer --host 127.0.0.1 --port 8443 \
+          build/lemvori-ci/lemvori-care-api --host 127.0.0.1 --port 8443 \
             --cert "$RUNNER_TEMP/lemvori-tls/server.crt" \
             --key "$RUNNER_TEMP/lemvori-tls/server.key" &
           pid=$!
