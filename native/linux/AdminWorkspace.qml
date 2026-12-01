@@ -197,12 +197,13 @@ Item {
     function select(key) {
         if (key === "shift-reports") {root.openShiftReports();return}
         if (key === "load") {root.openOperation("Навантаження");return}
-        if (key === "updates") {updates.open();return}
-        if (["license","modules","consent-policy"].includes(key)) {centerSettings.show(key);return}
-        if (key === "forms") {printableForms.open();return}
+        if (key === "updates") {bridge.leaveAdminSection(); section="overview"; updates.open();return}
+        if (["license","modules","consent-policy"].includes(key)) {bridge.leaveAdminSection(); section="overview"; centerSettings.show(key);return}
+        if (key === "forms") {bridge.leaveAdminSection(); section="overview"; printableForms.open();return}
         searchText = ""
         section = key
-        if (key !== "database" && key !== "overview") bridge.loadAdminSection(key)
+        if (key === "database" || key === "overview") bridge.leaveAdminSection()
+        else bridge.loadAdminSection(key)
         if (key === "overview") bridge.loadCenterConfiguration()
     }
 
@@ -266,7 +267,7 @@ Item {
                     }
                     Action {
                         text: "Редагувати"; primary: true; visible: root.detailsEditable
-                        enabled: !root.bridge.working && Object.keys(root.bridge.adminDetails).length > 0
+                        enabled: !root.bridge.working && !root.bridge.adminSectionLoading && !root.bridge.adminSectionError && Object.keys(root.bridge.adminDetails).length > 0
                                  && (root.section !== "center" || root.bridge.serviceChoices.length > 0)
                         onClicked: root.edit(root.bridge.adminDetails)
                     }
@@ -356,8 +357,19 @@ Item {
                     text: root.bridge.error || root.bridge.notice
                     color: root.bridge.error ? "#8C3632" : root.muted
                 }
+                Rectangle {
+                    Layout.fillWidth: true; visible: !!root.bridge.adminSectionError
+                    implicitHeight: sectionErrorBox.implicitHeight + 24; radius: 10; color: "#FFF4F2"; border.color: "#EACDC7"
+                    ColumnLayout {
+                        id: sectionErrorBox; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 12; spacing: 6
+                        Label { text: "Не вдалося завантажити цей розділ"; font.bold: true; color: "#8C3632"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Label { textFormat: Text.PlainText; text: root.bridge.adminSectionError; color: "#8C3632"; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere }
+                        Label { text: "Якщо розділ недоступний, перевірте сумісність версій сервера та клієнта."; color: root.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Action { text: "Повторити"; enabled: !root.bridge.working && !root.bridge.adminSectionLoading; onClicked: root.bridge.loadAdminSection(root.section) }
+                    }
+                }
                 Label { textFormat:Text.PlainText;
-                    Layout.fillWidth: true; visible: root.detailsEditable && !Object.keys(root.bridge.adminDetails).length
+                    Layout.fillWidth: true; visible: root.bridge.adminSectionLoading && !root.bridge.adminSectionError
                     text: "Очікуємо дані сервера…"; color: root.muted
                 }
                 Repeater {
@@ -408,7 +420,7 @@ Item {
                 }
                 Label { textFormat:Text.PlainText;
                     visible: (root.hasRows) &&
-                             root.filteredRows.length === 0 && !root.bridge.working
+                             root.filteredRows.length === 0 && !root.bridge.working && !root.bridge.adminSectionLoading && !root.bridge.adminSectionError
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                     text: root.searchText ? "За цим запитом нічого не знайдено." : "У цьому розділі поки немає записів."
                 }
