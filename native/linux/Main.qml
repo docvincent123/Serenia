@@ -304,6 +304,7 @@ ApplicationWindow {
     }
     function showPage(next) {
         if (!pageAllowed(next)) return
+        if (api.adminEdition && api.role === "admin" && next !== "Адміністрування" && page === "Адміністрування") api.leaveAdminSection()
         page = next
         if (operationPages[next]) { operations.section = operationPages[next]; operations.load() }
         if (next === "Адміністрування") adminWorkspace.select("overview")
