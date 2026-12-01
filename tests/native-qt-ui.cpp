@@ -46,7 +46,7 @@ int main(int argc,char **argv){
     }
     verify(argc==3,"Expected HTTPS fixture and CA");
     QTemporaryDir config;QSettings::setDefaultFormat(QSettings::IniFormat);QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,config.path());
-    QCoreApplication::setOrganizationName("LemvoriLab");QCoreApplication::setApplicationName("NativeUiTest");
+    QCoreApplication::setOrganizationName("LemvoriLab");QCoreApplication::setApplicationName("NativeUiTest");QCoreApplication::setApplicationVersion("3.13.0+182050");
     auto ssl=QSslConfiguration::defaultConfiguration();ssl.addCaCertificates(QSslCertificate::fromPath(argv[2]));QSslConfiguration::setDefaultConfiguration(ssl);
     QStringList warnings;
     ApiBridge bridge;
@@ -60,6 +60,9 @@ int main(int argc,char **argv){
     auto click=[&](const QString &text){auto *item=lookup("text",text);if(!item)qFatal("Requested action not found: %s",qPrintable(text));verify(QMetaObject::invokeMethod(item,"clicked"),"Action is not clickable");pump();};
     auto clickObject=[&](const QString &name){auto *item=lookup("objectName",name);verify(item,"Named action missing");verify(QMetaObject::invokeMethod(item,"clicked"),"Named action not clickable");pump();};
     verify(lookup("placeholderText","Введіть логін")&&!lookup("placeholderText","https://server.center:8443"),"Login exposes server form");
+    auto *version=lookup("objectName","login-installed-version");
+    verify(version && version->property("text").toString().contains(QCoreApplication::applicationVersion()),"Login installed version is missing or incorrect");
+    verify(lookup("objectName","login-developer")&&lookup("objectName","login-release-title"),"Login release information missing");
     auto *login=lookup("placeholderText","Введіть логін");auto bounds=login->mapRectToScene(login->boundingRect());
     verify(bounds.left()>=0&&bounds.right()<=window->width()&&bounds.bottom()<=window->height(),"Login does not fit small window");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/login.png");

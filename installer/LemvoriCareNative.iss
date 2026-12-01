@@ -1,13 +1,13 @@
 [Setup]
 AppId={{B1E6976A-106F-46F6-B1F6-16824606B229}
 AppName=Lemvori Care
-AppVersion=3.13.0
+AppVersion=3.13.0+182050
 AppPublisher=LemvoriLab
 DefaultDirName={autopf}\LemvoriLab\Lemvori Care
 DefaultGroupName=Lemvori Care
 PrivilegesRequired=admin
 OutputDir=..\out\native-installer
-OutputBaseFilename=Lemvori-Care-3.13.0-build-182049-Windows-Setup
+OutputBaseFilename=Lemvori-Care-3.13.0-build-182050-Windows-Setup
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max

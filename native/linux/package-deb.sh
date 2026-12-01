@@ -5,7 +5,9 @@ set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 build=${SOLVIA_NATIVE_BUILD_DIR:-"$root/build/native-linux"}
 editions=(reception admin clinical)
-version=${SOLVIA_NATIVE_VERSION:-3.13.0+182049}
+[[ -s "$build/lemvori-native-version.txt" ]] || { echo "Build version file missing; configure CMake first" >&2; exit 1; }
+version=$(<"$build/lemvori-native-version.txt")
+if [[ -n ${SOLVIA_NATIVE_VERSION:-} && $SOLVIA_NATIVE_VERSION != "$version" ]]; then echo "Package version differs from compiled application" >&2; exit 1; fi
 for edition in "${editions[@]}"; do [[ -x "$build/lemvori-care-$edition" ]] || { echo "Missing $edition binary" >&2; exit 1; }; done
 command -v dpkg-deb >/dev/null || { echo "Потрібен dpkg-deb" >&2; exit 1; }
 stage=$(mktemp -d)

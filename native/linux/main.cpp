@@ -14,7 +14,7 @@
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("LemvoriLab");
-    app.setApplicationVersion("3.13.0+182049");
+    app.setApplicationVersion(QStringLiteral(LEMVORI_NATIVE_VERSION));
     app.setApplicationName("Lemvori Care");
     // Edition is compiled into the binary; command-line flags cannot switch roles.
     constexpr bool adminEdition = LEMVORI_EDITION == 1;

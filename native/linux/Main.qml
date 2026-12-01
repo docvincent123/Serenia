@@ -625,126 +625,104 @@ ApplicationWindow {
     Item {
         anchors.fill: parent
         visible: !api.authenticated
+        id: loginPage
+        objectName: "login-page"
+        readonly property string installedVersion: Qt.application.version || "Не визначено"
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(860, root.width - 64)
-            height: Math.min(Math.max(425, loginForm.implicitHeight + 58), root.height - 48)
-            radius: 16
-            color: "#FFFFFF"
-            border.color: root.line
+            width: Math.min(980, root.width - 48)
+            height: Math.min(520, root.height - 82)
+            radius: 18; color: "white"; border.color: root.line
+            clip: true
             Rectangle {
                 id: brandPanel
-                width: Math.floor(parent.width * .38)
+                width: Math.floor(parent.width * .43)
                 height: parent.height
-                radius: 16
-                clip: true
-                gradient: Gradient {
-                    GradientStop { position: 0; color: "#152236" }
-                    GradientStop { position: 1; color: "#1E3860" }
-                }
-                Rectangle {
-                    x: parent.width - 140; y: parent.height - 230
-                    width: 335; height: width; radius: width / 2
-                    color: "transparent"; border.color: "#3A557E"; border.width: 1
-                }
-                Rectangle {
-                    x: parent.width - 112; y: parent.height - 202
-                    width: 280; height: width; radius: width / 2
-                    color: "transparent"; border.color: "#3A557E"; border.width: 1
-                }
+                color: "#F0F3F7"
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: root.line }
                 ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 28; spacing: 17
-                    Image {
-                        source: "qrc:/brand.png"
-                        Layout.preferredWidth: 58; Layout.preferredHeight: 58
-                        fillMode: Image.PreserveAspectFit
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Lemvori Care"
-                        color: "white"; font.pixelSize: 33; font.bold: true
-                    }
-                    Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
-                        text: root.centerName === "Lemvori Care" ? "Робоче місце закладу" : root.centerName
-                        color: "#DCE6F5"; font.pixelSize: 15
-                    }
-                    Item { Layout.fillHeight: true }
-                    Label {
-                        Layout.fillWidth: true
-                        text: Qt.application.version || "3.13.0+182049"
-                        color: "#C6D2E3"; font.pixelSize: 12
-                    }
-                }
-            }
-            ColumnLayout {
-                id: loginForm
-                anchors.left: brandPanel.right; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 36; anchors.rightMargin: 36
-                spacing: 10
-                Label {
-                    text: "Вхід у систему"
-                    color: root.ink; font.pixelSize: 30; font.bold: true
-                }
-                Label {
-                    text: api.editionName + " · Вхід до закладу"
-                    color: root.muted; font.pixelSize: 14
-                }
-                Label { textFormat:Text.PlainText; text: "Логін"; color: root.ink; font.pixelSize: 13; Layout.topMargin: 10 }
-                CareField {
-                    id: username; Layout.fillWidth: true; Layout.preferredHeight: 44
-                    Accessible.name: "Логін"; placeholderText: "Введіть логін"
-                    selectByMouse: true; enabled: !api.working
-                    onAccepted: password.forceActiveFocus()
-                }
-                Label { textFormat:Text.PlainText; text: "Пароль"; color: root.ink; font.pixelSize: 13 }
-                CareField {
-                    id: password; Layout.fillWidth: true; Layout.preferredHeight: 44
-                    Accessible.name: "Пароль"; placeholderText: "Введіть пароль"
-                    echoMode: TextInput.Password; enabled: !api.working
-                    onAccepted: { if (enter.enabled) enter.clicked() }
-                }
-                SolviaButton {
-                    id: enter
-                    Layout.fillWidth: true; Layout.preferredHeight: 46; Layout.topMargin: 4
-                    primary: true
-                    text: api.working && api.connected ? "Входимо…" : "Увійти"
-                    enabled: api.connected && !api.working && !!username.text.trim() && !!password.text
-                    onClicked: { api.login(username.text, password.text); password.clear() }
-                }
-                Label { textFormat:Text.PlainText;
-                    visible: api.connected && !!api.error && !connectionDialog.visible
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    color: "#8C3632"; font.pixelSize: 12; text: api.error
-                }
-                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.topMargin: 7; color: root.line }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { textFormat:Text.PlainText;
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap; font.pixelSize: 12
-                        color: api.connected ? "#256540" : root.muted
-                        text: api.connected ? "Сервер підключено" : api.working ? "Перевіряємо з’єднання…"
-                              : api.error ? "З’єднання не встановлено" : "Підключіть сервер центру"
-                    }
-                    SolviaButton {
-                        visible: !api.adminEdition
-                        text: "Код цього ПК"
-                        subtle: true
-                        onClicked: {
-                            api.copyWorkstationCode()
-                            workstationNotice.open()
+                    anchors.fill: parent; anchors.margins: 24; spacing: 12
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 10
+                        Image { source: "qrc:/brand.png"; Layout.preferredWidth: 42; Layout.preferredHeight: 42; fillMode: Image.PreserveAspectFit }
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 3
+                            Label { text: "Lemvori Care"; color: root.ink; font.pixelSize: 23; font.bold: true }
+                            Label { text: "MED × CODE"; color: root.muted; font.pixelSize: 10; font.letterSpacing: 2 }
                         }
                     }
+                    Label { Layout.fillWidth: true; text: api.editionName; color: root.ink; font.pixelSize: 19; font.bold: true; wrapMode: Text.WordWrap }
+                    Label { Layout.fillWidth: true; text: "Єдиний простір роботи медичного закладу."; color: root.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
+                    Label { objectName: "login-release-title"; text: "Останні зміни"; color: root.ink; font.pixelSize: 16; font.bold: true }
+                    Repeater {
+                        model: ["Окремі Admin та Reception", "Оновлена навігація адміністратора", "Реєстрація пацієнтів та звіти змін"]
+                        delegate: RowLayout {
+                            required property string modelData
+                            Layout.fillWidth: true; spacing: 9
+                            Rectangle { Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3; color: "#2454A6" }
+                            Label { Layout.fillWidth: true; text: modelData; font.pixelSize: 12; color: root.ink; wrapMode: Text.WordWrap }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
+                    Label { objectName: "login-installed-version"; Layout.fillWidth: true; text: "Встановлена версія: " + loginPage.installedVersion; color: root.ink; font.pixelSize: 12; font.bold: true; wrapMode: Text.WordWrap }
+                    Label { objectName: "login-developer"; text: "Розробник: LemvoriLab"; color: root.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                }
+            }
+            ScrollView {
+                id: loginScroll
+                anchors.left: brandPanel.right; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                leftPadding: 28; rightPadding: 28; topPadding: 26; bottomPadding: 24
+                contentWidth: availableWidth; clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ColumnLayout {
+                    id: loginForm
+                    width: loginScroll.availableWidth; spacing: 11
+                    Label { text: "РОБОЧЕ МІСЦЕ"; color: root.muted; font.pixelSize: 10; font.letterSpacing: 1.6 }
+                    Label { text: "Вітаємо у Lemvori Care"; color: root.ink; font.pixelSize: 26; font.bold: true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    Label { text: "Увійдіть з обліковим записом закладу"; color: root.muted; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    Label { text: "Логін"; color: root.ink; font.pixelSize: 13; font.bold: true; Layout.topMargin: 9 }
+                    CareField {
+                        id: username; Layout.fillWidth: true; Layout.preferredHeight: 45
+                        Accessible.name: "Логін"; placeholderText: "Введіть логін"
+                        selectByMouse: true; enabled: !api.working
+                        onAccepted: password.forceActiveFocus()
+                    }
+                    Label { text: "Пароль"; color: root.ink; font.pixelSize: 13; font.bold: true }
+                    CareField {
+                        id: password; Layout.fillWidth: true; Layout.preferredHeight: 45
+                        Accessible.name: "Пароль"; placeholderText: "Введіть пароль"
+                        echoMode: TextInput.Password; enabled: !api.working
+                        onAccepted: { if (enter.enabled) enter.clicked() }
+                    }
                     SolviaButton {
-                        text: "Підключення"
-                        subtle: true
-                        enabled: !api.working || !api.connected
-                        onClicked: connectionDialog.open()
+                        id: enter; Layout.fillWidth: true; Layout.preferredHeight: 46; Layout.topMargin: 3
+                        primary: true
+                        text: api.working && api.connected ? "Входимо…" : "Увійти"
+                        enabled: api.connected && !api.working && !!username.text.trim() && !!password.text
+                        onClicked: { api.login(username.text, password.text); password.clear() }
+                    }
+                    Label { textFormat: Text.PlainText; visible: api.connected && !!api.error && !connectionDialog.visible
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#8C3632"; font.pixelSize: 12; text: api.error }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; Layout.topMargin: 6; color: root.line }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 7
+                        Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4; color: api.connected ? "#26845D" : "#94A3B8" }
+                        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12; color: api.connected ? "#256540" : root.muted
+                            text: api.connected ? "Сервер підключено" : api.working ? "Перевіряємо з’єднання…" : api.error ? "З’єднання не встановлено" : "Підключіть сервер центру" }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 5
+                        SolviaButton { Layout.fillWidth: true; visible: !api.adminEdition; text: "Код цього ПК"; subtle: true; onClicked: { api.copyWorkstationCode(); workstationNotice.open() } }
+                        SolviaButton { Layout.fillWidth: true; text: "Підключення"; subtle: true; enabled: !api.working || !api.connected; onClicked: connectionDialog.open() }
                     }
                 }
             }
+        }
+        Label {
+            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 13
+            text: "LemvoriLab  ·  Lemvori Care"; font.pixelSize: 11; color: root.muted
         }
     }
 
@@ -1982,7 +1960,7 @@ ApplicationWindow {
             id: profileScroll; clip:true; contentWidth:availableWidth
             ColumnLayout {
             width:profileScroll.availableWidth; spacing:10
-            Label { text:"Версія 3.13 · build 182049"; font.bold:true; color:root.muted }
+            Label { text:"Версія " + (Qt.application.version || "Не визначено"); font.bold:true; color:root.muted }
             Flow {
                 Layout.fillWidth: true; spacing: 6
                 SolviaButton { text:"Оновлення програми"; enabled:!api.working; onClicked:clientUpdateDialog.open() }
@@ -2053,7 +2031,7 @@ ApplicationWindow {
             id:clientUpdateScroll;clip:true;contentWidth:availableWidth
             ColumnLayout {
                 width:clientUpdateScroll.availableWidth;spacing:14
-                Label { text:"Установлено: 3.13 · build 182049";font.bold:true }
+                Label { text:"Установлено: " + (Qt.application.version || "Не визначено");font.bold:true }
                 Label { text:api.clientUpdate.version ? "Пакет сервера: "+api.clientUpdate.version : "Пакета ще немає або перевірка триває…";Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:api.clientUpdate.release_notes || "";textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:"Пакет завантажується із сервера центру та перевіряється за SHA-256. Перед установкою збережіть роботу й закрийте програму.";Layout.fillWidth:true;wrapMode:Text.WordWrap }
