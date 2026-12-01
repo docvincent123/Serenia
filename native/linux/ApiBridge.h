@@ -59,6 +59,8 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(bool adminEdition READ adminEdition CONSTANT)
     Q_PROPERTY(QString editionName READ editionName CONSTANT)
     Q_PROPERTY(QVariantList adminRows READ adminRows NOTIFY dataChanged)
+    Q_PROPERTY(QString adminSectionError READ adminSectionError NOTIFY dataChanged)
+    Q_PROPERTY(bool adminSectionLoading READ adminSectionLoading NOTIFY dataChanged)
     Q_PROPERTY(QVariantList staffChoices READ staffChoices NOTIFY dataChanged)
     Q_PROPERTY(QString kioskCredential READ kioskCredential NOTIFY dataChanged)
     Q_PROPERTY(QVariantList serviceChoices READ serviceChoices NOTIFY dataChanged)
@@ -230,6 +232,9 @@ public:
     QVariantList rooms() const { return rooms_; }
 
     Q_INVOKABLE void loadAdminSection(const QString &section);
+    Q_INVOKABLE void leaveAdminSection();
+    QString adminSectionError() const { return adminSectionError_; }
+    bool adminSectionLoading() const { return adminSectionLoading_; }
     Q_INVOKABLE void saveAdminEntry(const QString &section, int id, const QVariantMap &fields);
     Q_INVOKABLE void endSession(const QString &id);
     Q_INVOKABLE void endUserSessions(int userId);
@@ -355,7 +360,8 @@ private:
     QString patientQuery_;
     int slotsGeneration_ = 0, adminGeneration_ = 0;
     QStringList slots_;
-    QString slotError_, adminSection_, bookingKey_;
+    QString slotError_, adminSection_, bookingKey_, adminSectionError_;
+    bool adminSectionLoading_ = false;
     QJsonObject pendingBooking_;
     QString kioskCredential_;
     QVariantList staffChoices_;
