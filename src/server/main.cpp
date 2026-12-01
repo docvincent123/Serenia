@@ -27,6 +27,7 @@
 #include <limits>
 #include <fstream>
 #include "schema.h"
+#include "kiosk_assets.h"
 using J=nlohmann::json;
 #include "host_resources.h"
 // Windows environment strings are UTF-16; getenv converts them through the
@@ -206,6 +207,7 @@ const std::vector<std::string>& accessModules(){
 std::string moduleForApi(const std::string&path){
  auto starts=[&](const char*prefix){return path.rfind(prefix,0)==0;};
  if(starts("/api/patients/")){
+  if(path.find("/orders")!=std::string::npos)return "clinical";
   if(path.ends_with("/documents"))return "documents";
   if(path.ends_with("/draft"))return "clinical";
   if(path.ends_with("/rehab-goals")||path.ends_with("/courses")||path.ends_with("/referrals")||path.ends_with("/progress"))return "rehabilitation";
@@ -222,7 +224,7 @@ std::string moduleForApi(const std::string&path){
  if(path=="/api/patients"||starts("/api/patients/")||path=="/api/patient-directory"
     ||path=="/api/families"||starts("/api/families/"))return "patients";
  if(starts("/api/appointments")||path=="/api/shift-workspace"
-    ||path=="/api/workday/home"||path=="/api/slots"
+    ||path=="/api/kiosk-queue"||path=="/api/workday/home"||path=="/api/slots"
     ||starts("/api/waiting-list")||starts("/api/reminders")||starts("/api/operations/handover")||path=="/api/tv/call"||path=="/api/tv/candidates")return "appointments";
  if(path=="/api/stats"||starts("/api/reports")
     ||starts("/api/shift-reports")||starts("/api/report-")||starts("/api/supervisions"))return "reports";
@@ -239,6 +241,7 @@ int timeMinutes(const std::string&s){return std::stoi(s.substr(0,2))*60+std::sto
 std::string clockTime(int minutes){std::ostringstream out;out<<std::setfill('0')<<std::setw(2)<<minutes/60<<":"<<std::setw(2)<<minutes%60;return out.str();}
 bool workingDay(const J&policy,const std::string&date){validDate(date);auto ymd=std::chrono::year_month_day{std::chrono::year(std::stoi(date.substr(0,4))),std::chrono::month(std::stoi(date.substr(5,2))),std::chrono::day(std::stoi(date.substr(8,2)))};auto day=std::chrono::weekday(std::chrono::sys_days(ymd)).iso_encoding();return policy["working_days"].get<std::string>().find(char('0'+day))!=std::string::npos;}
 #include "workflow_events.h"
+#include "staff_availability.h"
 J book(DB&d,const J&u,const J&b,int id=0){bool updating=id!=0;allow(u,{"admin","reception"});
 const auto requestKey=updating?std::string{}:str(b,"client_key",80,false);
 if(!requestKey.empty()){
@@ -249,7 +252,7 @@ if(!requestKey.empty()){
   return {{"id",receipt[0]["appointment_id"]},{"already_saved",true}};
  }
 }
-int psy=num(b,"psychologist_id"),room=num(b,"room_id");check(!d.query("SELECT id FROM users WHERE id=? AND role='psychologist' AND active=TRUE",{psy}).empty(),"Оберіть психолога");check(!d.query("SELECT id FROM rooms WHERE id=? AND active=TRUE",{room}).empty(),"Оберіть кабінет");auto start=str(b,"start",16),end=str(b,"end",16),kind=str(b,"kind",20);auto requestedStatus=b.contains("status")?str(b,"status",20):"scheduled";auto bookingNote=str(b,"note",2000,false);validTime(start);validTime(end);check(start<end&&start.substr(0,10)==end.substr(0,10),"Кінець має бути пізніше початку в межах дня");auto rosterPolicy=d.query("SELECT psychologist_roster_enabled FROM shift_days WHERE shift_date=? AND closed_at IS NULL",{start.substr(0,10)});if(!rosterPolicy.empty()&&rosterPolicy[0]["psychologist_roster_enabled"].get<bool>())check(!d.query("SELECT psychologist_id FROM psychologist_shift_roster WHERE shift_date=? AND psychologist_id=? AND removed_at=''",{start.substr(0,10),psy}).empty(),"Психолог не включений до поточної зміни. Попросіть адміністратора оновити список",409);auto policy=workflow(d);check(workingDay(policy,start.substr(0,10)),"Центр не працює в цей день");check(start.substr(11)>=policy["opening_time"].get<std::string>()&&end.substr(11)<=policy["closing_time"].get<std::string>(),"Запис поза годинами роботи центру");check(b.contains("patient_ids")&&b["patient_ids"].is_array()&&!b["patient_ids"].empty()&&b["patient_ids"].size()<=30,"Оберіть від 1 до 30 учасників");auto ids=b["patient_ids"];check(kind=="group"||kind=="family"||((kind=="individual"||kind=="child"||kind=="crisis")&&ids.size()==1),"Некоректний тип запису");if(id){auto old=d.query("SELECT status FROM appointments WHERE id=?",{id});check(!old.empty(),"Запис не знайдено",404);if(!b.contains("status"))requestedStatus=old[0]["status"].get<std::string>();check((old[0]["status"]=="scheduled"||old[0]["status"]=="draft"||old[0]["status"]=="confirmed")&&d.query("SELECT id FROM consultations WHERE appointment_id=?",{id}).empty(),"Цей запис уже не можна переносити",409);}check(requestedStatus=="draft"||requestedStatus=="scheduled"||requestedStatus=="confirmed","Для нового/редагованого запису доступні статуси draft, scheduled або confirmed");
+int psy=num(b,"psychologist_id"),room=num(b,"room_id");check(!d.query("SELECT id FROM users WHERE id=? AND role='psychologist' AND active=TRUE",{psy}).empty(),"Оберіть психолога");check(!d.query("SELECT id FROM rooms WHERE id=? AND active=TRUE",{room}).empty(),"Оберіть кабінет");auto start=str(b,"start",16),end=str(b,"end",16),kind=str(b,"kind",20);auto requestedStatus=b.contains("status")?str(b,"status",20):"scheduled";auto bookingNote=str(b,"note",2000,false);validTime(start);validTime(end);check(start<end&&start.substr(0,10)==end.substr(0,10),"Кінець має бути пізніше початку в межах дня");checkStaffBooking(d,psy,start,end);auto rosterPolicy=d.query("SELECT psychologist_roster_enabled FROM shift_days WHERE shift_date=? AND closed_at IS NULL",{start.substr(0,10)});if(!rosterPolicy.empty()&&rosterPolicy[0]["psychologist_roster_enabled"].get<bool>())check(!d.query("SELECT psychologist_id FROM psychologist_shift_roster WHERE shift_date=? AND psychologist_id=? AND removed_at=''",{start.substr(0,10),psy}).empty(),"Психолог не включений до поточної зміни. Попросіть адміністратора оновити список",409);auto policy=workflow(d);check(workingDay(policy,start.substr(0,10)),"Центр не працює в цей день");check(start.substr(11)>=policy["opening_time"].get<std::string>()&&end.substr(11)<=policy["closing_time"].get<std::string>(),"Запис поза годинами роботи центру");check(b.contains("patient_ids")&&b["patient_ids"].is_array()&&!b["patient_ids"].empty()&&b["patient_ids"].size()<=30,"Оберіть від 1 до 30 учасників");auto ids=b["patient_ids"];check(kind=="group"||kind=="family"||((kind=="individual"||kind=="child"||kind=="crisis")&&ids.size()==1),"Некоректний тип запису");if(id){auto old=d.query("SELECT status FROM appointments WHERE id=?",{id});check(!old.empty(),"Запис не знайдено",404);if(!b.contains("status"))requestedStatus=old[0]["status"].get<std::string>();check((old[0]["status"]=="scheduled"||old[0]["status"]=="draft"||old[0]["status"]=="confirmed")&&d.query("SELECT id FROM consultations WHERE appointment_id=?",{id}).empty(),"Цей запис уже не можна переносити",409);}check(requestedStatus=="draft"||requestedStatus=="scheduled"||requestedStatus=="confirmed","Для нового/редагованого запису доступні статуси draft, scheduled або confirmed");
 check(d.query("SELECT id FROM appointments WHERE status NOT IN ('cancelled','no_show') AND id!=? AND start<? AND \"end\">? AND (psychologist_id=? OR room_id=?)",{id,end,start,psy,room}).empty(),"Психолог або кабінет уже зайняті",409);
 for(auto&pid:ids){check(pid.is_number_integer(),"Некоректний учасник");auto p=getPatient(d,u,pid.get<int>());check(p["psychologist_id"]==psy,"Психолог має бути призначений усім учасникам");check(d.query("SELECT a.id FROM appointments a JOIN attendees t ON a.id=t.appointment_id WHERE t.patient_id=? AND a.status NOT IN ('cancelled','no_show') AND a.id!=? AND a.start<? AND a.\"end\">?",{pid,id,end,start}).empty(),"Пацієнт має інший запис у цей час",409);}
 if(id){d.query("UPDATE appointments SET psychologist_id=?,room_id=?,start=?,\"end\"=?,kind=?,status=?,note=? WHERE id=?",{psy,room,start,end,kind,requestedStatus,bookingNote,id});d.query("DELETE FROM attendees WHERE appointment_id=?",{id});}else{d.query("INSERT INTO appointments(psychologist_id,room_id,start,\"end\",kind,status,note,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)",{psy,room,start,end,kind,requestedStatus,bookingNote,u["id"],now()});id=d.id();}
@@ -281,6 +284,8 @@ J saveConsultation(DB&db,const J&u,const J&b,const J*actor=nullptr){allow(u,{"ps
 #include "workflow_policy.h"
 #include "service_state.h"
 #include "shift_handover.h"
+#include "patient_orders.h"
+#include "kiosk.h"
 
 std::string staffNumber(DB&db,const J&id){
  auto rows=db.query("SELECT staff_number FROM users WHERE id=?",{id});
@@ -348,6 +353,12 @@ if(path=="/api/health"&&method=="GET")return {{"server_id",installationId(db)},{
 if(method!="GET" && path!="/api/login" && path!="/api/logout" && path!="/api/license") {
  auto access=centerAccess(db);check(access["write_allowed"].get<bool>(),"Право користування Lemvori Care потребує поновлення. Дані доступні для перегляду; зверніться до адміністратора.",402);
 }
+if(path=="/api/kiosk/board"||path=="/api/kiosk/check-in"||path=="/api/kiosk/walk-in"){
+    if(path!="/api/kiosk/check-in"||method!="POST")return kioskPublic(db,r,b);
+    auto key="kiosk-code:"+r.remote_addr+":"+digest(r.get_header_value("Authorization"));
+    checkAttempts(key);
+    try{return kioskPublic(db,r,b);}catch(const Error& e){if(e.status==404)failedAttempt(key);throw;}
+}
 if(path=="/api/tv/pair"&&method=="POST"){
  auto key="tv-pair:"+r.remote_addr;checkAttempts(key);failedAttempt(key);
  db.query("DELETE FROM tv_pairings WHERE expires<=?",{epoch()});
@@ -392,6 +403,8 @@ if(method!="GET"){
  const auto module=(path=="/api/shift-reports" && u["role"]=="psychologist")?std::string():moduleForApi(path);
  check(centerModuleEnabled(db,module,centerAccess(db)),"Модуль вимкнено для цього центру або відсутній у ліцензії",403);
 }
+if(path=="/api/admin/staff-availability")return staffAvailability(db,u,r,b);
+if(path=="/api/admin/kiosks")return kioskDevices(db,u,r,b);
 if(path=="/api/center/modules")return centerModules(db,u,method,b);
 if(path=="/api/consent-policy")return patientConsentPolicy(db,u,method,b);
 if(u["role"]!="admin"){
@@ -536,7 +549,7 @@ if(path=="/api/reception-access"){
         db.query("INSERT INTO shift_days(shift_date,opened_by,opened_at,closed_by,closed_at) VALUES(?,?,?,NULL,NULL) ON CONFLICT(shift_date) DO UPDATE SET opened_by=EXCLUDED.opened_by,opened_at=EXCLUDED.opened_at,closed_by=NULL,closed_at=NULL,report_round=shift_days.report_round+1",{today,u["id"],now()});
     audit(db,u,enabled?"grant_access":"revoke_access","reception_access",0);return {{"ok",true}};
 }
-bool receptionWrite=path=="/api/tv/call"||path=="/api/patients"||path.rfind("/api/patients/",0)==0||path=="/api/families"||path.rfind("/api/families/",0)==0||path=="/api/appointments"||path.rfind("/api/appointments/",0)==0||path=="/api/waiting-list"||path.rfind("/api/waiting-list/",0)==0||path=="/api/operations/handover"||path.rfind("/api/operations/handover/",0)==0;
+bool receptionWrite=path=="/api/kiosk-queue"||path=="/api/tv/call"||path=="/api/patients"||path.rfind("/api/patients/",0)==0||path=="/api/families"||path.rfind("/api/families/",0)==0||path=="/api/appointments"||path.rfind("/api/appointments/",0)==0||path=="/api/waiting-list"||path.rfind("/api/waiting-list/",0)==0||path=="/api/operations/handover"||path.rfind("/api/operations/handover/",0)==0;
 if(u["role"]=="reception"&&method!="GET"&&receptionWrite){
     auto access=db.query("SELECT access_date FROM reception_access WHERE access_date=? AND enabled=TRUE AND starts_at<=?",{now().substr(0,10),now().substr(0,16)});
     check(!access.empty(),"Адміністратор має надати доступ реєстратурі на сьогодні",423);
@@ -546,6 +559,10 @@ if(path=="/api/clinical/shift-archive"&&method=="GET"){
     return clinicalShiftArchive(db,u,r);
 }
 if(u["role"]!="admin"&&!path.starts_with("/api/shift-completion")&&path!="/api/shift-day"&&path!="/api/mobile-update"&&path!="/api/mobile-update/apk"&&path!="/api/mobile-status"&&path!="/api/mobile-recovery"){auto openShift=db.query("SELECT shift_date FROM shift_days WHERE closed_at IS NULL LIMIT 1");check(!openShift.empty(),"Робоча зміна ще не відкрита або вже завершена адміністратором",423);}
+if(path=="/api/kiosk-queue"){
+    check(centerModuleEnabled(db,"appointments",centerAccess(db)),"Електронна черга вимкнена",403);
+    return kioskQueueForStaff(db,u,r,b);
+}
 if(path.rfind("/api/admin/tv-displays",0)==0||path=="/api/tv/candidates"||path=="/api/tv/call")return tvAdmin(db,u,r,b);
 if(path=="/api/mobile-recovery"||path=="/api/admin/recovery"||std::regex_match(path,std::regex("/api/admin/recovery/[0-9]+")))return syncRecovery(db,u,r,b,token);
 if(path=="/api/document-templates"||std::regex_match(path,std::regex("/api/document-templates/[0-9]+")))return documentTemplateApi(db,u,r,b);
@@ -670,6 +687,8 @@ if((path=="/api/shift-workspace"||path=="/api/clinical/desktop-visits")&&method=
     J arguments={day};
     if(own)arguments.push_back(u["id"]);
     const std::string owner=own?" AND a.psychologist_id=?":"";
+    const std::string kioskColumn=", EXISTS(SELECT 1 FROM kiosk_queue q WHERE q.day=substr(a.start,1,10)::date "
+        "AND q.appointment_id=a.id AND q.patient_id=t.patient_id) kiosk_arrival";
     std::string consentColumn;
     if(!own && currentConsentPolicy(db)["required"].get<bool>())
         consentColumn=", NOT EXISTS (SELECT 1 FROM center_consent_templates ct WHERE ct.required "
@@ -677,7 +696,7 @@ if((path=="/api/shift-workspace"||path=="/api/clinical/desktop-visits")&&method=
             "AND d.status='signed' AND d.consent_version=ct.version "
             "AND d.patient_identity_hash=encode(sha256(convert_to(p.name||chr(10)||p.dob,'UTF8')),'hex') "
             "AND d.source='paper_scan' AND d.paper_signed)) AS consent_complete";
-    return db.query("SELECT a.id appointment_id,a.start,a.\"end\",a.kind,a.status,a.room_id,a.psychologist_id,us.name psychologist,r.name room,p.id patient_id,p.patient_no,p.name patient,p.phone,p.category,t.arrived_at,t.started_at,t.visit_status,t.exclusion_reason,COALESCE(c.completed_at,'') completed_at"+consentColumn+" FROM appointments a JOIN users us ON us.id=a.psychologist_id JOIN rooms r ON r.id=a.room_id JOIN attendees t ON t.appointment_id=a.id JOIN patients p ON p.id=t.patient_id LEFT JOIN (SELECT appointment_id,patient_id,max(created) completed_at FROM consultations GROUP BY appointment_id,patient_id) c ON c.appointment_id=a.id AND c.patient_id=p.id WHERE substr(a.start,1,10)=?"+owner+" ORDER BY a.start,a.id,p.name",arguments);
+    return db.query("SELECT a.id appointment_id,a.start,a.\"end\",a.kind,a.status,a.room_id,a.psychologist_id,us.name psychologist,r.name room,p.id patient_id,p.patient_no,p.name patient,p.phone,p.category,t.arrived_at,t.started_at,t.visit_status,t.exclusion_reason,COALESCE(c.completed_at,'') completed_at"+consentColumn+kioskColumn+" FROM appointments a JOIN users us ON us.id=a.psychologist_id JOIN rooms r ON r.id=a.room_id JOIN attendees t ON t.appointment_id=a.id JOIN patients p ON p.id=t.patient_id LEFT JOIN (SELECT appointment_id,patient_id,max(created) completed_at FROM consultations GROUP BY appointment_id,patient_id) c ON c.appointment_id=a.id AND c.patient_id=p.id WHERE substr(a.start,1,10)=?"+owner+" ORDER BY a.start,a.id,p.name",arguments);
 }
 if(std::regex_match(path,std::regex("/api/appointments/[0-9]+/arrival"))&&method=="POST"){
     allow(u,{"admin","reception","psychologist"});int id=std::stoi(path.substr(18));int pid=num(b,"patient_id");
@@ -687,12 +706,17 @@ if(std::regex_match(path,std::regex("/api/appointments/[0-9]+/arrival"))&&method
     check(rows[0]["start"].get<std::string>().substr(0,10)==now().substr(0,10),"Прибуття можна відмітити лише за сьогодні",409);
     check(rows[0]["status"]=="scheduled"||rows[0]["status"]=="confirmed","Цей прийом уже не очікує прибуття",409);
     check(db.query("SELECT id FROM consultations WHERE appointment_id=? AND patient_id=?",{id,pid}).empty(),"Консультацію вже завершено",409);
-    if(rows[0]["arrived_at"]==""){
-        db.query("UPDATE attendees SET arrived_at=?,arrived_by=? WHERE appointment_id=? AND patient_id=? AND arrived_at=''",{now(),u["id"],id,pid});
-        audit(db,u,"arrival","appointment",id);workflowEvent(db,u,"patient.arrived",id,pid);
-    }
-    return {{"ok",true},{"arrived_at",db.query("SELECT arrived_at FROM attendees WHERE appointment_id=? AND patient_id=?",{id,pid})[0]["arrived_at"]}};
+    return {{"ok",true},{"arrived_at",recordArrival(db,u,id,pid)}};
 }
+std::smatch extensionMatch;
+static const std::regex kioskVisitPattern("/api/appointments/([0-9]+)/kiosk-code");
+static const std::regex patientOrderPattern("/api/patients/([0-9]+)/orders(?:/([0-9]+)(/attachments(?:/([0-9]+))?)?)?");
+if(std::regex_match(path,extensionMatch,kioskVisitPattern))
+    return kioskVisitCode(db,u,r,b,std::stoi(extensionMatch[1]));
+if(std::regex_match(path,extensionMatch,patientOrderPattern))
+    return patientOrders(db,u,r,b,std::stoi(extensionMatch[1]),
+        extensionMatch[2].matched?std::stoi(extensionMatch[2]):0,
+        extensionMatch[4].matched?std::stoi(extensionMatch[4]):0,extensionMatch[3].matched);
 if(path=="/api/appointments"){allow(u,{"admin","reception","psychologist"});if(method=="POST")return book(db,u,b);check(method=="GET","Метод не дозволений",405);auto day=r.has_param("date")?r.get_param_value("date"):now().substr(0,10);validDate(day);J args={day};std::string sql="SELECT a.*,u.name psychologist,r.name room FROM appointments a JOIN users u ON u.id=a.psychologist_id JOIN rooms r ON r.id=a.room_id WHERE substr(start,1,10)=?";if(u["role"]=="psychologist"){sql+=" AND a.psychologist_id=?";args.push_back(u["id"]);}auto apps=db.query(sql+" ORDER BY start",args);
 if(u["role"]=="reception")for(auto &appointment:apps){appointment.erase("note");appointment.erase("cancellation_reason");}
 for(auto&a:apps)a["patients"]=db.query(std::string("SELECT p.id,p.name,p.patient_no,t.arrived_at,t.started_at,t.visit_status,")+(u["role"]=="reception"?"'' AS exclusion_reason":"t.exclusion_reason")+",COALESCE(c.created,'') completed_at FROM attendees t JOIN patients p ON p.id=t.patient_id LEFT JOIN consultations c ON c.appointment_id=t.appointment_id AND c.patient_id=t.patient_id WHERE t.appointment_id=?",{a["id"]});return apps;}
@@ -705,6 +729,11 @@ if(path=="/api/slots"&&method=="GET"){
     auto rosterPolicy=db.query("SELECT psychologist_roster_enabled FROM shift_days WHERE shift_date=? AND closed_at IS NULL",{day});
     if(!rosterPolicy.empty()&&rosterPolicy[0]["psychologist_roster_enabled"].get<bool>())check(!db.query("SELECT psychologist_id FROM psychologist_shift_roster WHERE shift_date=? AND psychologist_id=? AND removed_at=''",{day,psy}).empty(),"Психолог не на зміні",409);
     auto policy=workflow(db);J slots=J::array();if(!workingDay(policy,day))return slots;
+    const auto availability=staffAvailabilityOn(db,psy,day);
+    if(availability.value("kind","")=="leave")return slots;
+    auto opens=policy["opening_time"].get<std::string>(), closes=policy["closing_time"].get<std::string>();
+    const auto workFrom=availability.value("time_from",opens), workTo=availability.value("time_to",closes);
+    closes=std::min(closes,workTo);
     int duration=r.has_param("duration_minutes")?std::stoi(r.get_param_value("duration_minutes")):policy["default_duration_minutes"].get<int>();check(duration>=15&&duration<=240,"Тривалість: 15–240 хвилин");
     int excluded=0;
     if(r.has_param("exclude_appointment_id")){
@@ -716,7 +745,8 @@ if(path=="/api/slots"&&method=="GET"){
         check((rows[0]["status"]=="scheduled"||rows[0]["status"]=="confirmed"||rows[0]["status"]=="draft")&&db.query("SELECT id FROM consultations WHERE appointment_id=?",{excluded}).empty(),"Цей запис уже не можна переносити",409);
     }
     auto busy=db.query("SELECT start,\"end\" FROM appointments WHERE status NOT IN ('cancelled','no_show') AND id!=? AND substr(start,1,10)=? AND (psychologist_id=? OR room_id=?)",{excluded,day,psy,room});
-    for(int t=timeMinutes(policy["opening_time"]);t+duration<=timeMinutes(policy["closing_time"]);t+=policy["slot_step_minutes"].get<int>()){
+    for(int t=timeMinutes(opens);t+duration<=timeMinutes(closes);t+=policy["slot_step_minutes"].get<int>()){
+        if(t<timeMinutes(workFrom))continue;
         auto start=day+"T"+clockTime(t),end=day+"T"+clockTime(t+duration);bool free=true;
         for(auto&a:busy)if(a["start"].get<std::string>()<end&&a["end"].get<std::string>()>start)free=false;
         if(free)slots.push_back(clockTime(t));
@@ -931,6 +961,9 @@ server.Get("/tv",[uiDir](const auto&,auto&res){
  if(uiDir.empty()||!std::filesystem::is_regular_file(path)){res.status=503;res.set_content("Lemvori Care TV: UI package is not installed", "text/plain");return;}
  std::ifstream file(path,std::ios::binary);std::ostringstream data;data<<file.rdbuf();res.set_content(data.str(),"text/html; charset=utf-8");
 });
+server.Get("/kiosk/?",[](const auto&,auto&res){res.set_content(kioskHtml,"text/html; charset=utf-8");});
+server.Get("/kiosk/style.css",[](const auto&,auto&res){res.set_content(kioskCss,"text/css; charset=utf-8");});
+server.Get("/kiosk/app.js",[](const auto&,auto&res){res.set_content(kioskScript,"text/javascript; charset=utf-8");});
 server.Get("/assessment",[](const auto&,auto&res){res.set_content(assessmentHtml,"text/html; charset=utf-8");});
 server.Get("/assessment.js",[](const auto&,auto&res){res.set_content(assessmentJs,"text/javascript; charset=utf-8");});
 server.Get("/assessment.css",[](const auto&,auto&res){res.set_content("body{font:18px system-ui;color:#173c34;background:#f3f5f1;margin:0}main{max-width:540px;margin:7vh auto;padding:40px;background:white;border-radius:24px}small{letter-spacing:3px}h1{font-size:38px}p{line-height:1.7;color:#63756f}label{display:block;margin:24px 0}select,button{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border:1px solid #c8d4cd;border-radius:10px;font:inherit}button{background:#195844;color:white;cursor:pointer}","text/css");});

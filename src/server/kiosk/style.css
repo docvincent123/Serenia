@@ -1,0 +1,33 @@
+:root {
+  font: 16px system-ui, sans-serif;
+  color: #163532;
+  background: #edf4f0;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; align-items: center; padding: clamp(16px, 5vw, 72px); }
+main { width: min(100%, 920px); margin: auto; background: white; border: 1px solid #cdded6; border-radius: 24px; padding: clamp(22px, 6vw, 68px); }
+header { display: flex; align-items: center; gap: 12px; font-size: 1.125rem; font-weight: 700; margin-bottom: clamp(30px, 6vw, 72px); }
+.mark { border-radius: 12px; background: #123b36; color: #fff; width: 40px; height: 40px; display: grid; place-items: center; }
+h1 { font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.1; letter-spacing: -.045em; margin: 0 0 24px; }
+h2 { font-size: 1.1rem; margin: 0 0 12px; }
+p, label { font-size: 1.125rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 14px; }
+button, input { font: inherit; border-radius: 12px; min-height: 58px; }
+button { padding: 12px 22px; color: white; background: #123b36; border: 2px solid #123b36; font-weight: 650; font-size: 1.125rem; cursor: pointer; }
+button:hover { background: #21584f; }
+button.secondary { background: white; color: #123b36; border-color: #a9c1b8; }
+button.secondary:hover { background: #edf4f0; }
+button:disabled { opacity: .65; cursor: wait; }
+button:focus-visible, input:focus-visible { outline: 3px solid #287d6b; outline-offset: 3px; }
+input { display: block; width: min(100%, 420px); padding: 10px 14px; border: 1px solid #89a59a; margin: 8px 0 18px; }
+#code { font: 1.6rem ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
+#ticket { font-size: clamp(3rem, 11vw, 7rem); line-height: 1; display: block; }
+#status { color: #8e352b; min-height: 1.5em; }
+aside { border-top: 1px solid #cdded6; padding-top: 16px; }
+ul { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; }
+li { padding: 10px 12px; background: #edf4f0; border-radius: 8px; }
+li strong { margin-right: 8px; }
+#keypad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; width: min(100%, 420px); margin-bottom: 18px; }
+#keypad button { min-height: 50px; padding: 6px; }
+#keypad button:last-child { grid-column: span 4; }

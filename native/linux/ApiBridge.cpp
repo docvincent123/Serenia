@@ -27,6 +27,7 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QSettings>
 #include <QTimer>
 #include <QSysInfo>
@@ -91,6 +92,8 @@ void ApiBridge::clearSession() {
     consentPolicy_.clear(); centerConfiguration_.clear(); licenseStatus_.clear(); centerModules_.clear(); registrationSnapshot_.clear(); registrationReference_.clear(); emit configurationChanged();
     ++workspaceGeneration_; ++recordGeneration_; ++detailGeneration_;
     detailRecord_.clear(); emit detailChanged();
+    visitsInitialized_ = false;
+    clearPatientOrders(); kioskCredential_.clear(); staffChoices_.clear();
     workspaceRows_.clear(); familyOptions_.clear(); documentTemplates_.clear(); rehabilitationGoals_.clear(); workspaceDetails_.clear(); patientRecord_.clear();
     workspaceSection_.clear(); workspaceError_.clear(); workspaceLoading_ = false;
     mutationBody_ = {}; mutationKey_.clear();
@@ -145,7 +148,8 @@ void ApiBridge::request(const QByteArray &method, const QString &path,
     else if (method == "POST") reply = network_.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
     else if (method == "PATCH") reply = network_.sendCustomRequest(
         req, "PATCH", QJsonDocument(body).toJson(QJsonDocument::Compact));
-    else if (method == "DELETE") reply = network_.deleteResource(req);
+    else if (method == "DELETE") reply = body.isEmpty() ? network_.deleteResource(req) :
+        network_.sendCustomRequest(req, "DELETE", QJsonDocument(body).toJson(QJsonDocument::Compact));
     if (!reply) {
         if (!quiet) issue("Невідомий метод запиту.");
         return;
@@ -392,7 +396,26 @@ void ApiBridge::getVisits(int generation) {
     request("GET", role_ == "psychologist" ? "/api/clinical/desktop-visits" : "/api/shift-workspace", {}, [this,generation](const QJsonValue &v){
         if (generation != refreshGeneration_) return;
         const auto next = v.toArray().toVariantList();
+        const bool announce = visitsInitialized_ && error_.isEmpty() && !working_;
+        visitsInitialized_ = true;
         if (visits_ == next) return;
+        if (announce) {
+            const auto visitKey = [](const QVariantMap &row) {
+                return row.value("appointment_id").toString() + "/" + row.value("patient_id").toString();
+            };
+            QSet<QString> previous;
+            for (const auto &item : std::as_const(visits_)) {
+                const auto row = item.toMap();
+                if (row.value("kiosk_arrival").toBool()) previous.insert(visitKey(row));
+            }
+            int arrived = 0;
+            for (const auto &item : next) {
+                const auto row = item.toMap();
+                if (row.value("kiosk_arrival").toBool() && !previous.contains(visitKey(row))) ++arrived;
+            }
+            if (arrived == 1) notify("Пацієнт відмітив прибуття в Lemvori Kiosk.");
+            else if (arrived > 1) notify("Нові прибуття через Lemvori Kiosk: " + QString::number(arrived));
+        }
         visits_ = next;
         emit dataChanged();
     }, true);
@@ -823,6 +846,8 @@ void ApiBridge::registerPatient(const QString &name,const QString &phone,
 
 namespace {
 const QHash<QString, QString> adminEndpoints{
+    {"staff-availability", "/api/admin/staff-availability"}, {"kiosks", "/api/admin/kiosks"},
+    {"service-state", "/api/admin/service-state"},
     {"templates", "/api/document-templates"}, {"tv-displays", "/api/admin/tv-displays"}, {"team", "/api/users"}, {"rooms", "/api/rooms"}, {"services", "/api/services"},
     {"access", "/api/reception-access"}, {"workflow", "/api/settings/workflow"},
     {"center", "/api/settings/center"}, {"sessions", "/api/admin/sessions"}, {"audit", "/api/audit"},
@@ -835,7 +860,7 @@ void ApiBridge::loadAdminSection(const QString &section) {
     const int generation = ++adminGeneration_;
     if (adminSection_ != section) {
         adminSection_ = section;
-        adminRows_.clear(); adminDetails_.clear(); serviceChoices_.clear();
+        adminRows_.clear(); adminDetails_.clear(); serviceChoices_.clear(); staffChoices_.clear();
         emit dataChanged();
     }
     if (section == "team" || section == "center") {
@@ -844,6 +869,13 @@ void ApiBridge::loadAdminSection(const QString &section) {
             serviceChoices_ = result.toArray().toVariantList();
             emit dataChanged();
         }, true);
+    }
+    if (section == "staff-availability" && staffChoices_.isEmpty()) {
+        request("GET", "/api/users", {}, [this, generation](const QJsonValue &result) {
+            if (generation != adminGeneration_) return;
+            staffChoices_ = result.toArray().toVariantList();
+            emit dataChanged();
+        });
     }
     request("GET", adminEndpoints.value(section), {}, [this, generation](const QJsonValue &result) {
         if (generation != adminGeneration_) return;
@@ -855,21 +887,45 @@ void ApiBridge::loadAdminSection(const QString &section) {
 
 void ApiBridge::saveAdminEntry(const QString &section, int id, const QVariantMap &fields) {
     if (!adminEdition_ || role_ != "admin" || working_ || section != adminSection_) return;
-    const bool item = section == "team" || section == "rooms" || section == "services" || section == "tv-displays" || section == "templates";
-    if (!item && section != "access" && section != "workflow" && section != "center") return;
+    const bool item = section == "team" || section == "rooms" || section == "services" ||
+        section == "tv-displays" || section == "templates" || section == "kiosks" || section == "staff-availability";
+    if (!item && section != "access" && section != "workflow" && section != "center" && section != "service-state") return;
     QString path = adminEndpoints.value(section);
-    const bool creates = section == "access" || (item && id == 0);
+    const bool creates = section == "access" || section == "service-state" || (item && id == 0);
     if (item && id > 0) path += "/" + QString::number(id);
     working_ = true;
     error_.clear();
     emit stateChanged();
     request(creates ? "POST" : "PATCH", path, QJsonObject::fromVariantMap(fields),
-            [this, section](const QJsonValue &) {
+            [this, section](const QJsonValue &result) {
+        if (section == "kiosks") {
+            kioskCredential_ = result.toObject().value("token").toString();
+            emit dataChanged();
+        }
         working_ = false;
         notify("Зміни збережено.");
         emit operationCompleted("admin");
         loadAdminSection(section);
         if (section == "center") loadCenterConfiguration();
+        refresh();
+    });
+}
+
+void ApiBridge::clearKioskCredential() {
+    kioskCredential_.clear();
+    emit dataChanged();
+}
+
+void ApiBridge::removeAdminEntry(const QString &section, int id) {
+    if (!adminEdition_ || role_ != "admin" || working_ || adminSection_ != section || id <= 0 ||
+        (section != "kiosks" && section != "staff-availability")) return;
+    working_ = true;
+    error_.clear();
+    emit stateChanged();
+    request("DELETE", adminEndpoints.value(section), {{"id", id}}, [this, section](const QJsonValue &) {
+        working_ = false;
+        notify(section == "kiosks" ? "Доступ кіоску відкликано." : "Запис графіка скасовано.");
+        if (adminSection_ == section) loadAdminSection(section);
         refresh();
     });
 }
@@ -1037,7 +1093,7 @@ const QHash<QString, QString> workspaceEndpoints{
     {"recipients", "/api/staff/recipients"}, {"reports", "/api/shift-reports"},
     {"shiftReports", "/api/shift-completion/history"},
     {"workload", "/api/stats"}, {"tv", "/api/tv/candidates"},
-    {"devices", "/api/admin/devices"}, {"recovery", "/api/admin/recovery"}
+    {"kioskQueue", "/api/kiosk-queue"}, {"devices", "/api/admin/devices"}, {"recovery", "/api/admin/recovery"}
 };
 }
 
@@ -1045,14 +1101,14 @@ bool ApiBridge::workspaceAllowed(const QString &section) const {
     if (!authenticated()) return false;
     if (section == "shiftReports") return true;
     if (role_ == "admin" && adminEdition_) return workspaceEndpoints.contains(section) || section == "patient";
-    const QHash<QString,QString> modules{{"handover","appointments"},{"waiting","appointments"},{"tv","appointments"},
+    const QHash<QString,QString> modules{{"handover","appointments"},{"waiting","appointments"},{"tv","appointments"},{"kioskQueue","appointments"},
         {"families","patients"},{"archive","patients"},{"shiftArchive","clinical"},{"patient","patients"},{"supervisions","reports"},
         {"workload","reports"},{"reports","reports"},{"messages","messages"},{"recipients","messages"}};
     if (!moduleEnabled(modules.value(section))) return false;
     // Patient registration remains accessible when optional clinical, document or rehab modules are disabled.
     // The server enforces role-based access and redacts private clinical content for reception staff.
     if (role_ == "reception" && !adminEdition_)
-        return QStringList{"handover", "waiting", "families", "tv", "patient"}.contains(section);
+        return QStringList{"handover", "waiting", "families", "tv", "kioskQueue", "patient"}.contains(section);
     if (role_ == "director" && !adminEdition_)
         return (section == "shiftArchive" && shiftArchiveAccess_) ||
             QStringList{"supervisions", "messages", "recipients", "workload"}.contains(section);
@@ -1111,12 +1167,12 @@ void ApiBridge::openPatient(int id) {
     if (!workspaceAllowed("patient") || id <= 0) return;
     intakeRequests_.clear(); intakeServices_.clear(); intakeKey_.clear(); intakeService_.clear();
     const int generation = ++recordGeneration_;
-    patientRecord_.clear(); familyOptions_.clear(); rehabilitationGoals_.clear();
+    patientRecord_.clear(); familyOptions_.clear(); rehabilitationGoals_.clear(); clearPatientOrders();
     ++patientVisitGeneration_; patientVisits_.clear(); patientVisitsTotal_=0;
     patientVisitsPage_=1; patientVisitsPeriod_="upcoming"; patientVisitsError_.clear(); patientVisitsLoading_=false;
     emit patientRecordChanged();
     rehabilitationGoals_.clear();
-    if (role_ == "admin" && moduleEnabled("rehabilitation")) request("GET", "/api/patients/" + QString::number(id) + "/rehab-goals", {}, [this, generation](const QJsonValue &value) {
+    if ((role_ == "admin" || role_ == "psychologist") && moduleEnabled("rehabilitation")) request("GET", "/api/patients/" + QString::number(id) + "/rehab-goals", {}, [this, generation](const QJsonValue &value) {
         if (generation != recordGeneration_) return;
         rehabilitationGoals_ = value.toArray().toVariantList(); emit patientRecordChanged();
     });
@@ -1197,26 +1253,163 @@ void ApiBridge::exportAppointmentTicket(const QUrl &file) {
     const auto next=patientVisits_.first().toMap();
     if (next.value("start").toString().isEmpty())
         return issue("У найближчого прийому немає дати.");
+    const auto patient = patientRecord_;
+    writeAppointmentTicket(file, patient, next);
+}
+
+void ApiBridge::exportKioskTicket(const QUrl &file, int appointmentId) {
+    if (!workspaceAllowed("patient") || !canWrite() || !file.isLocalFile() || working_) return;
+    const auto patient = patientRecord_;
+    const int patientId = patient.value("id").toInt();
+    if (patientId <= 0 || appointmentId <= 0 || patientVisitsPeriod_ != "upcoming") return;
+    QVariantMap visit;
+    for (const auto &item : std::as_const(patientVisits_)) {
+        const auto row = item.toMap();
+        if (row.value("id").toInt() == appointmentId) { visit = row; break; }
+    }
+    if (visit.isEmpty() || !visit.value("arrived_at").toString().isEmpty()) return;
+    const int generation = recordGeneration_;
+    working_ = true; error_.clear(); emit stateChanged();
+    request("POST", "/api/appointments/" + QString::number(appointmentId) + "/kiosk-code",
+            {{"patient_id", patientId}}, [this, file, generation, patient, visit](const QJsonValue &result) {
+        working_ = false; emit stateChanged();
+        if (generation != recordGeneration_) return;
+        const auto code = result.toObject().value("code").toString();
+        if (code.isEmpty()) return issue("Сервер не повернув код прибуття.");
+        writeAppointmentTicket(file, patient, visit, code);
+    });
+}
+
+void ApiBridge::writeAppointmentTicket(const QUrl &file, const QVariantMap &patient, const QVariantMap &next,
+                                       const QString &kioskCode) {
     QString html=CarePdf::centerHeader(centerConfiguration_);
     html+="<h1>Талон на прийом</h1>";
-    html+="<p><b>Пацієнт:</b> "+CarePdf::text(patientRecord_.value("name"))+"</p>";
-    html+="<p><b>Номер картки:</b> "+CarePdf::text(patientRecord_.value("patient_no"))+"</p>";
+    html+="<p><b>Пацієнт:</b> "+CarePdf::text(patient.value("name"))+"</p>";
+    html+="<p><b>Номер картки:</b> "+CarePdf::text(patient.value("patient_no"))+"</p>";
     html+="<p><b>Дата й час:</b> "+CarePdf::text(next.value("start"))+"</p>";
     html+="<p><b>Спеціаліст:</b> "+CarePdf::text(next.value("psychologist"))+"</p>";
     html+="<p><b>Кабінет:</b> "+CarePdf::text(next.value("room"))+"</p>";
     html += QStringLiteral("<p style='font-size:10pt;color:#4A5C6A'>"
         "Цей талон підтверджує інформацію про запис на момент друку. "
         "При перенесенні або скасуванні прийому уточніть актуальний час у реєстратурі.</p>");
+    if (!kioskCode.isEmpty()) {
+        const auto formatted = kioskCode.left(4) + "-" + kioskCode.mid(4, 4) + "-" + kioskCode.right(4);
+        html += "<h2>Код прибуття в Lemvori Kiosk</h2><p><b>" + formatted.toUpper() +
+                "</b></p><p>Введіть код у кіоску в день прийому. Новий код замінює попередній.</p>";
+    }
     html+=CarePdf::centerFooter(centerConfiguration_);
-    if(!CarePdf::save(file,"Талон на прийом · "+patientRecord_.value("name").toString(),html))
+    if(!CarePdf::save(file,"Талон на прийом · "+patient.value("name").toString(),html))
         return issue("Не вдалося зберегти талон PDF.");
     notify("Талон майбутнього прийому збережено у PDF.");
+}
+
+void ApiBridge::clearPatientOrders() {
+    patientOrders_.clear();
+    patientOrdersLoading_ = patientOrdersMore_ = orderAttachmentsAllowed_ = false;
+    orderRequestKey_.clear();
+    orderRequestFields_ = {};
+}
+
+QString ApiBridge::patientOrdersPath() const {
+    const int id = patientRecord_.value("id").toInt();
+    if (id <= 0 || !workspaceAllowed("patient") || !moduleEnabled("clinical") ||
+        (role_ != "admin" && role_ != "psychologist")) return {};
+    return "/api/patients/" + QString::number(id) + "/orders";
+}
+
+void ApiBridge::loadPatientOrders(bool more) {
+    auto path = patientOrdersPath();
+    if (path.isEmpty() || patientOrdersLoading_ || (more && !patientOrdersMore_)) return;
+    if (more) path += "?before=" + patientOrders_.last().toMap().value("id").toString();
+    const int generation = recordGeneration_;
+    patientOrdersLoading_ = true;
+    request("GET", path, {}, [this, generation, more](const QJsonValue &value) {
+        if (generation != recordGeneration_) return;
+        const auto response = value.toObject();
+        const auto rows = response.value("items").toArray().toVariantList();
+        if (!more) patientOrders_.clear();
+        patientOrders_.append(rows);
+        patientOrdersLoading_ = false;
+        patientOrdersMore_ = rows.size() == 50;
+        orderAttachmentsAllowed_ = response.value("can_attach").toBool();
+        emit patientRecordChanged();
+    }, false, [this, generation](const QString &reason) {
+        if (generation != recordGeneration_) return;
+        patientOrdersLoading_ = false;
+        issue(reason);
+    });
+}
+
+void ApiBridge::writePatientOrder(const QByteArray &method, const QString &suffix, const QJsonObject &fields) {
+    const auto path = patientOrdersPath();
+    if (path.isEmpty() || working_ || patientOrdersLoading_) return;
+    const int generation = recordGeneration_;
+    working_ = true; error_.clear(); emit stateChanged();
+    request(method, path + suffix, fields, [this, generation](const QJsonValue &) {
+        working_ = false; emit stateChanged();
+        if (generation != recordGeneration_) return;
+        orderRequestKey_.clear();
+        orderRequestFields_ = {};
+        notify("Призначення оновлено.");
+        emit operationCompleted("patientOrder");
+        loadPatientOrders();
+    });
+}
+
+void ApiBridge::savePatientOrder(const QVariantMap &fields) {
+    if (patientOrdersPath().isEmpty() || working_) return;
+    auto body = QJsonObject::fromVariantMap(fields);
+    if (orderRequestFields_ != body || orderRequestKey_.isEmpty()) {
+        orderRequestFields_ = body;
+        orderRequestKey_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
+    body.insert("client_key", orderRequestKey_);
+    writePatientOrder("POST", {}, body);
+}
+
+void ApiBridge::updatePatientOrder(int id, const QString &status) {
+    if (id > 0 && (status == "completed" || status == "cancelled"))
+        writePatientOrder("PATCH", "/" + QString::number(id), {{"status", status}});
+}
+
+void ApiBridge::addOrderAttachment(int id, const QUrl &file) {
+    if (!orderAttachmentsAllowed_ || patientOrdersPath().isEmpty() || working_ || id <= 0 || !file.isLocalFile()) return;
+    QFile source(file.toLocalFile());
+    if (!source.open(QIODevice::ReadOnly)) return issue("Не вдалося відкрити вкладення.");
+    constexpr qint64 maxSize = 1425000;
+    const auto contents = source.read(maxSize + 1);
+    if (contents.isEmpty() || contents.size() > maxSize)
+        return issue("Оберіть непорожній файл розміром до 1,4 МБ.");
+    QString media;
+    if (contents.startsWith("%PDF-")) media = "application/pdf";
+    else if (contents.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))) media = "image/png";
+    else if (contents.startsWith(QByteArray::fromHex("ffd8ff"))) media = "image/jpeg";
+    else return issue("Оберіть PDF, PNG або JPEG.");
+    writePatientOrder("POST", "/" + QString::number(id) + "/attachments",
+        {{"name", file.fileName()}, {"media_type", media}, {"contents", QString::fromLatin1(contents.toBase64())}});
+}
+
+void ApiBridge::saveOrderAttachment(int id, int attachment, const QUrl &file) {
+    const auto path = patientOrdersPath();
+    if (!orderAttachmentsAllowed_ || path.isEmpty() || id <= 0 || attachment <= 0 || !file.isLocalFile()) return;
+    const int generation = recordGeneration_;
+    request("GET", path + "/" + QString::number(id) + "/attachments/" + QString::number(attachment), {},
+            [this, generation, file](const QJsonValue &result) {
+        if (generation != recordGeneration_) return;
+        const auto bytes = QByteArray::fromBase64(result.toObject().value("contents").toString().toLatin1());
+        QSaveFile output(file.toLocalFile());
+        if (bytes.isEmpty() || !output.open(QIODevice::WriteOnly) ||
+            !output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+            output.write(bytes) != bytes.size() || !output.commit())
+            return issue("Не вдалося зберегти вкладення.");
+        notify("Вкладення збережено.");
+    });
 }
 
 void ApiBridge::closePatient() {
     intakeRequests_.clear(); intakeServices_.clear(); intakeKey_.clear(); intakeService_.clear();
     ++recordGeneration_; ++detailGeneration_; ++patientVisitGeneration_;
-    patientRecord_.clear(); patientVisits_.clear(); patientVisitsTotal_=0;
+    patientRecord_.clear(); patientVisits_.clear(); patientVisitsTotal_=0; clearPatientOrders();
     patientVisitsPage_=1; patientVisitsError_.clear(); patientVisitsLoading_=false;
     familyOptions_.clear(); rehabilitationGoals_.clear(); detailRecord_.clear();
     emit patientRecordChanged(); emit detailChanged();
@@ -1251,6 +1444,10 @@ void ApiBridge::workspaceAction(const QString &section, const QString &action, i
         else if (action != "create") return;
     } else if (section == "messages" && action == "create") { path = workspaceEndpoints.value(section); keyed = true; }
     else if (section == "tv" && action == "call") path = "/api/tv/call";
+    else if (section == "kioskQueue" && id > 0 && (action == "called" || action == "done")) {
+        path = workspaceEndpoints.value(section); method = "PATCH";
+        body = {{"id", id}, {"status", action}};
+    }
     else if (section == "patient" && id > 0) {
         const int patientId = patientRecord_.value("id").toInt();
         if (patientId <= 0) return;

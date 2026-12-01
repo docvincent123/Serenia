@@ -97,7 +97,7 @@ ApplicationWindow {
     }
     function navGroup(page) {
         if (["Головна","Адміністрування"].includes(page)) return "ОГЛЯД"
-        if (["Прийоми","Календар","Лист очікування","Передача зміни"].includes(page)) return "РОБОЧИЙ ДЕНЬ"
+        if (["Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни"].includes(page)) return "РОБОЧИЙ ДЕНЬ"
         if (["Пацієнти","Сім’ї","Архів","Архів зміни","Виписки"].includes(page)) return "ПАЦІЄНТИ ТА ДОКУМЕНТИ"
         if (["Психологи","Супервізії","Навантаження","Звіти","Звіти змін"].includes(page)) return "КОМАНДА"
         return "КОМУНІКАЦІЇ ТА СИСТЕМА"
@@ -106,10 +106,10 @@ ApplicationWindow {
         const pages = api.role === "director"
             ? ["Головна","Психологи","Навантаження","Супервізії","Виписки","Архів зміни","Звіти змін","Повідомлення"]
             : api.role === "reception"
-            ? ["Головна","Календар","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
+            ? ["Головна","Календар","Електронна черга","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
             : api.role === "psychologist"
             ? ["Головна","Архів зміни","Звіти змін"]
-            : ["Головна","Адміністрування","Прийоми","Календар","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
+            : ["Головна","Адміністрування","Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
         const filtered = pages.filter(function(page){ return root.pageAllowed(page) })
         const groups = []
         let last = ""
@@ -167,7 +167,7 @@ ApplicationWindow {
     property var bookingOriginal: ({})
     property var waitingOriginal: ({})
     property var bookingParticipants: []
-    readonly property var operationPages: ({"Передача зміни":"handover","Лист очікування":"waiting","Сім’ї":"families","Архів":"archive","Архів зміни":"shiftArchive","Супервізії":"supervisions","Повідомлення":"messages","Навантаження":"workload","Звіти":"reports","Звіти змін":"shiftReports","Виклик на табло":"tv","Телефони":"devices","Синхронізація":"recovery"})
+    readonly property var operationPages: ({"Електронна черга":"kioskQueue","Передача зміни":"handover","Лист очікування":"waiting","Сім’ї":"families","Архів":"archive","Архів зміни":"shiftArchive","Супервізії":"supervisions","Повідомлення":"messages","Навантаження":"workload","Звіти":"reports","Звіти змін":"shiftReports","Виклик на табло":"tv","Телефони":"devices","Синхронізація":"recovery"})
     property string calendarDay: today
     property string visitQuery: ""
     property string visitFilter: "all"
@@ -222,6 +222,7 @@ ApplicationWindow {
     }
     function pageAllowed(next) {
         if (next === "Архів") return api.adminEdition && api.role === "admin"
+        if (next === "Електронна черга") return api.workspaceAllowed("kioskQueue") && api.moduleEnabled("appointments")
         if (next === "Звіти змін") return api.workspaceAllowed("shiftReports")
         if (next === "Архів зміни") return api.workspaceAllowed("shiftArchive")
         if (next === "Адміністрування") return api.adminEdition && api.role === "admin"
@@ -398,7 +399,7 @@ ApplicationWindow {
     }
 
     function pageIcon(page) {
-        const icons = {"Головна":"home","Адміністрування":"settings","Прийоми":"calendar","Календар":"calendar","Лист очікування":"people","Пацієнти":"patient","Сім’ї":"family","Архів":"archive","Архів зміни":"archive","Передача зміни":"swap","Психологи":"people","Супервізії":"shield","Повідомлення":"message","Звіти":"chart","Звіти змін":"file","Навантаження":"chart","Виписки":"file","Виклик на табло":"grid","Телефони":"phone","Синхронізація":"update","Сервер":"server"}
+        const icons = {"Головна":"home","Адміністрування":"settings","Прийоми":"calendar","Календар":"calendar","Лист очікування":"people","Пацієнти":"patient","Сім’ї":"family","Архів":"archive","Архів зміни":"archive","Передача зміни":"swap","Психологи":"people","Супервізії":"shield","Повідомлення":"message","Звіти":"chart","Звіти змін":"file","Навантаження":"chart","Виписки":"file","Виклик на табло":"grid","Електронна черга":"grid","Телефони":"phone","Синхронізація":"update","Сервер":"server"}
         return icons[page] || "grid"
     }
     component SolviaButton: Button {
@@ -837,6 +838,7 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 bridge: api
                 onOpenShiftReports: root.showPage("Звіти змін")
+                onOpenOperation: function(page) { root.showPage(page) }
             }
             OperationsWorkspace {
                 id: operations
@@ -1331,11 +1333,11 @@ ApplicationWindow {
                                         }
                                         StatusChip {
                                             state:modelData.status||"normal"
-                                            caption:modelData.status==="busy"?"На консультації":modelData.status==="waiting"?"Очікує пацієнт":modelData.status==="available"?"Вільний":"Поза зміною"
+                                            caption:modelData.status==="busy"?"На консультації":modelData.status==="waiting"?"Очікує пацієнт":modelData.status==="available"?"Вільний":modelData.status==="leave"?"У відпустці":"Поза зміною"
                                         }
                                         Text { textFormat:Text.PlainText; text:"У роботі: "+(modelData.busy_count||0)+"   Очікують: "+(modelData.waiting_count||0);
                                                font.pixelSize:11; color:root.muted; visible:modelData.on_shift }
-                                        SolviaButton { text:modelData.on_shift?"Зняти":"Додати"; visible:api.role==="admin"
+                                        SolviaButton { text:modelData.on_shift?"Зняти":"Додати"; visible:api.role==="admin"; enabled:!api.working && modelData.status!=="leave"
                                             onClicked: modelData.on_shift
                                                 ? (root.pendingStaffId=Number(modelData.id),confirmUnassign.open())
                                                 : api.assignPsychologist(Number(modelData.id),true) }

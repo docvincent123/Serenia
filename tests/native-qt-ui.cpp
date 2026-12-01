@@ -215,6 +215,11 @@ int main(int argc,char **argv){
     bridge.logout();
     bridge.login("psychologist","test");
     verify(waitFor([&]{return bridge.clinicalDraftReady() && !bridge.visits().isEmpty();}),"Clinician drafts or visits unavailable");
+    click("Картка");
+    verify(waitFor([&]{return lookup("objectName","patient-tab-orders")!=nullptr;}),"Clinical orders tab missing");
+    clickObject("patient-tab-orders");
+    verify(waitFor([&]{return lookup("text","Тестове призначення")!=nullptr;}),"Chart did not show the clinical order");
+    click("Закрити");
     click("Запис консультації");
     auto *note=lookup("objectName","clinical-visit-note");
     auto *duration=lookup("objectName","clinical-visit-duration");
@@ -261,7 +266,7 @@ int main(int argc,char **argv){
     auto select=[&](const QString &section){verify(QMetaObject::invokeMethod(workspace,"select",Q_ARG(QVariant,QVariant(section))),"Admin section failed");pump();};
     select("overview");
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
-    auto *selectedSection=find(adminWindow->contentItem(),"text","Панель керування");verify(selectedSection,"Selected section missing");
+    auto *selectedSection=find(adminWindow->contentItem(),"text","Lemvori Control Center");verify(selectedSection,"Selected section missing");
     auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");
     verify(selectedBackground->property("color").value<QColor>()==QColor("#E9EDF4"),"Active navigation lost its highlight");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
@@ -270,6 +275,13 @@ int main(int argc,char **argv){
         adminWindow->resize(920,640);pump();
         adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/blue-admin-small.png");
     }
+    select("staff-availability");
+    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Синтетичний графік")!=nullptr;}),
+           "Staff schedule did not load");
+    select("kiosks");
+    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Синтетичний кіоск")!=nullptr;}),
+           "Kiosk device list did not load");
+    verify(find(adminWindow->contentItem(),"text","Підключити кіоск"),"Kiosk enrollment action missing");
     select("team");
     auto *add=find(adminWindow->contentItem(),"text","+ Додати");verify(add,"Staff create action missing");QMetaObject::invokeMethod(add,"clicked");pump();
     auto *field=find(adminWindow->contentItem(),"text","ПІБ");verify(field,"Staff editor missing");

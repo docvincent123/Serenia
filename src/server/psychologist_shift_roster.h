@@ -13,7 +13,8 @@ J psychologistShiftRoster(DB&db,const J&u,const httplib::Request&r,const J&b){
         const int id=num(b,"psychologist_id");
         check(b.contains("on_shift")&&b["on_shift"].is_boolean(),"Вкажіть присутність психолога",400);
         const bool assign=b["on_shift"].get<bool>();
-        check(!db.query("SELECT id FROM users WHERE id=? AND role='psychologist' AND active=TRUE",{id}).empty(),"Оберіть активного психолога",400);
+        check(!db.query("SELECT id FROM users WHERE id=? AND role='psychologist' AND active=TRUE FOR UPDATE",{id}).empty(),"Оберіть активного психолога",400);
+        if(assign)check(staffAvailabilityOn(db,id,day).value("kind","")!="leave","Працівник у відпустці",409);
         if(!assign){
             // Do not silently abandon arrived/in-progress or future booked patients today.
             const auto unfinished=db.query("SELECT count(*) n FROM appointments a JOIN attendees t ON t.appointment_id=a.id WHERE a.psychologist_id=? AND substr(a.start,1,10)=? AND a.status IN ('scheduled','confirmed') AND t.visit_status='' AND NOT EXISTS(SELECT 1 FROM consultations c WHERE c.appointment_id=a.id AND c.patient_id=t.patient_id)",{id,day});
@@ -34,7 +35,7 @@ J psychologistShiftRoster(DB&db,const J&u,const httplib::Request&r,const J&b){
     for(auto &person:items){
         if(activeRows.empty())person["on_shift"]=false;
         const int id=person["id"].get<int>();
-        person["status"]="off_shift";
+        person["status"]=staffAvailabilityOn(db,id,day).value("kind","")=="leave"?"leave":"off_shift";
         person["busy_count"]=0;person["waiting_count"]=0;person["upcoming_count"]=0;
         person["next_at"]="";person["room"]="";person["connected"]=false;
         if(!person["on_shift"].get<bool>())continue;

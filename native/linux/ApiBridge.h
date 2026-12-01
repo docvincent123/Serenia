@@ -45,6 +45,9 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(QVariantList workspaceRows READ workspaceRows NOTIFY workspaceChanged)
     Q_PROPERTY(QVariantMap workspaceDetails READ workspaceDetails NOTIFY workspaceChanged)
     Q_PROPERTY(QVariantMap patientRecord READ patientRecord NOTIFY patientRecordChanged)
+    Q_PROPERTY(QVariantList patientOrders READ patientOrders NOTIFY patientRecordChanged)
+    Q_PROPERTY(bool orderAttachmentsAllowed READ orderAttachmentsAllowed NOTIFY patientRecordChanged)
+    Q_PROPERTY(bool patientOrdersMore READ patientOrdersMore NOTIFY patientRecordChanged)
     Q_PROPERTY(QVariantList patientVisits READ patientVisits NOTIFY patientRecordChanged)
     Q_PROPERTY(int patientVisitsTotal READ patientVisitsTotal NOTIFY patientRecordChanged)
     Q_PROPERTY(int patientVisitsPage READ patientVisitsPage NOTIFY patientRecordChanged)
@@ -55,6 +58,8 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(QString workspaceError READ workspaceError NOTIFY workspaceChanged)
     Q_PROPERTY(bool adminEdition READ adminEdition CONSTANT)
     Q_PROPERTY(QVariantList adminRows READ adminRows NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList staffChoices READ staffChoices NOTIFY dataChanged)
+    Q_PROPERTY(QString kioskCredential READ kioskCredential NOTIFY dataChanged)
     Q_PROPERTY(QVariantList serviceChoices READ serviceChoices NOTIFY dataChanged)
     Q_PROPERTY(QVariantMap adminDetails READ adminDetails NOTIFY dataChanged)
     Q_PROPERTY(QStringList availableSlots READ availableSlots NOTIFY slotsChanged)
@@ -157,6 +162,15 @@ public:
     QVariantList workspaceRows() const { return workspaceRows_; }
     QVariantMap workspaceDetails() const { return workspaceDetails_; }
     QVariantMap patientRecord() const { return patientRecord_; }
+    QVariantList patientOrders() const { return patientOrders_; }
+    bool orderAttachmentsAllowed() const { return orderAttachmentsAllowed_; }
+    bool patientOrdersMore() const { return patientOrdersMore_; }
+    Q_INVOKABLE void loadPatientOrders(bool more = false);
+    Q_INVOKABLE void savePatientOrder(const QVariantMap &fields);
+    Q_INVOKABLE void updatePatientOrder(int id, const QString &status);
+    Q_INVOKABLE void addOrderAttachment(int id, const QUrl &file);
+    Q_INVOKABLE void saveOrderAttachment(int id, int attachment, const QUrl &file);
+    Q_INVOKABLE void exportKioskTicket(const QUrl &file, int appointmentId);
     QVariantList patientVisits() const { return patientVisits_; }
     int patientVisitsTotal() const { return patientVisitsTotal_; }
     int patientVisitsPage() const { return patientVisitsPage_; }
@@ -175,6 +189,10 @@ public:
     Q_INVOKABLE void closePatient();
     bool adminEdition() const { return adminEdition_; }
     QVariantList dischargeRows() const { return dischargeRows_; }
+    QVariantList staffChoices() const { return staffChoices_; }
+    QString kioskCredential() const { return kioskCredential_; }
+    Q_INVOKABLE void clearKioskCredential();
+    Q_INVOKABLE void removeAdminEntry(const QString &section, int id);
     QVariantList adminRows() const { return adminRows_; }
     QVariantList serviceChoices() const { return serviceChoices_; }
     QVariantMap adminDetails() const { return adminDetails_; }
@@ -288,6 +306,11 @@ private:
                  std::function<void(const QString &)> failed = {});
     void issue(const QString &message);
     void notify(const QString &message);
+    QString patientOrdersPath() const;
+    void writePatientOrder(const QByteArray &method, const QString &suffix, const QJsonObject &fields);
+    void writeAppointmentTicket(const QUrl &file, const QVariantMap &patient, const QVariantMap &visit,
+                                const QString &kioskCode = {});
+    void clearPatientOrders();
     void clearSession();
     void finishRefreshRequest(int generation);
     void getOverview(int generation);
@@ -305,6 +328,11 @@ private:
     QVariantMap consentPolicy_, centerConfiguration_, licenseStatus_, registrationSnapshot_;
     QVariantList centerModules_;
     QString registrationReference_;
+    bool visitsInitialized_ = false;
+    QVariantList patientOrders_;
+    bool orderAttachmentsAllowed_ = false, patientOrdersMore_ = false, patientOrdersLoading_ = false;
+    QString orderRequestKey_;
+    QJsonObject orderRequestFields_;
     QVariantList workspaceRows_, familyOptions_, documentTemplates_, rehabilitationGoals_, patientVisits_;
     QVariantMap workspaceDetails_, patientRecord_, detailRecord_;
     int detailGeneration_ = 0;
@@ -325,6 +353,8 @@ private:
     QStringList slots_;
     QString slotError_, adminSection_, bookingKey_;
     QJsonObject pendingBooking_;
+    QString kioskCredential_;
+    QVariantList staffChoices_;
     QVariantList adminRows_, dischargeRows_, serviceChoices_;
     QVariantMap adminDetails_;
     QVariantList patientMatches_, waitingSuggestions_, overdueHandover_;

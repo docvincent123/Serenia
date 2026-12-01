@@ -8,6 +8,7 @@ Item {
     objectName: "admin-workspace"
     required property var bridge
     signal openShiftReports()
+    signal openOperation(string page)
     property string section: "overview"
     property string searchText: ""
     readonly property var filteredRows: {
@@ -26,19 +27,22 @@ Item {
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var sections: [
         {label:"ОГЛЯД"},
-        {key:"overview",label:"Панель керування",detail:"Швидкі дії та стан центру"},
+        {key:"overview",label:"Lemvori Control Center",detail:"Стан сервера, ліцензія, модулі та пристрої"},
         {label:"ЦЕНТР"},
         {key:"center",label:"Профіль закладу",detail:"Тип закладу, підрозділ, основний напрямок і реквізити"},
         {key:"license",label:"Ліцензія",detail:"Активація, сервер та ліміти"},
         {key:"modules",label:"Модулі",detail:"Функції в межах ліцензії"},
         {label:"ПЕРСОНАЛ"},
         {key:"team",label:"Працівники",detail:"Облікові записи, ролі та статус"},
+        {key:"staff-availability",label:"Графіки й відпустки",detail:"Робочі години та періоди відсутності"},
+        {key:"shift-reports",label:"Звіти змін",detail:"Подані звіти працівників"},
         {key:"permissions",label:"Права доступу",detail:"Обмеження модулів у межах ролей"},
         {key:"services",label:"Напрямки роботи",detail:"Спеціалізації та послуги"},
         {key:"rooms",label:"Кабінети",detail:"Типи та місткість кабінетів"},
         {label:"РОБОЧІ ПРОЦЕСИ"},
         {key:"workflow",label:"Графік і записи",detail:"Робочі дні й правила запису"},
         {key:"access",label:"Доступ реєстратури",detail:"Дозвіл на робочу зміну"},
+        {key:"kiosks",label:"Lemvori Kiosk",detail:"Реєстрація й відкликання терміналів"},
         {key:"tv-displays",label:"Електронне табло",detail:"Телевізори та виклики"},
         {label:"ДОКУМЕНТИ"},
         {key:"forms",label:"Бланки й підписи",detail:"PDF-форми з полями для підписів"},
@@ -46,7 +50,8 @@ Item {
         {key:"templates",label:"Шаблони документів",detail:"Редаговані тексти для співробітників"},
         {label:"БЕЗПЕКА І СИСТЕМА"},
         {key:"updates",label:"Оновлення пристроїв",detail:"Пакети Android, Windows і Linux та стан телефонів"},
-        {key:"sessions",label:"Сеанси",detail:"Робочі пристрої"},
+        {key:"sessions",label:"Підключені пристрої",detail:"Сеанси робочих ПК і телефонів"},
+        {key:"service-state",label:"Режим сервера",detail:"Робочий режим і технічне обслуговування"},
         {key:"audit",label:"Журнал дій",detail:"Події та контроль змін"},
         {key:"database",label:"База й копії",detail:"PostgreSQL і резервні копії"}
     ]
@@ -104,7 +109,9 @@ Item {
         {key:"other", label:"Інший напрямок"}
     ]
     readonly property bool listEditable: ["team","rooms","services","tv-displays","templates"].includes(section)
-    readonly property bool detailsEditable: ["access","workflow","center"].includes(section)
+    readonly property bool addOnly: ["staff-availability","kiosks"].includes(section)
+    readonly property bool hasRows: listEditable || addOnly || ["permissions","sessions","audit"].includes(section)
+    readonly property bool detailsEditable: ["access","workflow","center","service-state"].includes(section)
     readonly property var currentSection: sections.find(item => item.key === section)
     readonly property var schema: ({
         team:[
@@ -118,6 +125,20 @@ Item {
             {key:"shift_archive_access", label:"Доступ до архіву консультацій за зміну", type:"check", role:"director", initial:false},
             {key:"password", label:"Пароль", type:"password"},
             {key:"active", label:"Обліковий запис активний", type:"check", initial:true, editOnly:true}
+        ],
+        "staff-availability":[
+            {key:"user_id", label:"Працівник", options:[{key:0,label:"Оберіть працівника"}].concat(
+                bridge.staffChoices.filter(person => person.active).map(person => ({key:person.id,label:person.name}))), initial:0},
+            {key:"kind", label:"Тип", options:[{key:"work",label:"Робочі години"},{key:"leave",label:"Відпустка"}], initial:"work"},
+            {key:"date_from", label:"Початкова дата (РРРР-ММ-ДД)", initial:today},
+            {key:"date_to", label:"Кінцева дата включно (РРРР-ММ-ДД)", initial:today},
+            {key:"time_from", label:"Робота з (ГГ:ХХ)", initial:"08:00", role:"work"},
+            {key:"time_to", label:"Робота до (ГГ:ХХ)", initial:"17:00", role:"work"}
+        ],
+        kiosks:[{key:"name",label:"Назва термінала"}],
+        "service-state":[
+            {key:"mode",label:"Режим",options:[{key:"ready",label:"Робочий"},{key:"maintenance",label:"Обслуговування"}]},
+            {key:"message",label:"Повідомлення працівникам"}
         ],
         rooms:[
             {key:"name", label:"Назва кабінету"}, {key:"code", label:"Номер"},
@@ -175,6 +196,7 @@ Item {
     PrintableFormsDialog { id:printableForms; bridge:root.bridge }
     function select(key) {
         if (key === "shift-reports") {root.openShiftReports();return}
+        if (key === "load") {root.openOperation("Навантаження");return}
         if (key === "updates") {updates.open();return}
         if (["license","modules","consent-policy"].includes(key)) {centerSettings.show(key);return}
         if (key === "forms") {printableForms.open();return}
@@ -187,7 +209,7 @@ Item {
     function edit(record) {
         form.recordId = Number(record.id || 0)
         form.values = Object.assign({}, record)
-        form.selectedRole = record.role || "reception"
+        form.selectedRole = section === "staff-availability" ? "work" : record.role || "reception"
         if (section === "access") {
             form.values.start_time = (record.starts_at || "").slice(11,16) || "08:00"
             form.values.enabled = record.enabled === undefined ? true : record.enabled
@@ -207,10 +229,17 @@ Item {
     }
 
     function sectionIcon(key) {
-        const icons={overview:"grid",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
+        const icons={overview:"grid",kiosks:"grid","staff-availability":"calendar","service-state":"server",load:"chart",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
         return icons[key] || "grid"
     }
     component Action: CareButton {}
+    Timer {
+        interval: 15000; repeat: true
+        running: root.visible && root.section === "kiosks" && root.bridge.authenticated
+        onTriggered: {
+            if (!root.bridge.working && !form.opened && !removeEntry.opened) root.bridge.loadAdminSection("kiosks")
+        }
+    }
 
     RowLayout {
         anchors.fill: parent; anchors.margins: 18; spacing: 18
@@ -260,7 +289,13 @@ Item {
                         Label { textFormat:Text.PlainText; text: root.currentSection.label; color: root.ink; font.pixelSize:root.width>940?30:26; font.bold:true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                         Label { textFormat:Text.PlainText; text: root.currentSection.detail; color: root.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     }
-                    Action { text: "+ Додати"; primary: true; visible: root.listEditable; enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0); onClicked: root.edit({}) }
+                    Action {
+                        text: root.section === "kiosks" ? "Підключити кіоск" : "+ Додати"
+                        primary: true; visible: root.listEditable || root.addOnly
+                        enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0) &&
+                            (root.section !== "staff-availability" || root.bridge.staffChoices.length > 0)
+                        onClicked: root.edit({})
+                    }
                     Action {
                         text: "Редагувати"; primary: true; visible: root.detailsEditable
                         enabled: !root.bridge.working && Object.keys(root.bridge.adminDetails).length > 0
@@ -310,13 +345,18 @@ Item {
                         Repeater {
                             model: [
                                 {key:"center",title:"Профіль закладу",info:"Назва, підрозділ і основний напрямок"},
-                                {key:"team",title:"Працівники",info:"Працівники, ролі та графіки"},
+                                {key:"team",title:"Працівники",info:"Облікові записи й ролі"},
+                                {key:"staff-availability",title:"Графіки й відпустки",info:"Робочі години та відсутність"},
+                                {key:"load",title:"Навантаження",info:"Прийоми та години роботи психологів"},
                                 {key:"workflow",title:"Графік прийомів",info:"Розклад, зміни та доступ реєстратури"},
                                 {key:"forms",title:"Документи та шаблони",info:"PDF-бланки, згоди, виписки"},
                                 {key:"license",title:"Ліцензія",info:"Активація, сервер та строк"},
                                 {key:"modules",title:"Модулі",info:"Набір функцій для центру"},
                                 {key:"shift-reports",title:"Звіти змін",info:"Підсумки роботи працівників"},
-                                {key:"database",title:"Безпека та бекапи",info:"Сеанси, журнал дій, резервні копії"}
+                                {key:"database",title:"База й резервні копії",info:"PostgreSQL, створення та відновлення копій"},
+                                {key:"sessions",title:"Підключені пристрої",info:"Стан і завершення активних сеансів"},
+                                {key:"kiosks",title:"Lemvori Kiosk",info:"Самостійна відмітка прибуття"},
+                                {key:"service-state",title:"Режим сервера",info:"Робота або технічне обслуговування"}
                             ]
                             delegate: Button {
                                 id: quickCard
@@ -375,7 +415,7 @@ Item {
                     }
                 }
                 ColumnLayout {
-                    visible: root.listEditable || root.section === "permissions" || root.section === "sessions" || root.section === "audit"
+                    visible: root.hasRows
                     Layout.fillWidth: true; spacing: 8
                     RowLayout {
                         Layout.fillWidth: true; spacing: 10
@@ -404,7 +444,7 @@ Item {
                     }
                 }
                 Label { textFormat:Text.PlainText;
-                    visible: (root.listEditable || root.section === "permissions" || root.section === "sessions" || root.section === "audit") &&
+                    visible: (root.hasRows) &&
                              root.filteredRows.length === 0 && !root.bridge.working
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                     text: root.searchText ? "За цим запитом нічого не знайдено." : "У цьому розділі поки немає записів."
@@ -430,7 +470,7 @@ Item {
                     text: "Напрямки — це послуги центру. Права доступу працівника задаються окремою роллю; спеціалізація не надає доступ до чужих медичних записів."
                 }
                 Repeater {
-                    model: root.listEditable || root.section === "permissions" || root.section === "sessions" || root.section === "audit" ? root.filteredRows : []
+                    model: root.hasRows ? root.filteredRows : []
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: row.implicitHeight + 22
@@ -448,6 +488,11 @@ Item {
                                 Label { textFormat:Text.PlainText;
                                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                                     text: {
+                                        if (root.section === "staff-availability") return [modelData.kind === "leave" ? "Відпустка" : "Робочі години",
+                                            modelData.date_from + " — " + modelData.date_to,
+                                            modelData.time_from ? modelData.time_from + "–" + modelData.time_to : ""].filter(Boolean).join(" · ")
+                                        if (root.section === "kiosks") return [modelData.revoked_at ? "Доступ відкликано" :
+                                            modelData.online ? "Онлайн" : "Офлайн", modelData.last_seen].filter(Boolean).join(" · ")
                                         if (root.section === "team") return [modelData.login, root.readable(root.roles,modelData.role), root.readable(root.positions,modelData.job_title), modelData.primary_service_name, modelData.active ? "Активний" : "Вимкнений"].filter(Boolean).join(" · ")
                                         if (root.section === "permissions") return [modelData.login, root.readable(root.roles,modelData.role), "Обмежено модулів: " + (modelData.blocked_modules || []).length].filter(Boolean).join(" · ")
                                         if (root.section === "rooms") return [modelData.code, root.readable(root.roomTypes,modelData.type), modelData.capacity + " місць", modelData.active ? "Доступний" : "Вимкнений"].filter(Boolean).join(" · ")
@@ -463,6 +508,16 @@ Item {
                                 visible: root.section === "permissions"
                                 enabled: !root.bridge.working && modelData.role !== "admin"
                                 onClicked: root.openPermissions(modelData)
+                            }
+                            Action {
+                                visible: root.addOnly && !modelData.revoked_at
+                                text: root.section === "kiosks" ? "Відкликати" : "Скасувати"
+                                enabled: !root.bridge.working
+                                onClicked: {
+                                    removeEntry.targetId = Number(modelData.id)
+                                    removeEntry.targetSection = root.section
+                                    removeEntry.open()
+                                }
                             }
                             Action { text: "Редагувати"; visible: root.listEditable; enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0); onClicked: root.edit(modelData) }
                             Action {
@@ -503,13 +558,46 @@ Item {
 
     Connections {
         target: root.bridge
-        function onStateChanged() { if (!root.bridge.authenticated) form.close() }
+        function onStateChanged() {
+            if (!root.bridge.authenticated) {
+                form.close()
+                terminalCredential.close()
+                removeEntry.close()
+            }
+        }
         function onOperationCompleted(operation) {
-            if (operation === "admin") form.close()
+            if (operation === "admin") {
+                form.close()
+                if (root.bridge.kioskCredential) terminalCredential.open()
+            }
             if (operation === "permissions") permissionsDialog.close()
         }
     }
 
+    Dialog {
+        id: terminalCredential
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(620, Overlay.overlay.width - 32)
+        title: "Підключити термінал"
+        modal: true
+        standardButtons: Dialog.Close
+        onClosed: root.bridge.clearKioskCredential()
+        contentItem: ColumnLayout {
+            Label { Layout.fillWidth:true; wrapMode:Text.WordWrap; text:"Відкрийте адресу на терміналі й введіть ключ." }
+            CareTextField { Layout.fillWidth:true; readOnly:true; selectByMouse:true; text:root.bridge.serverUrl + "/kiosk" }
+            CareTextField { Layout.fillWidth:true; readOnly:true; selectByMouse:true; text:root.bridge.kioskCredential }
+        }
+    }
+    Dialog {
+        id: removeEntry
+        property int targetId: 0
+        property string targetSection: ""
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        title: targetSection === "kiosks" ? "Відкликати доступ термінала?" : "Скасувати запис графіка?"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: root.bridge.removeAdminEntry(targetSection, targetId)
+    }
     Dialog {
         id: form
         property int recordId: 0
@@ -575,7 +663,7 @@ Item {
                                     readonly property var fieldValue: currentValue
                                     model: modelData.options; textRole: "label"; valueRole: "key"
                                     onActivated: function(index) {
-                                        if (modelData.key === "role") form.selectedRole = currentValue
+                                        if (modelData.key === "role" || modelData.key === "kind") form.selectedRole = currentValue
                                     }
                                     implicitHeight: 50
                                     leftPadding: 16; rightPadding: 38

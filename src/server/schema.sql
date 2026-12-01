@@ -938,3 +938,82 @@ CREATE TABLE IF NOT EXISTS shift_completion_reports (
   submitted_at TEXT,
   PRIMARY KEY(shift_date, report_round, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS staff_availability (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL CHECK(kind IN ('work','leave')),
+    date_from DATE NOT NULL,
+    date_to DATE NOT NULL,
+    time_from TEXT NOT NULL DEFAULT '',
+    time_to TEXT NOT NULL DEFAULT '',
+    cancelled_at TEXT NOT NULL DEFAULT '',
+    CHECK(date_from <= date_to),
+    CHECK((kind='leave' AND time_from='' AND time_to='') OR
+          (kind='work' AND time_from<>'' AND time_from<time_to))
+);
+CREATE INDEX IF NOT EXISTS staff_availability_active
+    ON staff_availability(user_id,date_from,date_to) WHERE cancelled_at='';
+
+CREATE TABLE IF NOT EXISTS patient_orders (
+    id BIGSERIAL PRIMARY KEY,
+    patient_id BIGINT NOT NULL REFERENCES patients(id),
+    author_id BIGINT NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    instructions TEXT NOT NULL,
+    due_date DATE,
+    status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','completed','cancelled')),
+    client_key TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created TEXT NOT NULL,
+    updated TEXT NOT NULL,
+    UNIQUE(patient_id,author_id,client_key)
+);
+CREATE INDEX IF NOT EXISTS patient_orders_by_patient ON patient_orders(patient_id,id DESC);
+
+CREATE TABLE IF NOT EXISTS patient_order_attachments (
+    id BIGSERIAL PRIMARY KEY,
+    order_id BIGINT NOT NULL REFERENCES patient_orders(id),
+    name TEXT NOT NULL,
+    media_type TEXT NOT NULL CHECK(media_type IN ('application/pdf','image/png','image/jpeg')),
+    contents TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    UNIQUE(order_id,name,fingerprint)
+);
+
+CREATE TABLE IF NOT EXISTS kiosk_devices (
+    id BIGSERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created TEXT NOT NULL,
+    last_seen TEXT NOT NULL DEFAULT '',
+    revoked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS kiosk_visit_codes (
+    appointment_id BIGINT NOT NULL,
+    patient_id BIGINT NOT NULL,
+    code_hash TEXT NOT NULL UNIQUE,
+    visit_start TEXT NOT NULL,
+    PRIMARY KEY(appointment_id,patient_id),
+    FOREIGN KEY(appointment_id,patient_id) REFERENCES attendees(appointment_id,patient_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS kiosk_daily_numbers (
+    day DATE PRIMARY KEY,
+    last_number INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kiosk_queue (
+    id BIGSERIAL PRIMARY KEY,
+    day DATE NOT NULL,
+    number INTEGER NOT NULL,
+    device_id BIGINT NOT NULL REFERENCES kiosk_devices(id),
+    client_key TEXT,
+    appointment_id BIGINT REFERENCES appointments(id) ON DELETE CASCADE,
+    patient_id BIGINT REFERENCES patients(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','called','done')),
+    destination TEXT NOT NULL DEFAULT '',
+    created TEXT NOT NULL,
+    called_at TEXT NOT NULL DEFAULT '',
+    UNIQUE(day,number),
+    UNIQUE(day,appointment_id,patient_id),
+    UNIQUE(day,device_id,client_key)
+);

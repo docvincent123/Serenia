@@ -27,6 +27,13 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/server/schema.sql" SOLVIA_SCHEMA)
 string(REPLACE "\n" "\n)SOLVIA\"\nR\"SOLVIA(" SOLVIA_SCHEMA "${SOLVIA_SCHEMA}")
 configure_file(src/server/schema.h.in generated/schema.h @ONLY)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  src/server/kiosk/index.html src/server/kiosk/style.css src/server/kiosk/app.js)
+file(READ src/server/kiosk/index.html LEMVORI_KIOSK_HTML)
+file(READ src/server/kiosk/style.css LEMVORI_KIOSK_CSS)
+file(READ src/server/kiosk/app.js LEMVORI_KIOSK_SCRIPT)
+configure_file(src/server/kiosk_assets.h.in generated/kiosk_assets.h @ONLY)
+
 add_executable(SolviaServer src/server/main.cpp)
 target_include_directories(SolviaServer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(SolviaServer PRIVATE

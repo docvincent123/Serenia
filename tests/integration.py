@@ -74,6 +74,131 @@ class Scenario(unittest.TestCase):
         self.assertTrue(current['open'])
         return self.api(login, 'POST', '/api/shift-completion',
                         dict(shift_date=current['shift_date'], report_round=current['report_round'], summary=summary))
+    def test_a00_kiosk_staff_availability_and_clinical_orders(self):
+        day = dt.date.today().isoformat()
+        tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
+        original_shift = self.api('admin', 'GET', '/api/shift-day')
+        workflow = self.api('admin', 'GET', '/api/settings/workflow')
+        ids = {}
+        def sql(statement):
+            return subprocess.check_output([
+                'psql', self.database, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', statement
+            ], text=True).strip()
+        self.api('admin', 'POST', '/api/reception-access', {'access_date': day, 'start_time': '00:00', 'enabled': True})
+        self.api('admin', 'PATCH', '/api/settings/workflow',
+                 {'opening_time': '00:00', 'closing_time': '23:59', 'working_days': '1234567'})
+        try:
+            psy = self.api('psychologist', 'GET', '/api/me')['id']
+            room = ids['room'] = self.api('admin', 'POST', '/api/rooms', {'name': 'Кабінет кіоску CI'})['id']
+            patient = ids['patient'] = self.api('admin', 'POST', '/api/patients', {
+                'name': 'Синтетична Пацієнтка Кіоску', 'phone': '+380000009812', 'dob': '1994-01-01',
+                'category': 'Інше', 'psychologist_id': psy,
+            })['id']
+
+            availability = '/api/admin/staff-availability'
+            leave = {'user_id': psy, 'kind': 'leave', 'date_from': tomorrow, 'date_to': tomorrow}
+            self.api('reception', 'GET', availability, status=403)
+            leave_id = ids['leave'] = self.api('admin', 'POST', availability, leave)['id']
+            self.api('admin', 'POST', availability, leave, status=409)
+            booking = {'psychologist_id': psy, 'room_id': room, 'patient_ids': [patient], 'kind': 'individual',
+                       'start': tomorrow + 'T10:00', 'end': tomorrow + 'T10:30'}
+            slots = f'/api/slots?date={tomorrow}&psychologist_id={psy}&room_id={room}&duration_minutes=30'
+            self.assertEqual(self.api('admin', 'GET', slots), [])
+            self.api('admin', 'POST', '/api/appointments', booking, status=409)
+            self.api('admin', 'DELETE', availability, {'id': leave_id})
+            self.assertIn('10:00', self.api('admin', 'GET', slots))
+            ids['work'] = self.api('admin', 'POST', availability, dict(leave, kind='work', time_from='12:00', time_to='15:00'))['id']
+            available = self.api('admin', 'GET', slots)
+            self.assertIn('12:00', available)
+            self.assertNotIn('10:00', available)
+            self.api('admin', 'POST', '/api/appointments', booking, status=409)
+
+            orders = f'/api/patients/{patient}/orders'
+            clinical = {'title': 'Синтетичне призначення', 'instructions': 'Закритий тестовий текст',
+                        'due_date': tomorrow, 'client_key': 'ci-kiosk-clinical-order'}
+            self.api('reception', 'GET', orders, status=403)
+            self.api('director', 'GET', orders, status=403)
+            order = ids['order'] = self.api('psychologist', 'POST', orders, clinical)['id']
+            self.assertEqual(self.api('psychologist', 'POST', orders, clinical)['id'], order)
+            self.api('psychologist', 'POST', orders, dict(clinical, instructions='changed'), status=409)
+            content = base64.b64encode(b'%PDF-1.4\nSynthetic content\n').decode()
+            upload = {'name': 'synthetic.pdf', 'media_type': 'application/pdf', 'contents': content}
+            attachments = f'{orders}/{order}/attachments'
+            self.api('psychologist', 'POST', attachments, dict(upload, contents='bm90LXBkZg=='), status=400)
+            attachment = ids['attachment'] = self.api('psychologist', 'POST', attachments, upload)['id']
+            self.assertEqual(self.api('psychologist', 'POST', attachments, upload)['id'], attachment)
+            self.assertEqual(self.api('admin', 'GET', f'{attachments}/{attachment}'), upload)
+            self.api('reception', 'GET', f'{attachments}/{attachment}', status=403)
+            self.api('psychologist', 'PATCH', f'{orders}/{order}', {'status': 'completed'})
+            order_row = self.api('admin', 'GET', orders)['items'][0]
+            self.assertEqual(order_row['status'], 'completed')
+            self.assertNotIn('contents', order_row['attachments'][0])
+
+            minute = min(1428, dt.datetime.now().hour * 60 + dt.datetime.now().minute)
+            clock = lambda value: f'{value // 60:02d}:{value % 60:02d}'
+            appointment = ids['appointment'] = self.api('admin', 'POST', '/api/appointments', dict(
+                booking, start=day + 'T' + clock(minute), end=day + 'T' + clock(minute + 30)))['id']
+            with urllib.request.urlopen(self.base + '/kiosk', timeout=15) as page:
+                self.assertIn('Lemvori Kiosk', page.read().decode())
+            with urllib.request.urlopen(self.base + '/kiosk/app.js', timeout=15) as script:
+                self.assertEqual(script.headers.get_content_type(), 'text/javascript')
+            kiosk_admin = '/api/admin/kiosks'
+            self.api('reception', 'POST', kiosk_admin, {'name': 'Кіоск CI'}, status=403)
+            paired = self.api('admin', 'POST', kiosk_admin, {'name': 'Кіоск CI'})
+            ids['kiosk'] = paired['id']
+            terminal = paired['token']
+            self.assertNotIn(terminal, json.dumps(self.api('admin', 'GET', kiosk_admin)))
+            self.assertEqual(self.call('GET', '/api/me', token=terminal)[0], 401)
+            self.assertEqual(self.call('GET', '/api/kiosk/board', token=self.tokens['admin'])[0], 401)
+            cursor = self.api('psychologist', 'GET', '/api/workflow-events')['cursor']
+            issue = f'/api/appointments/{appointment}/kiosk-code'
+            old = self.api('reception', 'POST', issue, {'patient_id': patient})['code']
+            code = self.api('reception', 'POST', issue, {'patient_id': patient})['code']
+            self.assertEqual(self.call('POST', '/api/kiosk/check-in', {'code': old}, terminal)[0], 404)
+            check_in = self.call('POST', '/api/kiosk/check-in', {'code': code}, terminal)
+            self.assertEqual(check_in[0], 200, check_in)
+            self.assertEqual(check_in, self.call('POST', '/api/kiosk/check-in', {'code': code}, terminal))
+            self.assertEqual(set(check_in[1]), {'ticket', 'status', 'destination'})
+            events = self.api('psychologist', 'GET', f'/api/workflow-events?after={cursor}')['events']
+            self.assertEqual([(e['kind'], e['appointment_id']) for e in events], [('patient.arrived', appointment)])
+            queue = '/api/kiosk-queue'
+            visit = self.api('reception', 'GET', queue)[0]
+            self.assertEqual(visit['patient_id'], patient)
+            self.api('reception', 'PATCH', queue, {'id': visit['id'], 'status': 'called'})
+            board = self.call('GET', '/api/kiosk/board', token=terminal)[1]
+            self.assertEqual(board['called'], [
+                {'ticket': check_in[1]['ticket'], 'status': 'called', 'destination': 'Кабінет кіоску CI'}
+            ])
+            walk_in = {'client_key': 'c' * 32}
+            walk = self.call('POST', '/api/kiosk/walk-in', walk_in, terminal)
+            self.assertEqual(walk[0], 200, walk)
+            self.assertEqual(walk, self.call('POST', '/api/kiosk/walk-in', walk_in, terminal))
+            self.assertNotEqual(walk[1]['ticket'], check_in[1]['ticket'])
+            walk_row = next(row for row in self.api('reception', 'GET', queue) if row['ticket'] == walk[1]['ticket'])
+            self.assertIsNone(walk_row['patient_id'])
+            self.api('reception', 'PATCH', queue, {'id': walk_row['id'], 'status': 'done'})
+            self.api('reception', 'PATCH', queue, {'id': walk_row['id'], 'status': 'done'})
+            self.api('admin', 'DELETE', kiosk_admin, {'id': paired['id']})
+            self.assertEqual(self.call('GET', '/api/kiosk/board', token=terminal)[0], 401)
+        finally:
+            if 'kiosk' in ids:
+                sql(f"DELETE FROM kiosk_queue WHERE device_id={ids['kiosk']}; DELETE FROM kiosk_devices WHERE id={ids['kiosk']}")
+            if 'appointment' in ids:
+                sql(f"DELETE FROM appointments WHERE id={ids['appointment']}")
+            if 'order' in ids:
+                sql(f"DELETE FROM patient_order_attachments WHERE order_id={ids['order']}; DELETE FROM patient_orders WHERE id={ids['order']}")
+            if 'patient' in ids:
+                sql(f"DELETE FROM patients WHERE id={ids['patient']}")
+            if 'room' in ids:
+                sql(f"DELETE FROM rooms WHERE id={ids['room']}")
+            for key in ('leave', 'work'):
+                if key in ids:
+                    sql(f"DELETE FROM staff_availability WHERE id={ids[key]}")
+            self.api('admin', 'PATCH', '/api/settings/workflow', {k: v for k, v in workflow.items() if k != 'id'})
+            if not original_shift.get('open'):
+                sql(f"DELETE FROM reception_access WHERE access_date='{day}'; "
+                    f"DELETE FROM shift_completion_reports WHERE shift_date='{day}'; DELETE FROM shift_days WHERE shift_date='{day}'")
+
     def test_a01_module_restrictions_are_server_enforced(self):
         """Explicit denies are enforced by API, with no cross-role grant."""
         original_shift=self.api('admin','GET','/api/shift-day')
