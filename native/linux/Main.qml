@@ -405,7 +405,7 @@ ApplicationWindow {
         }
         function onPersonalShiftChanged() {
             const shift = api.personalShift
-            if (api.authenticated && shift.due === true && Number(shift.id)>0 && root.promptedPersonalShift !== Number(shift.id) && !api.working) {
+            if (api.authenticated && shift.due === true && Number(shift.id)>0 && root.promptedPersonalShift !== Number(shift.id) && !api.working && !clinicianWorkspace.editing) {
                 root.promptedPersonalShift = Number(shift.id)
                 if (!closeShiftDialog.visible) closeShiftDialog.show(false)
             }

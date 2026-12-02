@@ -554,7 +554,15 @@ if(path=="/api/reception-access"){
 bool receptionWrite=path=="/api/kiosk-queue"||path=="/api/tv/call"||path=="/api/patients"||path.rfind("/api/patients/",0)==0||path=="/api/families"||path.rfind("/api/families/",0)==0||path=="/api/appointments"||path.rfind("/api/appointments/",0)==0||path=="/api/waiting-list"||path.rfind("/api/waiting-list/",0)==0||path=="/api/operations/handover"||path.rfind("/api/operations/handover/",0)==0;
 if(u["role"]=="reception"&&method!="GET"&&receptionWrite){
     auto access=db.query("SELECT access_date FROM reception_access WHERE access_date=? AND enabled=TRUE AND starts_at<=?",{now().substr(0,10),now().substr(0,16)});
-    check(!access.empty(),"Адміністратор має надати доступ реєстратурі на сьогодні",423);
+    // An administrator-assigned personal duty is also a time-bounded desktop
+    // authorization. An explicit daily restriction continues to take priority.
+    if(access.empty()){
+        const auto policy=db.query("SELECT enabled,starts_at FROM reception_access WHERE access_date=?",{now().substr(0,10)});
+        const auto scheduled=db.query("SELECT 1 FROM staff_personal_shifts p JOIN sessions s ON s.user_id=p.user_id "
+            "WHERE s.token=? AND s.platform='Desktop' AND p.user_id=? AND p.cancelled_at IS NULL AND p.completed_at IS NULL "
+            "AND p.starts_at<=? AND p.ends_at>? LIMIT 1",{token,u["id"],now(),now()});
+        check(policy.empty()&&!scheduled.empty(),"Немає дозволу на роботу реєстратури. Перевірте персональний графік або обмеження адміністратора.",423);
+    }
 }
 if(path=="/api/clinical/shift-archive"&&method=="GET"){
     check(centerModuleEnabled(db,"clinical",centerAccess(db)),"Клінічний модуль недоступний",403);

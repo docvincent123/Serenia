@@ -42,7 +42,7 @@ Dialog {
                 Layout.fillWidth: true; implicitHeight: 100; wrapMode: TextEdit.Wrap; placeholderText: "Підсумок роботи *"; readOnly: bridge.working }
             CareTextArea { id: incidents; visible: dialog.report.open === true; Layout.fillWidth: true; implicitHeight: 68; wrapMode: TextEdit.Wrap; placeholderText: "Службові події"; readOnly: bridge.working }
             CareTextArea { id: handover; visible: dialog.report.open === true; Layout.fillWidth: true; implicitHeight: 68; wrapMode: TextEdit.Wrap; placeholderText: "Що передати наступній зміні"; readOnly: bridge.working }
-            Label { visible: !!bridge.error; Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText; text: bridge.error; color: "#9A302D" }
+            Label { visible: dialog.report.open === true && !!bridge.error; Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText; text: bridge.error; color: "#9A302D" }
         }
     }
     footer: DialogButtonBox {
