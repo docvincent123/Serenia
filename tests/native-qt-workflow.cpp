@@ -99,6 +99,25 @@ int main(int argc, char **argv) {
     staff.reviewDischarge(9, 2, false, "Уточнити рекомендації");
     verify(waitFor([&] { return staff.notice().contains("Статус виписки оновлено"); }), "Director could not return a discharge");
 
+    ApiBridge reception(false, nullptr, "reception");
+    reception.verifySavedServer();
+    verify(waitFor([&] { return reception.connected(); }), "Reception edition center unavailable");
+    reception.login("director", "test");
+    verify(waitFor([&] { return reception.error().contains("лише реєстраторам"); }), "Reception accepted director");
+    verify(!reception.authenticated(), "Wrong-role reception session retained");
+    reception.login("admin", "test");
+    verify(waitFor([&] { return reception.error().contains("Lemvori Care Admin"); }), "Reception accepted admin");
+    reception.login("reception", "test");
+    verify(waitFor([&] { return reception.role() == "reception"; }), "Reception edition login failed");
+    verify(!reception.workspaceAllowed("devices"), "Reception has admin workspace");
+    reception.logout();
+    ApiBridge clinical(false, nullptr, "clinical");
+    clinical.verifySavedServer();
+    verify(waitFor([&] { return clinical.connected(); }), "Clinical edition center unavailable");
+    clinical.login("reception", "test");
+    verify(waitFor([&] { return clinical.error().contains("лише клінічним"); }), "Clinical accepted reception");
+    verify(!clinical.authenticated(), "Wrong-role clinical session retained");
+
     ApiBridge admin(true);
     admin.verifySavedServer();
     verify(waitFor([&] { return admin.connected(); }), "Saved center was not verified on restart");
@@ -168,6 +187,17 @@ int main(int argc, char **argv) {
     admin.downloadClientUpdate(QUrl::fromLocalFile(downloadPath));
     verify(waitFor([&] { return !admin.working(); }) && !admin.error().isEmpty(),"Hash mismatch accepted");
     { QFile f(downloadPath); verify(f.open(QIODevice::ReadOnly) && f.readAll()==package,"Rejected download overwrote existing file"); }
+
+    admin.loadShiftCompletion();
+    verify(waitFor([&]{return !admin.working() && admin.shiftCompletion().value("open").toBool();}),"Shift report did not load");
+    admin.setShift(false);
+    verify(waitFor([&]{return !admin.working() && admin.error().contains("звіт");}),"Server rejection must remain visible");
+    admin.submitShiftCompletion({{"summary","Synthetic shift summary"},{"incidents",""},{"handover",""}});
+    verify(waitFor([&]{return !admin.working() && !admin.shiftCompletion().value("own").toMap().value("submitted_at").toString().isEmpty();}),"Admin report not saved");
+    admin.setShift(false);
+    verify(waitFor([&]{return !admin.working() && !admin.shift().value("open").toBool() && admin.notice().contains("закрито");}),"Confirmed shift close did not update desktop");
+    admin.setShift(true);
+    verify(waitFor([&]{return !admin.working() && admin.shift().value("open").toBool();}),"Shift reopening failed");
 
     const auto profile = QUrl::fromLocalFile(config.filePath("test.solvia"));
     admin.exportProfile(profile, true);

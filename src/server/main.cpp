@@ -404,6 +404,8 @@ if(method!="GET"){
  check(centerModuleEnabled(db,module,centerAccess(db)),"Модуль вимкнено для цього центру або відсутній у ліцензії",403);
 }
 if(path=="/api/admin/staff-availability")return staffAvailability(db,u,r,b);
+if(path=="/api/admin/personal-shifts")return personalDutySchedule(db,u,r,b);
+if(path=="/api/personal-shift")return personalDuty(db,u,r,b,token);
 if(path=="/api/admin/kiosks")return kioskDevices(db,u,r,b);
 if(path=="/api/center/modules")return centerModules(db,u,method,b);
 if(path=="/api/consent-policy")return patientConsentPolicy(db,u,method,b);
@@ -552,7 +554,15 @@ if(path=="/api/reception-access"){
 bool receptionWrite=path=="/api/kiosk-queue"||path=="/api/tv/call"||path=="/api/patients"||path.rfind("/api/patients/",0)==0||path=="/api/families"||path.rfind("/api/families/",0)==0||path=="/api/appointments"||path.rfind("/api/appointments/",0)==0||path=="/api/waiting-list"||path.rfind("/api/waiting-list/",0)==0||path=="/api/operations/handover"||path.rfind("/api/operations/handover/",0)==0;
 if(u["role"]=="reception"&&method!="GET"&&receptionWrite){
     auto access=db.query("SELECT access_date FROM reception_access WHERE access_date=? AND enabled=TRUE AND starts_at<=?",{now().substr(0,10),now().substr(0,16)});
-    check(!access.empty(),"Адміністратор має надати доступ реєстратурі на сьогодні",423);
+    // An administrator-assigned personal duty is also a time-bounded desktop
+    // authorization. An explicit daily restriction continues to take priority.
+    if(access.empty()){
+        const auto policy=db.query("SELECT enabled,starts_at FROM reception_access WHERE access_date=?",{now().substr(0,10)});
+        const auto scheduled=db.query("SELECT 1 FROM staff_personal_shifts p JOIN sessions s ON s.user_id=p.user_id "
+            "WHERE s.token=? AND s.platform='Desktop' AND p.user_id=? AND p.cancelled_at IS NULL AND p.completed_at IS NULL "
+            "AND p.starts_at<=? AND p.ends_at>? LIMIT 1",{token,u["id"],now(),now()});
+        check(policy.empty()&&!scheduled.empty(),"Немає дозволу на роботу реєстратури. Перевірте персональний графік або обмеження адміністратора.",423);
+    }
 }
 if(path=="/api/clinical/shift-archive"&&method=="GET"){
     check(centerModuleEnabled(db,"clinical",centerAccess(db)),"Клінічний модуль недоступний",403);
@@ -967,7 +977,7 @@ server.Get("/kiosk/app.js",[](const auto&,auto&res){res.set_content(kioskScript,
 server.Get("/assessment",[](const auto&,auto&res){res.set_content(assessmentHtml,"text/html; charset=utf-8");});
 server.Get("/assessment.js",[](const auto&,auto&res){res.set_content(assessmentJs,"text/javascript; charset=utf-8");});
 server.Get("/assessment.css",[](const auto&,auto&res){res.set_content("body{font:18px system-ui;color:#173c34;background:#f3f5f1;margin:0}main{max-width:540px;margin:7vh auto;padding:40px;background:white;border-radius:24px}small{letter-spacing:3px}h1{font-size:38px}p{line-height:1.7;color:#63756f}label{display:block;margin:24px 0}select,button{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border:1px solid #c8d4cd;border-radius:10px;font:inherit}button{background:#195844;color:white;cursor:pointer}","text/css");});
-if(!uiDir.empty()&&std::filesystem::exists(std::filesystem::path(uiDir)/"index.html")){server.set_mount_point("/",uiDir);}
+if(!uiDir.empty()&&std::filesystem::is_regular_file(std::filesystem::path(uiDir)/"tv"/"index.html")){server.set_mount_point("/",uiDir);}
 std::cout<<"Lemvori Care API: "<<host<<":"<<port<<std::endl;if(!server.listen(host,port))throw std::runtime_error("Cannot start listener");}
 int main(int argc,char**argv){try{
 std::map<std::string,std::string> args;

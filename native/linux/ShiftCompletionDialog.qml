@@ -7,135 +7,54 @@ Dialog {
     objectName: "shift-completion-dialog"
     required property var bridge
     signal endPersonalShift()
-    property bool closeCenter: false
-    property bool finishAfterSave: false
-    property bool initialized: false
-    readonly property var report: bridge.shiftCompletion
-    readonly property var pending: report.pending || []
-    readonly property var own: report.own || ({})
-    readonly property bool saved: !!own.submitted_at && summary.text.trim() === own.summary
-        && incidents.text === own.incidents && handover.text === own.handover
-
-    title: closeCenter ? "Завершення зміни закладу" : "Звіт за зміну"
+    readonly property var report: bridge.personalShift
+    title: "Завершення моєї зміни"
     anchors.centerIn: Overlay.overlay
-    width: Math.min(650, Overlay.overlay.width - 36)
-    height: Math.min(565, Overlay.overlay.height - 28)
+    width: Math.min(620, Overlay.overlay.width - 36)
+    height: Math.min(520, Overlay.overlay.height - 28)
     modal: true
     closePolicy: bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
 
-    function show(center) {
-        closeCenter = center
-        finishAfterSave = false
-        initialized = false
-        summary.clear()
-        incidents.clear()
-        handover.clear()
+    function show(unused) {
+        summary.clear(); incidents.clear(); handover.clear()
         open()
-        bridge.loadShiftCompletion()
-    }
-
-    function save(finish) {
-        finishAfterSave = finish
-        bridge.submitShiftCompletion({summary:summary.text,incidents:incidents.text,handover:handover.text})
+        bridge.loadPersonalShift()
     }
 
     contentItem: ScrollView {
         id: scroll
-        contentWidth: availableWidth
-        clip: true
+        contentWidth: availableWidth; clip: true
         ColumnLayout {
-            width: scroll.availableWidth
-            spacing: 7
-            Label {
-                Layout.fillWidth: true; wrapMode: Text.WordWrap
-                text: bridge.working && !dialog.initialized ? "Завантажуємо поточну зміну…" :
-                      !dialog.report.open ? "Робоча зміна закрита." :
-                      dialog.report.shift_date + (dialog.own.submitted_at ? " · Звіт подано" : " · Звіт очікується")
-                color: "#43536A"
-            }
-            Label {
-                Layout.fillWidth: true; visible: dialog.report.open === true; wrapMode: Text.WordWrap
-                text: "Вкажіть підсумок, службові події та завдання наступній зміні. Уникайте персональних і медичних даних пацієнтів."
-                color: "#43536A"
-            }
-            CareTextArea {
-                id: summary
-                objectName: "shift-report-summary"
+            width: scroll.availableWidth; spacing: 10
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#43536A"
+                text: bridge.personalShiftLoading ? "Перевіряємо графік…" :
+                    bridge.personalShiftError ? bridge.personalShiftError :
+                    dialog.report.open === true ? String(dialog.report.starts_at || "").replace("T"," ") + " — " + String(dialog.report.ends_at || "").replace("T"," ") :
+                    dialog.report.upcoming && dialog.report.upcoming.starts_at ? "Наступна зміна: " + String(dialog.report.upcoming.starts_at).replace("T"," ") : "Персональну зміну ще не призначено. Зверніться до адміністратора." }
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.bold: true
                 visible: dialog.report.open === true
-                Layout.fillWidth: true; implicitHeight: 76; wrapMode: TextEdit.Wrap
-                placeholderText: "Підсумок роботи *"; readOnly: bridge.working
-            }
-            CareTextArea {
-                id: incidents; visible: dialog.report.open === true
-                Layout.fillWidth: true; implicitHeight: 63; wrapMode: TextEdit.Wrap
-                placeholderText: "Службові події"; readOnly: bridge.working
-            }
-            CareTextArea {
-                id: handover; visible: dialog.report.open === true
-                Layout.fillWidth: true; implicitHeight: 63; wrapMode: TextEdit.Wrap
-                placeholderText: "Що передати наступній зміні"; readOnly: bridge.working
-            }
-            Label {
-                visible: dialog.closeCenter && dialog.report.open === true
-                Layout.fillWidth: true; wrapMode: Text.WordWrap
-                text: dialog.pending.length ? "Очікуємо звіти (" + dialog.pending.length + ")" :
-                      "Звіти подані. Сервер перевірить прийоми та синхронізацію перед закриттям."
-                font.bold: dialog.pending.length > 0
-            }
-            Repeater {
-                model: dialog.closeCenter ? dialog.pending : []
-                delegate: Label {
-                    required property var modelData
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText; text: modelData.name; color: "#43536A"
-                }
-            }
-            Label {
-                visible: !!bridge.error || !!bridge.notice
-                Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                text: bridge.error || bridge.notice
-                color: bridge.error ? "#9A302D" : "#256540"
-            }
+                text: dialog.report.due === true ? "Час зміни завершився. Подайте звіт." : "Дострокове завершення зміни"
+                color: "#172437" }
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: dialog.report.open === true
+                text: "Вкажіть підсумок роботи та передачу наступній зміні. Заклад і колеги продовжать роботу. Не включайте приватні медичні дані."
+                color: "#43536A" }
+            CareTextArea { id: summary; objectName: "shift-report-summary"; visible: dialog.report.open === true
+                Layout.fillWidth: true; implicitHeight: 100; wrapMode: TextEdit.Wrap; placeholderText: "Підсумок роботи *"; readOnly: bridge.working }
+            CareTextArea { id: incidents; visible: dialog.report.open === true; Layout.fillWidth: true; implicitHeight: 68; wrapMode: TextEdit.Wrap; placeholderText: "Службові події"; readOnly: bridge.working }
+            CareTextArea { id: handover; visible: dialog.report.open === true; Layout.fillWidth: true; implicitHeight: 68; wrapMode: TextEdit.Wrap; placeholderText: "Що передати наступній зміні"; readOnly: bridge.working }
+            Label { visible: dialog.report.open === true && !!bridge.error; Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText; text: bridge.error; color: "#9A302D" }
         }
     }
-
     footer: DialogButtonBox {
-        CareButton { text: "Закрити"; enabled: !bridge.working; onClicked: dialog.close() }
-        CareButton {
-            text: "Поновити список"
-            visible: dialog.closeCenter; enabled: !bridge.working
-            onClicked: bridge.loadShiftCompletion()
-        }
-        CareButton {
-            text: "Подати звіт"; visible: dialog.report.open === true
-            objectName: "submit-shift-report"
-            enabled: dialog.initialized && !bridge.working && !!summary.text.trim()
-            onClicked: dialog.save(false)
-        }
-        CareButton {
-            text: dialog.closeCenter ? "Закрити зміну" : "Подати звіт і вийти"
+        CareButton { text: "Повернутися"; enabled: !bridge.working; onClicked: dialog.close() }
+        CareButton { text: "Перевірити стан"; enabled: !bridge.working && !bridge.personalShiftLoading; onClicked: bridge.loadPersonalShift() }
+        CareButton { objectName: "submit-shift-report"; text: "Подати звіт і завершити"; primary: true
             visible: dialog.report.open === true
-            primary: true
-            enabled: dialog.initialized && !bridge.working && (dialog.closeCenter
-                ? dialog.pending.length === 0 && dialog.saved : !!summary.text.trim())
-            onClicked: dialog.closeCenter ? bridge.setShift(false) : dialog.save(true)
-        }
+            enabled: !bridge.working && !bridge.personalShiftLoading && !!summary.text.trim()
+            onClicked: bridge.finishPersonalShift({summary:summary.text.trim(),incidents:incidents.text,handover:handover.text}) }
     }
-
-    Connections {
-        target: bridge
-        function onShiftCompletionChanged() {
-            if (!dialog.visible || dialog.initialized || !dialog.report.open) return
-            summary.text = dialog.own.summary || ""
-            incidents.text = dialog.own.incidents || ""
-            handover.text = dialog.own.handover || ""
-            dialog.initialized = true
-        }
-        function onOperationCompleted(name) {
-            if (!dialog.visible) return
-            if (name === "shift-report" && dialog.finishAfterSave) { dialog.close(); dialog.endPersonalShift() }
-            if (name === "shift") dialog.close()
-        }
-        function onStateChanged() { if (!bridge.authenticated) dialog.close() }
+    Connections { target: bridge
+        function onOperationCompleted(name) { if(name === "personal-shift") dialog.close() }
+        function onStateChanged() { if(!bridge.authenticated) dialog.close() }
     }
 }

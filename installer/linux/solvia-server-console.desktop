@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Lemvori Care Server Console
-Comment=Налаштування сервера, оновлення ПК і телефонів та сеанси пристроїв
-Exec=/usr/local/bin/solvia-server-app
-Icon=solvia-admin
-Terminal=false
-Categories=System;Utility;
-Keywords=Lemvori Care;сервер;оновлення;

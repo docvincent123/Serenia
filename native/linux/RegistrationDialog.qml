@@ -33,7 +33,12 @@ Dialog {
         return parts[0]>=1900 && d.getFullYear()===parts[0] &&
                d.getMonth()+1===parts[1] && d.getDate()===parts[2] && d<=new Date()
     }
-    readonly property bool dataReady: !!name.text.trim()&&phoneValid&&dateValid&&Number(psychologist.currentValue)>0
+    readonly property bool complaintsValid: {
+        let bytes = 0
+        for (const ch of complaints.text.trim()) { const n = ch.codePointAt(0); bytes += n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4 }
+        return bytes <= 1000
+    }
+    readonly property bool dataReady: !!name.text.trim()&&phoneValid&&dateValid&&complaintsValid&&Number(psychologist.currentValue)>0
     readonly property bool ready:{
         if(!dataReady||!Object.keys(bridge.consentPolicy).length)return false
         if(!requiresConsent)return true
@@ -46,6 +51,7 @@ Dialog {
             name: name.text.trim(), phone: phone.text.trim(), dob: birthDate,
             category: category.currentText, psychologist_id: Number(psychologist.currentValue),
             sex: sex.currentIndex > 0 ? sex.currentText : "",
+            referral_source_details: complaints.text.trim(),
             address: address.text.trim(), referral_source: referralSource.text.trim()
         }
     }
@@ -62,7 +68,7 @@ Dialog {
         }
     }
     onOpened:{scans=({});printedSnapshot="";bridge.loadCenterConfiguration()}
-    onClosed:{matchesDebounce.stop();bridge.findPatientMatches("","","");name.clear();phone.clear();dob.clear();sex.currentIndex=0;address.clear();referralSource.clear();scans=({});printedSnapshot="";printedFile=""}
+    onClosed:{matchesDebounce.stop();bridge.findPatientMatches("","","");name.clear();phone.clear();dob.clear();sex.currentIndex=0;address.clear();referralSource.clear();complaints.clear();scans=({});printedSnapshot="";printedFile=""}
     component Action: CareButton {}
     component Field:CareTextField { implicitHeight:48;leftPadding:14;rightPadding:14;selectByMouse:true;background:Rectangle{radius:12;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"} }
     contentItem:ScrollView {
@@ -75,6 +81,19 @@ Dialog {
             GridLayout {
                 Layout.fillWidth:true;columns:scroll.availableWidth>580?2:1
                 columnSpacing:14;rowSpacing:10
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1; Layout.minimumWidth: 0; Layout.alignment: Qt.AlignTop
+                    Label { text: "Стать"; font.bold: true; color: "#172437" }
+                    CareComboBox {
+                        id: sex
+                        objectName: "registration-sex"
+                        Accessible.name: "Стать пацієнта"
+                        Layout.fillWidth: true
+                        model: ["Не вказано", "Чоловіча", "Жіноча", "Інша"]
+                        currentIndex: 0
+                    }
+                }
                 ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:5
                     Label{text:"Телефон *";font.bold:true;color:"#172437"}
                     Field { id:phone;Layout.fillWidth:true;placeholderText:"+380…";Accessible.name:"Телефон"
@@ -111,16 +130,6 @@ Dialog {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Label { text: "Стать"; font.bold: true }
-                    CareComboBox {
-                        id: sex
-                        Layout.fillWidth: true
-                        model: ["Не вказано", "Жіноча", "Чоловіча", "Інша"]
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
                     Label { text: "Джерело звернення"; font.bold: true }
                     Field { id: referralSource; Layout.fillWidth: true; maximumLength: 120 }
                 }
@@ -130,6 +139,20 @@ Dialog {
                     Label { text: "Адреса"; font.bold: true }
                     Field { id: address; Layout.fillWidth: true; maximumLength: 300 }
                 }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 5
+                Label { text: "Скарги / причина звернення"; font.bold: true; color: "#172437" }
+                CareTextArea {
+                    id: complaints; objectName: "registration-complaints"
+                    Layout.fillWidth: true; implicitHeight: 92; wrapMode: TextEdit.Wrap
+                    placeholderText: "Коротко зі слів пацієнта, без встановлення діагнозу"
+                    Accessible.name: "Скарги пацієнта"
+                    readOnly: root.bridge.working
+                }
+                Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#43536A"; font.pixelSize: 11
+                    text: "Необов’язково. Зберігається в деталях звернення для уповноважених працівників, не в загальному реєстрі." }
+                Label { visible: !root.complaintsValid; text: "Скоротіть текст скарг — перевищено допустимий обсяг."; color: "#8C3632"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             }
             Label {visible:!root.bridge.bookingPsychologists.length
                 text:"Немає психологів, доступних для призначення. Перевірте графік зміни.";Layout.fillWidth:true

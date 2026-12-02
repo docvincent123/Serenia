@@ -1,35 +1,36 @@
 cmake_minimum_required(VERSION 3.22)
-project(SolviaNative VERSION 3.13.0 LANGUAGES CXX)
+project(LemvoriCareNative VERSION 3.13.0 LANGUAGES CXX)
+set(LEMVORI_BUILD_NUMBER 182050 CACHE STRING "Native desktop build number")
+set(LEMVORI_NATIVE_VERSION "${PROJECT_VERSION}+${LEMVORI_BUILD_NUMBER}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/lemvori-native-version.txt" "${LEMVORI_NATIVE_VERSION}\n")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 set(draft_sources ClinicalDraftStore.cpp ClinicalDraftStore.h)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Quick QuickControls2 Network PrintSupport)
-qt_add_executable(solvia-native
-    main.cpp
-    ApiBridge.h
-    ApiBridge.cpp
-    ${draft_sources}
-)
+add_library(lemvori-care-core STATIC ApiBridge.cpp ApiBridge.h ${draft_sources})
+target_link_libraries(lemvori-care-core PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::PrintSupport OpenSSL::Crypto)
 set(brand_png "${CMAKE_CURRENT_SOURCE_DIR}/brand.png")
+set_source_files_properties("${brand_png}" PROPERTIES QT_RESOURCE_ALIAS "brand.png")
 if(WIN32)
     enable_language(RC)
-    target_include_directories(solvia-native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_sources(solvia-native PRIVATE Brand.rc)
 endif()
-set_source_files_properties("${brand_png}" PROPERTIES QT_RESOURCE_ALIAS "brand.png")
-qt_add_resources(solvia-native "solvia_qml" PREFIX "/"
-    FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml ClinicianWorkspace.qml "${brand_png}"
-)
-target_link_libraries(solvia-native PRIVATE
-    Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::PrintSupport OpenSSL::Crypto
-)
-set_target_properties(solvia-native PROPERTIES
-    OUTPUT_NAME solvia-native
-    WIN32_EXECUTABLE TRUE
-)
-install(TARGETS solvia-native RUNTIME DESTINATION bin)
+function(add_care_edition target edition)
+    qt_add_executable(${target} main.cpp)
+    target_compile_definitions(${target} PRIVATE LEMVORI_EDITION=${edition} LEMVORI_NATIVE_VERSION="${LEMVORI_NATIVE_VERSION}")
+    target_link_libraries(${target} PRIVATE lemvori-care-core)
+    if(WIN32)
+        target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        target_sources(${target} PRIVATE Brand.rc)
+    endif()
+    qt_add_resources(${target} "lemvori_qml" PREFIX "/" FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml ClinicianWorkspace.qml "${brand_png}")
+    set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+    install(TARGETS ${target} RUNTIME DESTINATION bin)
+endfunction()
+add_care_edition(lemvori-care-admin 1)
+add_care_edition(lemvori-care-reception 2)
+add_care_edition(lemvori-care-clinical 3)
 
 include(CTest)
 if(BUILD_TESTING)

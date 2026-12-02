@@ -74,6 +74,39 @@ class Scenario(unittest.TestCase):
         self.assertTrue(current['open'])
         return self.api(login, 'POST', '/api/shift-completion',
                         dict(shift_date=current['shift_date'], report_round=current['report_round'], summary=summary))
+    def test_a01_personal_shift_preserves_center_and_other_sessions(self):
+        # Real PostgreSQL and HTTP; synthetic user, no clinical data.
+        previous = self.api('admin','GET','/api/shift-day')
+        staff_id = self.api('admin','POST','/api/users',{'name':'Synthetic duty worker','login':'ci-personal-duty','password':'fixture-duty-pass','role':'reception'})['id']
+        start = (dt.datetime.now()-dt.timedelta(hours=12)).strftime('%Y-%m-%dT%H:%M')
+        end = (dt.datetime.now()-dt.timedelta(minutes=2)).strftime('%Y-%m-%dT%H:%M')
+        future_end = (dt.datetime.now()+dt.timedelta(hours=12)).strftime('%Y-%m-%dT%H:%M')
+        try:
+            self.api('reception','GET','/api/admin/personal-shifts',status=403)
+            shift_id = self.api('admin','POST','/api/admin/personal-shifts',{'user_id':staff_id,'starts_at':start,'ends_at':end})['id']
+            self.api('admin','POST','/api/admin/personal-shifts',{'user_id':staff_id,'starts_at':start,'ends_at':future_end},status=409)
+            code,auth = self.call('POST','/api/login',{'login':'ci-personal-duty','password':'fixture-duty-pass','platform':'CI-personal-duty'})
+            self.assertEqual(code,200,auth)
+            token = auth['token']
+            code,state = self.call('GET','/api/personal-shift',token=token)
+            self.assertEqual(code,200,state)
+            self.assertEqual(state['id'],shift_id)
+            self.assertTrue(state['due'])
+            self.api('admin','POST','/api/personal-shift',{'id':shift_id,'summary':'Not my shift'},status=404)
+            code,_ = self.call('POST','/api/personal-shift',{'id':shift_id,'summary':' '},token)
+            self.assertIn(code,(400,422))
+            code,result = self.call('POST','/api/personal-shift',{'id':shift_id,'summary':'Synthetic completed duty','handover':'Next team'},token)
+            self.assertEqual(code,200,result)
+            self.assertTrue(result['completed'])
+            self.assertEqual(self.call('GET','/api/me',token=token)[0],401)
+            self.assertEqual(self.api('admin','GET','/api/shift-day')['open'],previous['open'])
+            self.assertEqual(self.call('GET','/api/me',token=self.tokens['reception'])[0],200)
+            report_day=start[:10]
+            history=self.api('admin','GET',f'/api/shift-completion/history?from={report_day}&to={report_day}')
+            self.assertTrue(any(row.get('summary')=='Synthetic completed duty' and row.get('user_id')==staff_id for row in history))
+        finally:
+            self.api('admin','PATCH',f'/api/users/{staff_id}',{'active':False})
+
     def test_a00_kiosk_staff_availability_and_clinical_orders(self):
         day = dt.date.today().isoformat()
         tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()

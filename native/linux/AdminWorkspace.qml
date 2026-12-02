@@ -34,6 +34,7 @@ Item {
         {key:"modules",label:"Модулі",detail:"Функції в межах ліцензії"},
         {label:"ПЕРСОНАЛ"},
         {key:"team",label:"Працівники",detail:"Облікові записи, ролі та статус"},
+        {key:"personal-shifts",label:"Персональні зміни",detail:"Дата й час початку та завершення чергування, у тому числі нічного"},
         {key:"staff-availability",label:"Графіки й відпустки",detail:"Робочі години та періоди відсутності"},
         {key:"shift-reports",label:"Звіти змін",detail:"Подані звіти працівників"},
         {key:"permissions",label:"Права доступу",detail:"Обмеження модулів у межах ролей"},
@@ -109,7 +110,7 @@ Item {
         {key:"other", label:"Інший напрямок"}
     ]
     readonly property bool listEditable: ["team","rooms","services","tv-displays","templates"].includes(section)
-    readonly property bool addOnly: ["staff-availability","kiosks"].includes(section)
+    readonly property bool addOnly: ["personal-shifts","staff-availability","kiosks"].includes(section)
     readonly property bool hasRows: listEditable || addOnly || ["permissions","sessions","audit"].includes(section)
     readonly property bool detailsEditable: ["access","workflow","center","service-state"].includes(section)
     readonly property var currentSection: sections.find(item => item.key === section)
@@ -125,6 +126,11 @@ Item {
             {key:"shift_archive_access", label:"Доступ до архіву консультацій за зміну", type:"check", role:"director", initial:false},
             {key:"password", label:"Пароль", type:"password"},
             {key:"active", label:"Обліковий запис активний", type:"check", initial:true, editOnly:true}
+        ],
+        "personal-shifts":[
+            {key:"user_id",label:"Працівник",options:[{key:0,label:"Оберіть працівника"}].concat(bridge.staffChoices.filter(person=>person.active).map(person=>({key:person.id,label:person.name}))),initial:0},
+            {key:"starts_at",label:"Початок (РРРР-ММ-ДДTГГ:ХХ)",initial:today+"T08:00"},
+            {key:"ends_at",label:"Кінець (РРРР-ММ-ДДTГГ:ХХ)",initial:today+"T20:00"}
         ],
         "staff-availability":[
             {key:"user_id", label:"Працівник", options:[{key:0,label:"Оберіть працівника"}].concat(
@@ -197,12 +203,13 @@ Item {
     function select(key) {
         if (key === "shift-reports") {root.openShiftReports();return}
         if (key === "load") {root.openOperation("Навантаження");return}
-        if (key === "updates") {updates.open();return}
-        if (["license","modules","consent-policy"].includes(key)) {centerSettings.show(key);return}
-        if (key === "forms") {printableForms.open();return}
+        if (key === "updates") {bridge.leaveAdminSection(); section="overview"; updates.open();return}
+        if (["license","modules","consent-policy"].includes(key)) {bridge.leaveAdminSection(); section="overview"; centerSettings.show(key);return}
+        if (key === "forms") {bridge.leaveAdminSection(); section="overview"; printableForms.open();return}
         searchText = ""
         section = key
-        if (key !== "database" && key !== "overview") bridge.loadAdminSection(key)
+        if (key === "database" || key === "overview") bridge.leaveAdminSection()
+        else bridge.loadAdminSection(key)
         if (key === "overview") bridge.loadCenterConfiguration()
     }
 
@@ -229,7 +236,7 @@ Item {
     }
 
     function sectionIcon(key) {
-        const icons={overview:"grid",kiosks:"grid","staff-availability":"calendar","service-state":"server",load:"chart",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
+        const icons={overview:"grid",kiosks:"grid","staff-availability":"calendar","personal-shifts":"calendar","service-state":"server",load:"chart",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
         return icons[key] || "grid"
     }
     component Action: CareButton {}
@@ -242,39 +249,7 @@ Item {
     }
 
     RowLayout {
-        anchors.fill: parent; anchors.margins: 18; spacing: 18
-        Rectangle {
-            Layout.fillHeight:true; Layout.preferredWidth:root.width<940?202:224
-            color:"#FFFFFF";border.color:"#E2E6ED";radius:11
-            ScrollView {
-                id: adminRail
-                anchors.fill: parent; anchors.margins: 8; clip: true
-                contentWidth: availableWidth
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ColumnLayout {
-                    width: adminRail.availableWidth; spacing: 3
-                    Repeater {
-                        model: root.sections
-                        delegate: ColumnLayout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Label { textFormat:Text.PlainText;
-                                visible: !modelData.key; text: modelData.label; color: root.muted
-                                font.pixelSize: 10; font.letterSpacing: 1
-                                Layout.topMargin: 9; Layout.bottomMargin: 3; Layout.leftMargin: 12
-                            }
-                            Action {
-                                visible: !!modelData.key; text:modelData.label;iconName:root.sectionIcon(modelData.key)
-                                Layout.fillWidth: true
-                                onRail: true; primary: root.section === modelData.key
-                                enabled: !root.bridge.working
-                                onClicked: root.select(modelData.key)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        anchors.fill: parent; anchors.margins: 22; spacing: 0
         ScrollView {
             id: adminContent
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
@@ -286,103 +261,98 @@ Item {
                     Layout.fillWidth: true
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 4
-                        Label { textFormat:Text.PlainText; text: root.currentSection.label; color: root.ink; font.pixelSize:root.width>940?30:26; font.bold:true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Label { textFormat:Text.PlainText; visible: root.section !== "overview"; text: root.currentSection.label; color: root.ink; font.pixelSize:18; font.bold:true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                         Label { textFormat:Text.PlainText; text: root.currentSection.detail; color: root.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     }
                     Action {
                         text: root.section === "kiosks" ? "Підключити кіоск" : "+ Додати"
                         primary: true; visible: root.listEditable || root.addOnly
                         enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0) &&
-                            (root.section !== "staff-availability" || root.bridge.staffChoices.length > 0)
+                            (!["staff-availability","personal-shifts"].includes(root.section) || root.bridge.staffChoices.length > 0)
                         onClicked: root.edit({})
                     }
                     Action {
                         text: "Редагувати"; primary: true; visible: root.detailsEditable
-                        enabled: !root.bridge.working && Object.keys(root.bridge.adminDetails).length > 0
+                        enabled: !root.bridge.working && !root.bridge.adminSectionLoading && !root.bridge.adminSectionError && Object.keys(root.bridge.adminDetails).length > 0
                                  && (root.section !== "center" || root.bridge.serviceChoices.length > 0)
                         onClicked: root.edit(root.bridge.adminDetails)
                     }
                 }
                 ColumnLayout {
-                    Layout.fillWidth: true; spacing: 13
+                    Layout.fillWidth: true; spacing: 14
                     visible: root.section === "overview"
-                    Rectangle {
-                        objectName: "admin-hero"
+                    GridLayout {
                         Layout.fillWidth: true
-                        implicitHeight: centerSummary.implicitHeight + 28
-                        radius: 11; color: "white"; border.color: "#E2E6ED"
-                        RowLayout {
-                            id: centerSummary
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                            anchors.margins: 14; spacing: 11
-                            Rectangle {
-                                Layout.preferredWidth: 42; Layout.preferredHeight: 42; radius: 10; color: "#F1F3F7"
-                                CareIcon { anchors.centerIn: parent; name: "building"; width: 22; height: 22 }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 3
-                                Label {
-                                    Layout.fillWidth: true; textFormat: Text.PlainText; elide: Text.ElideRight
-                                    text: root.bridge.centerConfiguration.center_name || "Lemvori Care"
-                                    color: root.ink; font.pixelSize: 19; font.bold: true
+                        columns: width >= 800 ? 4 : 2
+                        columnSpacing: 10; rowSpacing: 10
+                        Repeater {
+                            model: [
+                                {label:"Сервер",value:root.bridge.online ? "На зв’язку" : "Недоступний",icon:"server",tone:root.bridge.online ? "#EAF4EF" : "#F9EDED"},
+                                {label:"Робоча зміна",value:root.bridge.shift.open ? "Відкрита" : "Закрита",icon:"calendar",tone:"#F1F3F7"},
+                                {label:"Ліцензія",value:centerSettings.licenseStateText,icon:"shield",tone:"#F1F3F7"},
+                                {label:"Кабінети",value:String(root.bridge.rooms.length),icon:"door",tone:"#F1F3F7"}
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 78
+                                radius: 10; color: "white"; border.color: "#E2E6ED"
+                                RowLayout {
+                                    anchors.fill: parent; anchors.margins: 12; spacing: 9
+                                    Rectangle {
+                                        Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: 9; color: modelData.tone
+                                        CareIcon { anchors.centerIn: parent; name: modelData.icon; width: 19; height: 19 }
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 4
+                                        Label { Layout.fillWidth: true; text: modelData.label; color: root.muted; font.pixelSize: 11; elide: Text.ElideRight }
+                                        Label { Layout.fillWidth: true; text: modelData.value; color: root.ink; font.pixelSize: 15; font.bold: true; elide: Text.ElideRight; ToolTip.visible: statusHover.hovered && truncated; ToolTip.text: text; HoverHandler { id: statusHover } }
+                                    }
                                 }
-                                Label {
-                                    Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                                    text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") +
-                                          " · " + (root.bridge.shift.open ? "Зміна відкрита" : "Зміна закрита")
-                                    color: root.muted; font.pixelSize: 12
-                                }
-                            }
-                            Label {
-                                visible: centerSummary.width >= 510
-                                text: "Ліцензія: " + centerSettings.licenseStateText
-                                color: root.muted; font.pixelSize: 12
                             }
                         }
                     }
                     GridLayout {
-                        Layout.fillWidth: true; columns: width > 620 ? 2 : 1; columnSpacing: 12; rowSpacing: 12
-                        Repeater {
-                            model: [
-                                {key:"center",title:"Профіль закладу",info:"Назва, підрозділ і основний напрямок"},
-                                {key:"team",title:"Працівники",info:"Облікові записи й ролі"},
-                                {key:"staff-availability",title:"Графіки й відпустки",info:"Робочі години та відсутність"},
-                                {key:"load",title:"Навантаження",info:"Прийоми та години роботи психологів"},
-                                {key:"workflow",title:"Графік прийомів",info:"Розклад, зміни та доступ реєстратури"},
-                                {key:"forms",title:"Документи та шаблони",info:"PDF-бланки, згоди, виписки"},
-                                {key:"license",title:"Ліцензія",info:"Активація, сервер та строк"},
-                                {key:"modules",title:"Модулі",info:"Набір функцій для центру"},
-                                {key:"shift-reports",title:"Звіти змін",info:"Підсумки роботи працівників"},
-                                {key:"database",title:"База й резервні копії",info:"PostgreSQL, створення та відновлення копій"},
-                                {key:"sessions",title:"Підключені пристрої",info:"Стан і завершення активних сеансів"},
-                                {key:"kiosks",title:"Lemvori Kiosk",info:"Самостійна відмітка прибуття"},
-                                {key:"service-state",title:"Режим сервера",info:"Робота або технічне обслуговування"}
-                            ]
-                            delegate: Button {
-                                id: quickCard
-                                required property var modelData
-                                text: modelData.title
-                                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredHeight: 81
-                                padding: 12; hoverEnabled: true
-                                enabled: !root.bridge.working
-                                onClicked: root.select(modelData.key)
-                                background: Rectangle {
-                                    radius: 11; color: quickCard.hovered ? "#F5F7FB" : "white"
-                                    border.color: quickCard.visualFocus ? "#2454A6" : "#E2E6ED"
-                                    border.width: quickCard.visualFocus ? 2 : 1
-                                }
-                                contentItem: RowLayout {
-                                    spacing: 11
-                                    Rectangle {
-                                        Layout.preferredWidth: 37; Layout.preferredHeight: 37; radius: 9; color: "#F1F3F7"
-                                        CareIcon { anchors.centerIn: parent; name: root.sectionIcon(quickCard.modelData.key); width: 20; height: 20 }
+                        Layout.fillWidth: true; columns: width >= 640 ? 2 : 1
+                        columnSpacing: 12; rowSpacing: 12
+                        Rectangle {
+                            objectName: "admin-hero"
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            Layout.preferredWidth: 620; Layout.alignment: Qt.AlignTop
+                            implicitHeight: centerSummary.implicitHeight + 32
+                            radius: 11; color: "white"; border.color: "#D5DEE9"
+                            ColumnLayout {
+                                id: centerSummary
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                anchors.margins: 16; spacing: 12
+                                Label { text: "Стан закладу"; font.pixelSize: 17; font.bold: true; color: root.ink }
+                                Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: root.bridge.centerConfiguration.center_name || "Lemvori Care"; color: root.ink; font.pixelSize: 15; font.bold: true; wrapMode: Text.WordWrap }
+                                Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") + " · " + (root.bridge.shift.open ? "Зміна відкрита" : "Зміна закрита"); color: root.muted; wrapMode: Text.WordWrap }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#E3E7EE" }
+                                Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: "Ліцензія: " + centerSettings.licenseStateText; color: root.muted; wrapMode: Text.WordWrap }
+                                Action { text: "Переглянути профіль"; iconName: "building"; onClicked: root.select("center"); enabled: !root.bridge.working }
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 260
+                            Layout.alignment: Qt.AlignTop
+                            implicitHeight: quickActions.implicitHeight + 28
+                            radius: 11; color: "white"; border.color: "#D5DEE9"
+                            ColumnLayout {
+                                id: quickActions
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                anchors.margins: 14; spacing: 8
+                                Label { text: "Швидкі дії"; color: root.ink; font.bold: true; font.pixelSize: 17 }
+                                Repeater {
+                                    model: [{key:"team",label:"Працівники"},{key:"staff-availability",label:"Графіки й відпустки"},{key:"shift-reports",label:"Звіти змін"},{key:"database",label:"Резервні копії"}]
+                                    delegate: Action {
+                                        id: compactAction
+                                        required property var modelData
+                                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                                        text: modelData.label; iconName: root.sectionIcon(modelData.key); onRail: true
+                                        enabled: !root.bridge.working
+                                        onClicked: root.select(modelData.key)
+                                        background: Rectangle { radius: 7; color: compactAction.hovered ? "#E9EDF4" : "#F4F6F9"; border.color: compactAction.visualFocus ? "#2454A6" : "#E8EBF1" }
                                     }
-                                    ColumnLayout {
-                                        Layout.fillWidth:true;Layout.minimumWidth:0;spacing:5
-                                        Label{text:quickCard.modelData.title;color:root.ink;font.pixelSize:14;font.bold:true;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                                        Label{text:quickCard.modelData.info;color:root.muted;font.pixelSize:12;Layout.fillWidth:true;wrapMode:Text.WordWrap}
-                                    }
-                                    CareIcon{name:"chevron";Layout.preferredWidth:16;Layout.preferredHeight:18}
                                 }
                             }
                         }
@@ -393,8 +363,19 @@ Item {
                     text: root.bridge.error || root.bridge.notice
                     color: root.bridge.error ? "#8C3632" : root.muted
                 }
+                Rectangle {
+                    Layout.fillWidth: true; visible: !!root.bridge.adminSectionError
+                    implicitHeight: sectionErrorBox.implicitHeight + 24; radius: 10; color: "#FFF4F2"; border.color: "#EACDC7"
+                    ColumnLayout {
+                        id: sectionErrorBox; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 12; spacing: 6
+                        Label { text: "Не вдалося завантажити цей розділ"; font.bold: true; color: "#8C3632"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Label { textFormat: Text.PlainText; text: root.bridge.adminSectionError; color: "#8C3632"; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere }
+                        Label { text: "Якщо розділ недоступний, перевірте сумісність версій сервера та клієнта."; color: root.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Action { text: "Повторити"; enabled: !root.bridge.working && !root.bridge.adminSectionLoading; onClicked: root.bridge.loadAdminSection(root.section) }
+                    }
+                }
                 Label { textFormat:Text.PlainText;
-                    Layout.fillWidth: true; visible: root.detailsEditable && !Object.keys(root.bridge.adminDetails).length
+                    Layout.fillWidth: true; visible: root.bridge.adminSectionLoading && !root.bridge.adminSectionError
                     text: "Очікуємо дані сервера…"; color: root.muted
                 }
                 Repeater {
@@ -445,7 +426,7 @@ Item {
                 }
                 Label { textFormat:Text.PlainText;
                     visible: (root.hasRows) &&
-                             root.filteredRows.length === 0 && !root.bridge.working
+                             root.filteredRows.length === 0 && !root.bridge.working && !root.bridge.adminSectionLoading && !root.bridge.adminSectionError
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                     text: root.searchText ? "За цим запитом нічого не знайдено." : "У цьому розділі поки немає записів."
                 }
@@ -488,6 +469,7 @@ Item {
                                 Label { textFormat:Text.PlainText;
                                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                                     text: {
+                                        if (root.section === "personal-shifts") return [String(modelData.starts_at || "").replace("T"," "),String(modelData.ends_at || "").replace("T"," "),({planned:"Запланована",active:"На зміні",due:"Очікує звіту",completed:"Завершена"})[modelData.status] || ""].join(" · ")
                                         if (root.section === "staff-availability") return [modelData.kind === "leave" ? "Відпустка" : "Робочі години",
                                             modelData.date_from + " — " + modelData.date_to,
                                             modelData.time_from ? modelData.time_from + "–" + modelData.time_to : ""].filter(Boolean).join(" · ")
@@ -510,7 +492,7 @@ Item {
                                 onClicked: root.openPermissions(modelData)
                             }
                             Action {
-                                visible: root.addOnly && !modelData.revoked_at
+                                visible: root.addOnly && !modelData.revoked_at && (root.section !== "personal-shifts" || modelData.status === "planned")
                                 text: root.section === "kiosks" ? "Відкликати" : "Скасувати"
                                 enabled: !root.bridge.working
                                 onClicked: {

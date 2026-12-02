@@ -1,157 +1,32 @@
-name: SOLVIA • Desktop installer and PostgreSQL tests
+name: Lemvori Care PostgreSQL integration
 
 on:
   push:
-    branches: [main, feature/rehab-center-readiness]
+    branches: [main]
+    paths:
+      - 'src/server/**'
+      - 'CMakeLists.txt'
+      - 'vcpkg.json'
+      - 'tests/integration.py'
+      - 'tests/center-license.*'
+      - '.github/workflows/build.yml'
   pull_request:
+    paths:
+      - 'src/server/**'
+      - 'CMakeLists.txt'
+      - 'vcpkg.json'
+      - 'tests/integration.py'
+      - 'tests/center-license.*'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
 
-concurrency:
-  group: solvia-desktop-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 40
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - name: Validate installer PowerShell
-        shell: powershell
-        run: |
-          $failed = $false
-          Get-ChildItem installer/*.ps1 | ForEach-Object {
-            $file = $_
-            $tokens = $null
-            $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
-            if ($errors.Count -gt 0) {
-              $failed = $true
-              $errors | ForEach-Object {
-                Write-Host ("{0}:{1}:{2} {3}" -f $file.Name, $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message)
-              }
-            }
-          }
-          if ($failed) { throw "Installer PowerShell syntax validation failed" }
-
-      - name: Install React dependencies
-        shell: pwsh
-        working-directory: frontend
-        run: npm ci --no-audit --no-fund
-
-      - name: Check connection address validation
-        run: |
-          node tests/pc-updates.mjs
-          node tests/connection.mjs
-          node tests/auth-session.mjs
-          node tests/drafts.mjs
-          node tests/shift-workspace.mjs
-          node tests/backup-status.mjs
-          node tests/booking.mjs
-          node tests/request.mjs
-
-      - name: Build React interface
-        shell: pwsh
-        working-directory: frontend
-        run: |
-          npm run build
-          if (!(Test-Path dist/index.html)) { throw 'React build did not produce index.html' }
-
-      - uses: actions/cache/restore@v6
-        with:
-          path: C:/Users/runneradmin/AppData/Local/vcpkg/archives
-          key: solvia-vcpkg-postgres-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*') }}
-
-      - name: Configure C++20 server and WebView2 shell
-        shell: pwsh
-        run: cmake -S . -B build -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-solvia -DVCPKG_OVERLAY_TRIPLETS="${{ github.workspace }}/cmake/triplets" -DBUILD_TESTING=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-
-      - uses: actions/cache/save@v6
-        with:
-          path: C:/Users/runneradmin/AppData/Local/vcpkg/archives
-          key: solvia-vcpkg-postgres-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*') }}
-
-      - name: Build native executables
-        run: cmake --build build --config Release --parallel 1
-
-      - name: Verify Windows PostgreSQL initialization and Unicode
-        timeout-minutes: 4
-        shell: powershell
-        run: ./tests/windows-bootstrap.ps1
-
-      - name: Stage React UI beside desktop executable
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force build/Release/ui | Out-Null
-          Copy-Item frontend/dist/* build/Release/ui/ -Recurse -Force
-
-      - name: Smoke-test WebView2 desktop shell
-        shell: pwsh
-        run: ./tests/windows-ui.ps1 -BuildDir build/Release
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: SOLVIA-react-UI-check
-          path: out/ui/
-          if-no-files-found: ignore
-
-      - name: Package portable application
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force out/SOLVIA | Out-Null
-          Copy-Item build/Release/Solvia.exe,build/Release/SolviaServer.exe,build/Release/SolviaServerConsole.exe out/SOLVIA/
-          Copy-Item build/Release/ui out/SOLVIA/ -Recurse
-          Copy-Item README.md out/SOLVIA/
-          Copy-Item docs out/SOLVIA/ -Recurse
-          Copy-Item installer out/SOLVIA/ -Recurse
-          New-Item -ItemType Directory -Force out/SOLVIA/licenses | Out-Null
-          Get-ChildItem build/vcpkg_installed/x64-windows-solvia/share -Filter copyright -Recurse | ForEach-Object {
-            Copy-Item $_.FullName ("out/SOLVIA/licenses/" + $_.Directory.Name + ".txt")
-          }
-
-      - name: Build Windows installer EXE
-        shell: pwsh
-        run: |
-          choco install innosetup --no-progress -y
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
-          & $iscc installer/SOLVIA.iss
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed' }
-
-      - name: Install and open Windows client without local server
-        shell: powershell
-        timeout-minutes: 3
-        run: ./tests/windows-client-install.ps1 -Setup out/installer/Lemvori-Care-Setup-3.1.2-Windows-x64.exe
-
-      - name: Install and open separate Server Console without local server
-        shell: pwsh
-        run: ./tests/windows-client-install.ps1 -Setup out/installer/Lemvori-Care-Setup-3.1.2-Windows-x64.exe -Component console
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Lemvori-Care-3.1.2-Windows-x64-portable
-          path: out/SOLVIA/
-          retention-days: 14
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Lemvori-Care-3.1.2-Setup-EXE
-          path: out/installer/*.exe
-          if-no-files-found: error
-          retention-days: 14
-
   postgres-tests:
+    # Personal desktop duties require real PostgreSQL integration tests.
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -170,9 +45,9 @@ jobs:
           --health-retries 20
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
@@ -191,115 +66,9 @@ jobs:
         run: cmake -S . -B build-server -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=/tmp/vcpkg/scripts/buildsystems/vcpkg.cmake -DBUILD_TESTING=ON
 
       - name: Build server
-        run: cmake --build build-server --target SolviaServer SolviaLicenseTests --parallel 2
+        run: cmake --build build-server --target lemvori-care-api lemvori-care-license-tests --parallel 2
 
       - name: Run PostgreSQL privacy and workflow tests
         env:
           SOLVIA_TEST_DATABASE_URL: postgresql://postgres:solvia_test_password@127.0.0.1:5432/solvia_test
         run: ctest --test-dir build-server --output-on-failure
-
-
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-
-      - name: Build Linux client interface
-        run: |
-          npm --prefix frontend ci --no-audit --no-fund
-          npm --prefix frontend run build
-          node tests/pc-updates.mjs
-          node tests/connection.mjs
-          python3 tests/network-address.py
-          node tests/auth-session.mjs
-          node tests/drafts.mjs
-          node tests/backup-status.mjs
-          node tests/booking.mjs
-          node tests/request.mjs
-
-      - name: Stage Linux server installer
-        run: |
-          mkdir -p out/SOLVIA-Linux/ui out/SOLVIA-Linux/licenses
-          cp build-server/SolviaServer out/SOLVIA-Linux/
-          cp -r frontend/dist/. out/SOLVIA-Linux/ui/
-          find installer/linux -maxdepth 1 -type f -exec cp {} out/SOLVIA-Linux/ \;
-          cp docs/LINUX.md out/SOLVIA-Linux/
-          mkdir -p out/SOLVIA-Linux/security
-          cp deployment/create-encrypted-storage.sh tools/check-encrypted-storage.py docs/LEMVORI-CONTROL.md deployment/README.md out/SOLVIA-Linux/security/
-          version=$(sed -n 's/^project(Solvia VERSION \([^ ]*\).*/\1/p' CMakeLists.txt)
-          test -n "$version"
-          printf '%s\n' "$version" > out/SOLVIA-Linux/VERSION
-          find build-server/vcpkg_installed/x64-linux/share -name copyright -exec sh -c 'cp "$1" "out/SOLVIA-Linux/licenses/$(basename "$(dirname "$1")").txt"' _ {} \;
-          chmod +x out/SOLVIA-Linux/*.sh out/SOLVIA-Linux/solvia-admin out/SOLVIA-Linux/solvia-admin-app out/SOLVIA-Linux/solvia-updater out/SOLVIA-Linux/solvia-server-control
-          bash -n out/SOLVIA-Linux/install.sh out/SOLVIA-Linux/solvia-admin out/SOLVIA-Linux/solvia-admin-app out/SOLVIA-Linux/solvia-updater
-          cd out/SOLVIA-Linux
-          find . -type f ! -name SHA256SUMS ! -name LINUX.md -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
-
-      - name: Verify Linux install, HTTPS, backup, restore and upgrade
-        timeout-minutes: 8
-        run: bash tests/linux-install.sh out/SOLVIA-Linux
-
-      - name: Verify native Linux window and server controller
-        timeout-minutes: 3
-        run: |
-          sudo apt-get install -y xvfb dbus-x11
-          python3 tests/linux-client.py
-          bash tests/linux-server-control.sh
-          timeout 70s xvfb-run -a dbus-run-session -- /usr/bin/python3 tests/linux-native-ui.py
-
-      - name: Linux diagnostics
-        if: failure()
-        run: |
-          sudo journalctl -u solvia -u solvia-http -u solvia-network -u solvia-network-refresh -u postgresql@16-solvia -n 100 --no-pager || true
-          sudo pg_lsclusters || true
-
-      - name: Archive Linux package
-        run: tar -C out -czf out/Lemvori-Care-3.1.2-Linux-x64.tar.gz SOLVIA-Linux
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Lemvori-Care-3.1.2-Linux-x64-installer
-          path: out/Lemvori-Care-3.1.2-Linux-x64.tar.gz
-          if-no-files-found: error
-          retention-days: 14
-
-  design-regression:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-      - run: npm --prefix frontend ci --no-audit --no-fund
-      - run: npm --prefix frontend run build
-      - name: Install browser test runtime
-        run: |
-          npm install --prefix /tmp/solvia-browser-tests --no-save playwright@1.62.1
-          /tmp/solvia-browser-tests/node_modules/.bin/playwright install --with-deps chromium
-      - name: Test rendered UI and capture synthetic-data previews
-        env:
-          SOLVIA_PLAYWRIGHT_MODULE: /tmp/solvia-browser-tests/node_modules/playwright
-        run: |
-          node tests/tv-display.mjs
-          node tests/tv-display-ui.mjs
-          node tests/pc-updates-ui.mjs
-          node tests/offline-login.mjs
-          node tests/ui-regression.mjs
-          node tests/login-studio.mjs
-          node tests/motion-workspace.mjs
-          node tests/document-photo-ui.cjs
-          node tests/reception-booking.mjs
-          node tests/calendar-reliability.mjs
-          node tests/patient-care-ui.mjs
-          node tests/rehab-reliability.mjs
-          node tests/desktop-system.mjs
-          node tests/device-recovery.mjs
-          node tests/account-waiting.mjs
-          node tests/performance.mjs
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: SOLVIA-design-previews
-          path: out/design/
-          if-no-files-found: ignore

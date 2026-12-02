@@ -78,9 +78,11 @@ class Center(BaseHTTPRequestHandler):
             return self.respond([{"id":6,"patient_id":19,"psychologist_id":7,"patient":"Пацієнт із листа","phone":"+380990000111",
                                   "date_from":"2026-11-29","date_to":"2026-11-29","time_from":"09:00","time_to":"18:00",
                                   "version":3,"status":"waiting"}])
+        if path == "/api/personal-shift":
+            return self.respond({"id":81,"open":True,"due":False,"starts_at":"2026-11-11T08:00","ends_at":"2026-11-11T20:00"})
         if path == "/api/shift-completion":
             own = getattr(self.server,"shift_report",{}).get(role,{})
-            return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
+            return self.respond({"open":getattr(self.server,"shift_open",True),"shift_date":"2026-11-11","report_round":1,"own":own,"pending":[]})
         responses = {
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
@@ -94,7 +96,8 @@ class Center(BaseHTTPRequestHandler):
             "/api/consent-policy": {"required":True,"revision":1,"templates":[{"document_type":kind,"title":kind,"content":"Synthetic approved consent text for native workflow checks.","version":1,"required":True} for kind in ["informed_consent","data_processing"]]},
             "/api/center/modules": {"license":{"status":"active" if getattr(self.server,"license_active",False) else "unmanaged","write_allowed":True,"server_id":SERVER_ID},"modules":[{"id":"patients","name":"Картки","version":"1.0.0","core":True,"enabled":True,"licensed":True,"depends":[]}]},
             "/api/operations/handover": [{"id":5,"summary":"Завдання наступній зміні","state":"open","priority":"important","created_by":"Реєстратор","shift_date":"2026-11-11"}],
-            "/api/shift-day": {"open":True,"shift_date":"2026-11-11"},
+            "/api/shift-day": {"open":getattr(self.server,"shift_open",True),"shift_date":"2026-11-11"},
+            "/api/shift-readiness": {"ready":True,"unfinished":[],"devices":[],"unknown_psychologists":[]},
             "/api/shift-completion/history": [],
             "/api/patient-directory": {"items":[{"id":19,"name":"Тестовий пацієнт","patient_no":"0019","psychologist_id":7,"status":"active"}],"total":1},
             "/api/supervisions": [{"id":8,"psychologist":"Тестовий психолог","psychologist_id":7,"scheduled_at":"2026-11-11T12:00","duration_minutes":60,"status":"scheduled","topic":"Підтримка команди"}],
@@ -164,6 +167,10 @@ class Center(BaseHTTPRequestHandler):
         if self.path == "/api/login":
             return self.respond({"token": body["login"]})
         self.requests.append((self.path, body))
+        if self.path == "/api/personal-shift":
+            if body.get("id") != 81 or not body.get("summary"):
+                return self.respond({"error":"Invalid personal shift"},422)
+            return self.respond({"id":81,"completed":True,"open":False})
         if self.path == "/api/shift-completion":
             role = self.headers.get("Authorization", "").removeprefix("Bearer ")
             if body.get("report_round") != 1 or body.get("shift_date") != "2026-11-11" or not body.get("summary"):
@@ -173,6 +180,11 @@ class Center(BaseHTTPRequestHandler):
                 self.server.shift_report = {}
             self.server.shift_report[role] = own
             return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
+        if self.path == "/api/shift-day":
+            if body.get("action") == "close" and not getattr(self.server,"shift_report",{}).get("admin"):
+                return self.respond({"error":"Подайте свій звіт перед закриттям зміни."},409)
+            self.server.shift_open = body.get("action") == "open"
+            return self.respond({"open":self.server.shift_open,"shift_date":"2026-11-11","backup_queued":not self.server.shift_open})
         if self.path == "/api/consultations":
             receipt = getattr(self.server, "consultation_receipt", None)
             if receipt is None:
@@ -228,6 +240,8 @@ with tempfile.TemporaryDirectory() as temporary:
             worker.join()
 
 if "--ui" in sys.argv[2:]:
+    registration = next(body for path, body in Center.requests if path == "/api/patients" and body.get("name") == "Synthetic consent patient")
+    assert registration["sex"] == "Жіноча" and registration["referral_source_details"] == "Synthetic patient complaint", registration
     profile_updates = [body for path, body in Center.requests if path == "/api/settings/center"]
     assert profile_updates == [{"facility_type":"hospital","department_name":"Відділення психології","primary_service_code":"psychology"}], profile_updates
     intake = next(body for path, body in Center.requests if path == "/api/patients/19/requests")

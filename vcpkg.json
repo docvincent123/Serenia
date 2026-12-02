@@ -1,6 +1,6 @@
 {
-  "name": "solvia",
-  "version-string": "2.0.0",
+  "name": "lemvori-care",
+  "version-string": "3.13.0",
   "dependencies": [
     "nlohmann-json",
     {
@@ -10,11 +10,6 @@
       ]
     },
     "openssl",
-    {
-      "name": "webview2",
-      "platform": "windows"
-    },
     "libpq"
   ]
 }
-

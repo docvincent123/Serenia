@@ -102,7 +102,66 @@ ApplicationWindow {
         if (["Психологи","Супервізії","Навантаження","Звіти","Звіти змін"].includes(page)) return "КОМАНДА"
         return "КОМУНІКАЦІЇ ТА СИСТЕМА"
     }
+    property string adminExpandedGroup: ""
+    readonly property var adminGroups: ({
+        center: [
+            {key:"center",label:"Профіль закладу"},
+            {key:"rooms",label:"Кабінети"},
+            {key:"services",label:"Напрямки роботи"},
+            {key:"workflow",label:"Правила запису"}
+        ],
+        staff: [
+            {key:"team",label:"Працівники"},
+            {key:"personal-shifts",label:"Персональні зміни"},
+            {key:"staff-availability",label:"Графіки й відпустки"},
+            {key:"permissions",label:"Права доступу"},
+            {key:"access",label:"Доступ реєстратури"}
+        ],
+        documents: [
+            {key:"forms",label:"Бланки й підписи"},
+            {key:"consent-policy",label:"Згоди пацієнтів"},
+            {key:"templates",label:"Шаблони"}
+        ],
+        devices: [
+            {key:"sessions",label:"Пристрої та сеанси"},
+            {key:"kiosks",label:"Lemvori Kiosk"},
+            {key:"tv-displays",label:"Електронне табло"},
+            {key:"updates",label:"Оновлення пристроїв"}
+        ],
+        system: [
+            {key:"license",label:"Ліцензія"},
+            {key:"modules",label:"Модулі"},
+            {key:"database",label:"База й копії"},
+            {key:"audit",label:"Журнал дій"},
+            {key:"service-state",label:"Режим сервера"}
+        ],
+        operations: []
+    })
     readonly property var navigation: {
+        if (api.role === "admin" && api.adminEdition) {
+            const items = [
+                {key:"overview",label:"Lemvori Control Center"},
+                {key:"shift-reports",label:"Звіти змін"}
+            ]
+            const groups = [
+                {key:"center",label:"Заклад",icon:"building"},
+                {key:"staff",label:"Персонал",icon:"people"},
+                {key:"documents",label:"Документи",icon:"file"},
+                {key:"devices",label:"Пристрої",icon:"server"},
+                {key:"system",label:"Система",icon:"settings"},
+                {key:"operations",label:"Операційний нагляд",icon:"grid"}
+            ]
+            groups.forEach(function(group) {
+                items.push({key:"group:"+group.key,label:group.label,icon:group.icon})
+                if (root.adminExpandedGroup !== group.key) return
+                root.adminGroups[group.key].forEach(item => items.push(Object.assign({},item,{nested:true})))
+                if (group.key === "operations") {
+                    const operations = ["Головна","Навантаження","Звіти","Пацієнти","Архів","Архів зміни","Виписки","Телефони","Синхронізація","Сервер"]
+                    operations.filter(p => root.pageAllowed(p)).forEach(p => items.push({page:p,label:p === "Головна" ? "Операційний огляд" : p,nested:true}))
+                }
+            })
+            return items
+        }
         const pages = api.role === "director"
             ? ["Головна","Психологи","Навантаження","Супервізії","Виписки","Архів зміни","Звіти змін","Повідомлення"]
             : api.role === "reception"
@@ -120,11 +179,12 @@ ApplicationWindow {
         })
         return groups
     }
-    title: (api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care") + (api.authenticated ? " · " + centerName : "")
+    title: api.editionName + (api.authenticated ? " · " + centerName : "")
     color: "#F8F9FB"
     font.pixelSize: 14
     property string page: "Головна"
     property bool homeOpened: false
+    property int promptedPersonalShift: 0
     readonly property bool receptionToday: api.role === "reception" && (page === "Головна" || page === "Прийоми")
     readonly property bool todayWorkspace: receptionToday || page === "Прийоми"
     property var cancelledVisit: ({})
@@ -157,7 +217,7 @@ ApplicationWindow {
         return counts
     }
     property var visitMenuRow: ({})
-    readonly property string pageTitle: page === "Головна" ? (api.role === "reception" ? "Реєстратура" :
+    readonly property string pageTitle: page === "Адміністрування" && api.adminEdition ? (adminWorkspace.section === "overview" ? "Адміністрування" : adminWorkspace.currentSection.label) : page === "Головна" ? (api.role === "reception" ? "Реєстратура" :
         clinician ? "Мої прийоми" : api.role === "director" ? "Медичний нагляд" : "Огляд закладу") :
         page === "Календар" && registeringStaff ? "Записи на прийом" :
         page === "Психологи" && registeringStaff ? "Команда на зміні" : page
@@ -237,11 +297,19 @@ ApplicationWindow {
         const module = lookup[next]
         return !module || api.moduleEnabled(module)
     }
+    function showAdminSection(key) {
+        if (!api.adminEdition || api.role !== "admin") return
+        if (key.indexOf("group:") === 0) { const group = key.slice(6); root.adminExpandedGroup = root.adminExpandedGroup === group ? "" : group; return }
+        if (key === "shift-reports") { root.showPage("Звіти змін"); return }
+        root.page = "Адміністрування"
+        adminWorkspace.select(key)
+    }
     function showPage(next) {
         if (!pageAllowed(next)) return
+        if (api.adminEdition && api.role === "admin" && next !== "Адміністрування" && page === "Адміністрування") api.leaveAdminSection()
         page = next
         if (operationPages[next]) { operations.section = operationPages[next]; operations.load() }
-        if (next === "Адміністрування") api.loadAdminSection(adminWorkspace.section)
+        if (next === "Адміністрування") adminWorkspace.select("overview")
         if ((next === "Виписки" || next === "Головна" && api.role === "director") && api.moduleEnabled("documents")) api.loadDischarges()
         if (next === "Пацієнти") api.searchPatients(patientSearch.text)
         if (next === "Психологи" || next === "Прийоми" || next === "Календар") api.refresh()
@@ -335,6 +403,13 @@ ApplicationWindow {
             if (!api.moduleEnabled("documents")) dischargeReview.close()
             if (!root.pageAllowed(root.page)) root.page = "Головна"
         }
+        function onPersonalShiftChanged() {
+            const shift = api.personalShift
+            if (api.authenticated && shift.due === true && Number(shift.id)>0 && root.promptedPersonalShift !== Number(shift.id) && !api.working && !clinicianWorkspace.editing) {
+                root.promptedPersonalShift = Number(shift.id)
+                if (!closeShiftDialog.visible) closeShiftDialog.show(false)
+            }
+        }
         function onStateChanged() {
             if (api.authenticated && api.role === "admin" && !root.homeOpened) {
                 root.homeOpened = true
@@ -342,6 +417,8 @@ ApplicationWindow {
             }
             if (!api.authenticated) {
                 root.homeOpened = false
+                root.promptedPersonalShift = 0
+                root.adminExpandedGroup = ""
                 root.page = "Головна"
                 root.changeCalendar(root.today)
                 shellSearch.clear()
@@ -558,126 +635,104 @@ ApplicationWindow {
     Item {
         anchors.fill: parent
         visible: !api.authenticated
+        id: loginPage
+        objectName: "login-page"
+        readonly property string installedVersion: Qt.application.version || "Не визначено"
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(860, root.width - 64)
-            height: Math.min(Math.max(425, loginForm.implicitHeight + 58), root.height - 48)
-            radius: 16
-            color: "#FFFFFF"
-            border.color: root.line
+            width: Math.min(980, root.width - 48)
+            height: Math.min(520, root.height - 82)
+            radius: 18; color: "white"; border.color: root.line
+            clip: true
             Rectangle {
                 id: brandPanel
-                width: Math.floor(parent.width * .38)
+                width: Math.floor(parent.width * .43)
                 height: parent.height
-                radius: 16
-                clip: true
-                gradient: Gradient {
-                    GradientStop { position: 0; color: "#152236" }
-                    GradientStop { position: 1; color: "#1E3860" }
-                }
-                Rectangle {
-                    x: parent.width - 140; y: parent.height - 230
-                    width: 335; height: width; radius: width / 2
-                    color: "transparent"; border.color: "#3A557E"; border.width: 1
-                }
-                Rectangle {
-                    x: parent.width - 112; y: parent.height - 202
-                    width: 280; height: width; radius: width / 2
-                    color: "transparent"; border.color: "#3A557E"; border.width: 1
-                }
+                color: "#F0F3F7"
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: root.line }
                 ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 28; spacing: 17
-                    Image {
-                        source: "qrc:/brand.png"
-                        Layout.preferredWidth: 58; Layout.preferredHeight: 58
-                        fillMode: Image.PreserveAspectFit
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Lemvori Care"
-                        color: "white"; font.pixelSize: 33; font.bold: true
-                    }
-                    Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
-                        text: root.centerName === "Lemvori Care" ? "Робоче місце закладу" : root.centerName
-                        color: "#DCE6F5"; font.pixelSize: 15
-                    }
-                    Item { Layout.fillHeight: true }
-                    Label {
-                        Layout.fillWidth: true
-                        text: Qt.application.version || "3.13.0+182049"
-                        color: "#C6D2E3"; font.pixelSize: 12
-                    }
-                }
-            }
-            ColumnLayout {
-                id: loginForm
-                anchors.left: brandPanel.right; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 36; anchors.rightMargin: 36
-                spacing: 10
-                Label {
-                    text: "Вхід у систему"
-                    color: root.ink; font.pixelSize: 30; font.bold: true
-                }
-                Label {
-                    text: api.adminEdition ? "Кабінет адміністратора" : "Увійдіть з обліковим записом закладу"
-                    color: root.muted; font.pixelSize: 14
-                }
-                Label { textFormat:Text.PlainText; text: "Логін"; color: root.ink; font.pixelSize: 13; Layout.topMargin: 10 }
-                CareField {
-                    id: username; Layout.fillWidth: true; Layout.preferredHeight: 44
-                    Accessible.name: "Логін"; placeholderText: "Введіть логін"
-                    selectByMouse: true; enabled: !api.working
-                    onAccepted: password.forceActiveFocus()
-                }
-                Label { textFormat:Text.PlainText; text: "Пароль"; color: root.ink; font.pixelSize: 13 }
-                CareField {
-                    id: password; Layout.fillWidth: true; Layout.preferredHeight: 44
-                    Accessible.name: "Пароль"; placeholderText: "Введіть пароль"
-                    echoMode: TextInput.Password; enabled: !api.working
-                    onAccepted: { if (enter.enabled) enter.clicked() }
-                }
-                SolviaButton {
-                    id: enter
-                    Layout.fillWidth: true; Layout.preferredHeight: 46; Layout.topMargin: 4
-                    primary: true
-                    text: api.working && api.connected ? "Входимо…" : "Увійти"
-                    enabled: api.connected && !api.working && !!username.text.trim() && !!password.text
-                    onClicked: { api.login(username.text, password.text); password.clear() }
-                }
-                Label { textFormat:Text.PlainText;
-                    visible: api.connected && !!api.error && !connectionDialog.visible
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    color: "#8C3632"; font.pixelSize: 12; text: api.error
-                }
-                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.topMargin: 7; color: root.line }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { textFormat:Text.PlainText;
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap; font.pixelSize: 12
-                        color: api.connected ? "#256540" : root.muted
-                        text: api.connected ? "Сервер підключено" : api.working ? "Перевіряємо з’єднання…"
-                              : api.error ? "З’єднання не встановлено" : "Підключіть сервер центру"
-                    }
-                    SolviaButton {
-                        visible: !api.adminEdition
-                        text: "Код цього ПК"
-                        subtle: true
-                        onClicked: {
-                            api.copyWorkstationCode()
-                            workstationNotice.open()
+                    anchors.fill: parent; anchors.margins: 24; spacing: 12
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 10
+                        Image { source: "qrc:/brand.png"; Layout.preferredWidth: 42; Layout.preferredHeight: 42; fillMode: Image.PreserveAspectFit }
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 3
+                            Label { text: "Lemvori Care"; color: root.ink; font.pixelSize: 23; font.bold: true }
+                            Label { text: "MED × CODE"; color: root.muted; font.pixelSize: 10; font.letterSpacing: 2 }
                         }
                     }
+                    Label { Layout.fillWidth: true; text: api.editionName; color: root.ink; font.pixelSize: 19; font.bold: true; wrapMode: Text.WordWrap }
+                    Label { Layout.fillWidth: true; text: "Єдиний простір роботи медичного закладу."; color: root.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
+                    Label { objectName: "login-release-title"; text: "Останні зміни"; color: root.ink; font.pixelSize: 16; font.bold: true }
+                    Repeater {
+                        model: ["Окремі Admin та Reception", "Оновлена навігація адміністратора", "Реєстрація пацієнтів та звіти змін"]
+                        delegate: RowLayout {
+                            required property string modelData
+                            Layout.fillWidth: true; spacing: 9
+                            Rectangle { Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3; color: "#2454A6" }
+                            Label { Layout.fillWidth: true; text: modelData; font.pixelSize: 12; color: root.ink; wrapMode: Text.WordWrap }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
+                    Label { objectName: "login-installed-version"; Layout.fillWidth: true; text: "Встановлена версія: " + loginPage.installedVersion; color: root.ink; font.pixelSize: 12; font.bold: true; wrapMode: Text.WordWrap }
+                    Label { objectName: "login-developer"; text: "Розробник: LemvoriLab"; color: root.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                }
+            }
+            ScrollView {
+                id: loginScroll
+                anchors.left: brandPanel.right; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                leftPadding: 28; rightPadding: 28; topPadding: 26; bottomPadding: 24
+                contentWidth: availableWidth; clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ColumnLayout {
+                    id: loginForm
+                    width: loginScroll.availableWidth; spacing: 11
+                    Label { text: "РОБОЧЕ МІСЦЕ"; color: root.muted; font.pixelSize: 10; font.letterSpacing: 1.6 }
+                    Label { text: "Вітаємо у Lemvori Care"; color: root.ink; font.pixelSize: 26; font.bold: true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    Label { text: "Увійдіть з обліковим записом закладу"; color: root.muted; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    Label { text: "Логін"; color: root.ink; font.pixelSize: 13; font.bold: true; Layout.topMargin: 9 }
+                    CareField {
+                        id: username; Layout.fillWidth: true; Layout.preferredHeight: 45
+                        Accessible.name: "Логін"; placeholderText: "Введіть логін"
+                        selectByMouse: true; enabled: !api.working
+                        onAccepted: password.forceActiveFocus()
+                    }
+                    Label { text: "Пароль"; color: root.ink; font.pixelSize: 13; font.bold: true }
+                    CareField {
+                        id: password; Layout.fillWidth: true; Layout.preferredHeight: 45
+                        Accessible.name: "Пароль"; placeholderText: "Введіть пароль"
+                        echoMode: TextInput.Password; enabled: !api.working
+                        onAccepted: { if (enter.enabled) enter.clicked() }
+                    }
                     SolviaButton {
-                        text: "Підключення"
-                        subtle: true
-                        enabled: !api.working || !api.connected
-                        onClicked: connectionDialog.open()
+                        id: enter; Layout.fillWidth: true; Layout.preferredHeight: 46; Layout.topMargin: 3
+                        primary: true
+                        text: api.working && api.connected ? "Входимо…" : "Увійти"
+                        enabled: api.connected && !api.working && !!username.text.trim() && !!password.text
+                        onClicked: { api.login(username.text, password.text); password.clear() }
+                    }
+                    Label { textFormat: Text.PlainText; visible: api.connected && !!api.error && !connectionDialog.visible
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#8C3632"; font.pixelSize: 12; text: api.error }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; Layout.topMargin: 6; color: root.line }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 7
+                        Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4; color: api.connected ? "#26845D" : "#94A3B8" }
+                        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; font.pixelSize: 12; color: api.connected ? "#256540" : root.muted
+                            text: api.connected ? "Сервер підключено" : api.working ? "Перевіряємо з’єднання…" : api.error ? "З’єднання не встановлено" : "Підключіть сервер центру" }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 5
+                        SolviaButton { Layout.fillWidth: true; visible: !api.adminEdition; text: "Код цього ПК"; subtle: true; onClicked: { api.copyWorkstationCode(); workstationNotice.open() } }
+                        SolviaButton { Layout.fillWidth: true; text: "Підключення"; subtle: true; enabled: !api.working || !api.connected; onClicked: connectionDialog.open() }
                     }
                 }
             }
+        }
+        Label {
+            anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 13
+            text: "LemvoriLab  ·  Lemvori Care"; font.pixelSize: 11; color: root.muted
         }
     }
 
@@ -700,7 +755,7 @@ ApplicationWindow {
                         Layout.preferredWidth: 30; Layout.preferredHeight: 30
                         fillMode: Image.PreserveAspectFit
                     }
-                    Label { Layout.fillWidth: true; text: "Lemvori Care"; font.pixelSize: 16; font.bold: true; elide: Text.ElideRight; color: root.ink }
+                    Label { Layout.fillWidth: true; text: api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care"; font.pixelSize: api.adminEdition ? 14 : 16; font.bold: true; elide: Text.ElideRight; color: root.ink }
                 }
                 ScrollView {
                     id: railScroll
@@ -716,21 +771,25 @@ ApplicationWindow {
                                 required property var modelData
                                 Layout.fillWidth: true; spacing: 3
                                 Label {
-                                    visible: modelData.header && api.role !== "reception" && modelData.group !== "ОГЛЯД"
-                                    text: modelData.group; color: root.muted; font.pixelSize: 9; font.bold: true
+                                    visible: modelData.header === true && !!modelData.group && api.role !== "reception" && modelData.group !== "ОГЛЯД"
+                                    text: modelData.group || ""; color: root.muted; font.pixelSize: 9; font.bold: true
                                     Layout.fillWidth: true; Layout.leftMargin: 9; Layout.rightMargin: 4
                                     Layout.topMargin: 9; Layout.bottomMargin: 2; wrapMode: Text.WordWrap
                                 }
                                 SolviaButton {
                                     Layout.fillWidth: true
-                                    text: modelData.page === "Головна" ? (api.role === "reception" ? "Реєстратура" :
+                                    text: modelData.label || (modelData.page === "Головна" ? (api.role === "reception" ? "Реєстратура" :
                                           root.clinician ? "Мої прийоми" : modelData.page) :
                                           modelData.page === "Календар" && root.registeringStaff ? (root.width < 1100 ? "Календар" : "Записи на прийом") :
-                                          modelData.page === "Психологи" && root.registeringStaff ? "Команда на зміні" : modelData.page
-                                    iconName: root.pageIcon(modelData.page)
-                                    onRail: true; primary: root.page === modelData.page; enabled: !api.working
-                                    leftPadding: 9; rightPadding: 6
-                                    onClicked: root.showPage(modelData.page)
+                                          modelData.page === "Психологи" && root.registeringStaff ? "Команда на зміні" : modelData.page)
+                                    iconName: modelData.icon || (modelData.key ? adminWorkspace.sectionIcon(modelData.key) : root.pageIcon(modelData.page))
+                                    onRail: true
+                                    primary: modelData.key ? (modelData.key === "shift-reports" ? root.page === "Звіти змін" : root.page === "Адміністрування" && adminWorkspace.section === modelData.key) : root.page === modelData.page
+                                    enabled: !api.working
+                                    leftPadding: modelData.nested ? 20 : 9; rightPadding: 6
+                                    ToolTip.visible: hovered && (modelData.label || text).length > 18
+                                    ToolTip.text: text
+                                    onClicked: modelData.key ? root.showAdminSection(modelData.key) : root.showPage(modelData.page)
                                 }
                             }
                         }
@@ -744,22 +803,22 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: api.shift.open ? "●  Зміна відкрита" : "○  Зміна закрита"
+                        text: api.shift.open ? "●  Заклад працює" : "○  Заклад не активований"
                         color: api.shift.open ? "#22633D" : root.muted; font.pixelSize: 11
                     }
                     Label {
-                        visible: root.shiftDateMismatch; Layout.fillWidth: true
-                        text: "Дата зміни: " + (api.shift.shift_date || "—")
+                        visible: api.personalShift.open === true; Layout.fillWidth: true
+                        text: "Моя зміна до: " + String(api.personalShift.ends_at || "").replace("T"," ")
                         color: root.muted; font.pixelSize: 11; wrapMode: Text.WordWrap
                     }
                     SolviaButton {
-                        Layout.fillWidth: true; visible: api.shift.open === true; enabled: !api.working
-                        text: "Звіт за зміну"; onClicked: closeShiftDialog.show(false)
+                        Layout.fillWidth: true; enabled: !api.working
+                        text: "Завершити зміну"; onClicked: closeShiftDialog.show(false)
                     }
                     SolviaButton {
-                        Layout.fillWidth: true; visible: api.role === "admin"; enabled: !api.working
-                        text: api.shift.open ? "Закрити зміну" : "Відкрити зміну"
-                        onClicked: api.shift.open ? closeShiftDialog.show(true) : api.setShift(true)
+                        Layout.fillWidth: true; visible: api.role === "admin" && api.shift.open === false; enabled: !api.working
+                        text: "Активувати роботу закладу"
+                        onClicked: api.setShift(true)
                     }
                 }
             }
@@ -837,6 +896,12 @@ ApplicationWindow {
                 visible: root.page === "Адміністрування" && api.adminEdition && api.authenticated
                 Layout.fillWidth: true; Layout.fillHeight: true
                 bridge: api
+                onSectionChanged: {
+                    if (!api.adminEdition) return
+                    for (const group of Object.keys(root.adminGroups)) {
+                        if (root.adminGroups[group].some(item => item.key === section)) { root.adminExpandedGroup = group; return }
+                    }
+                }
                 onOpenShiftReports: root.showPage("Звіти змін")
                 onOpenOperation: function(page) { root.showPage(page) }
             }
@@ -1905,7 +1970,7 @@ ApplicationWindow {
             id: profileScroll; clip:true; contentWidth:availableWidth
             ColumnLayout {
             width:profileScroll.availableWidth; spacing:10
-            Label { text:"Версія 3.13 · build 182049"; font.bold:true; color:root.muted }
+            Label { text:"Версія " + (Qt.application.version || "Не визначено"); font.bold:true; color:root.muted }
             Flow {
                 Layout.fillWidth: true; spacing: 6
                 SolviaButton { text:"Оновлення програми"; enabled:!api.working; onClicked:clientUpdateDialog.open() }
@@ -1976,7 +2041,7 @@ ApplicationWindow {
             id:clientUpdateScroll;clip:true;contentWidth:availableWidth
             ColumnLayout {
                 width:clientUpdateScroll.availableWidth;spacing:14
-                Label { text:"Установлено: 3.13 · build 182049";font.bold:true }
+                Label { text:"Установлено: " + (Qt.application.version || "Не визначено");font.bold:true }
                 Label { text:api.clientUpdate.version ? "Пакет сервера: "+api.clientUpdate.version : "Пакета ще немає або перевірка триває…";Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:api.clientUpdate.release_notes || "";textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:"Пакет завантажується із сервера центру та перевіряється за SHA-256. Перед установкою збережіть роботу й закрийте програму.";Layout.fillWidth:true;wrapMode:Text.WordWrap }

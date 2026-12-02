@@ -13,6 +13,9 @@
 class ApiBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap shiftCompletion READ shiftCompletion NOTIFY shiftCompletionChanged)
+    Q_PROPERTY(QVariantMap personalShift READ personalShift NOTIFY personalShiftChanged)
+    Q_PROPERTY(QString personalShiftError READ personalShiftError NOTIFY personalShiftChanged)
+    Q_PROPERTY(bool personalShiftLoading READ personalShiftLoading NOTIFY personalShiftChanged)
     Q_PROPERTY(QVariantList patientMatches READ patientMatches NOTIFY patientMatchesChanged)
     Q_PROPERTY(QVariantList waitingSuggestions READ waitingSuggestions NOTIFY waitingSuggestionsChanged)
     Q_PROPERTY(bool waitingSuggestionsLoading READ waitingSuggestionsLoading NOTIFY waitingSuggestionsChanged)
@@ -57,7 +60,10 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(bool workspaceLoading READ workspaceLoading NOTIFY workspaceChanged)
     Q_PROPERTY(QString workspaceError READ workspaceError NOTIFY workspaceChanged)
     Q_PROPERTY(bool adminEdition READ adminEdition CONSTANT)
+    Q_PROPERTY(QString editionName READ editionName CONSTANT)
     Q_PROPERTY(QVariantList adminRows READ adminRows NOTIFY dataChanged)
+    Q_PROPERTY(QString adminSectionError READ adminSectionError NOTIFY dataChanged)
+    Q_PROPERTY(bool adminSectionLoading READ adminSectionLoading NOTIFY dataChanged)
     Q_PROPERTY(QVariantList staffChoices READ staffChoices NOTIFY dataChanged)
     Q_PROPERTY(QString kioskCredential READ kioskCredential NOTIFY dataChanged)
     Q_PROPERTY(QVariantList serviceChoices READ serviceChoices NOTIFY dataChanged)
@@ -128,7 +134,8 @@ public:
     Q_INVOKABLE void loadUpdates();
     Q_INVOKABLE void publishUpdate(const QUrl &file, const QString &platform, const QString &version,
                                   int build, const QString &notes, const QString &pilotIds);
-    explicit ApiBridge(bool adminEdition = false, QObject *parent = nullptr);
+    explicit ApiBridge(bool adminEdition = false, QObject *parent = nullptr, const QString &allowedRole = QString());
+    QString editionName() const { return adminEdition_ ? QStringLiteral("Lemvori Care Admin") : allowedRole_ == "reception" ? QStringLiteral("Lemvori Care Reception") : allowedRole_ == "clinical" ? QStringLiteral("Lemvori Care Clinical") : QStringLiteral("Lemvori Care"); }
     QString licenseError() const { return licenseError_; }
     QString licenseNotice() const { return licenseNotice_; }
     bool publisherKeyToolsAvailable() const;
@@ -228,6 +235,9 @@ public:
     QVariantList rooms() const { return rooms_; }
 
     Q_INVOKABLE void loadAdminSection(const QString &section);
+    Q_INVOKABLE void leaveAdminSection();
+    QString adminSectionError() const { return adminSectionError_; }
+    bool adminSectionLoading() const { return adminSectionLoading_; }
     Q_INVOKABLE void saveAdminEntry(const QString &section, int id, const QVariantMap &fields);
     Q_INVOKABLE void endSession(const QString &id);
     Q_INVOKABLE void endUserSessions(int userId);
@@ -262,6 +272,11 @@ public:
     Q_INVOKABLE void markArrived(int appointmentId, int patientId);
     Q_INVOKABLE void setShift(bool open);
     Q_INVOKABLE void loadShiftCompletion();
+    Q_INVOKABLE void loadPersonalShift();
+    Q_INVOKABLE void finishPersonalShift(const QVariantMap &fields);
+    QVariantMap personalShift() const { return personalShift_; }
+    QString personalShiftError() const { return personalShiftError_; }
+    bool personalShiftLoading() const { return personalShiftLoading_; }
     Q_INVOKABLE void submitShiftCompletion(const QVariantMap &fields);
     Q_INVOKABLE QString localizedDay(const QString &date) const;
     QVariantMap shiftCompletion() const { return shiftCompletion_; }
@@ -275,6 +290,7 @@ public:
                                      int psychologistId, bool bookAfter);
 signals:
     void shiftCompletionChanged();
+    void personalShiftChanged();
     void exitReady();
     void clinicalDraftsChanged();
     void patientMatchesChanged();
@@ -323,6 +339,7 @@ private:
     void getRoster(int generation);
     void getAppointments(int generation);
     void getShift(int generation);
+    void finishShiftCompletion(const QJsonValue &value, bool submitted);
     bool canWrite() const;
     bool requireStaffRole() const;
     QVariantMap consentPolicy_, centerConfiguration_, licenseStatus_, registrationSnapshot_;
@@ -346,12 +363,14 @@ private:
     QJsonObject mutationBody_;
     QNetworkAccessManager network_;
     const bool adminEdition_;
+    const QString allowedRole_;
     bool loadingSlots_ = false, databaseWorking_ = false, patientsLoading_ = false;
     int patientPage_ = 1, patientTotal_ = 0;
     QString patientQuery_;
     int slotsGeneration_ = 0, adminGeneration_ = 0;
     QStringList slots_;
-    QString slotError_, adminSection_, bookingKey_;
+    QString slotError_, adminSection_, bookingKey_, adminSectionError_;
+    bool adminSectionLoading_ = false;
     QJsonObject pendingBooking_;
     QString kioskCredential_;
     QVariantList staffChoices_;
@@ -374,10 +393,13 @@ private:
     bool connected_ = false, working_ = false, rosterSupported_ = false, rosterConfigured_ = false;
     QString rosterDate_, calendarDate_;
     int calendarGeneration_ = 0;
-    QVariantMap shift_, overview_, system_, shiftCompletion_;
+    QVariantMap shift_, overview_, system_, shiftCompletion_, personalShift_;
+    QString personalShiftError_;
+    bool personalShiftLoading_ = false;
     QStringList blockedModules_;
     QVariantList visits_, patients_, appointments_, roster_, psychologists_, rooms_;
     int refreshPending_ = 0;
     bool collectingRefresh_ = false, refreshQueued_ = false;
     int sessionGeneration_ = 0, refreshGeneration_ = 0, patientGeneration_ = 0;
+    int shiftMutationGeneration_ = 0;
 };

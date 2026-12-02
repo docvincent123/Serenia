@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Lemvori Care Server
-Comment=Запуск, перезапуск, зупинка й журнал сервера Lemvori Care
-Exec=/usr/local/bin/solvia-server-control
-Icon=solvia-admin
-Terminal=true
-Categories=System;Utility;
-Keywords=Lemvori Care;сервер;журнал;

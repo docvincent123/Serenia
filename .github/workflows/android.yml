@@ -2,8 +2,20 @@ name: Lemvori Care Android APK
 
 on:
   push:
-    branches: [main, design/linux-mint-workspace, feature/rehab-center-readiness]
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'assets/**'
+      - 'tests/mobile-security-config.py'
+      - 'tools/sign-mobile-release.py'
+      - '.github/workflows/android.yml'
   pull_request:
+    paths:
+      - 'android/**'
+      - 'assets/**'
+      - 'tests/mobile-security-config.py'
+      - 'tools/sign-mobile-release.py'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
   workflow_call:
 
@@ -11,11 +23,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: solvia-android-${{ github.ref }}
+  group: lemvori-care-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   android:
+    # Temporary PC-only development on PR #50; manual and release runs remain available.
+    if: github.event_name != 'pull_request' || github.head_ref != 'cleanup/lemvori-care-native-only'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -86,6 +100,7 @@ jobs:
 
 
   native-mobile-tests:
+    if: github.event_name != 'pull_request' || github.head_ref != 'cleanup/lemvori-care-native-only'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -141,7 +156,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: SOLVIA-3.1.2-native-mobile-checks
+          name: Lemvori-Care-native-mobile-checks
           path: out/
           retention-days: 14
 

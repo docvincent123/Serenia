@@ -46,7 +46,7 @@ int main(int argc,char **argv){
     }
     verify(argc==3,"Expected HTTPS fixture and CA");
     QTemporaryDir config;QSettings::setDefaultFormat(QSettings::IniFormat);QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,config.path());
-    QCoreApplication::setOrganizationName("LemvoriLab");QCoreApplication::setApplicationName("NativeUiTest");
+    QCoreApplication::setOrganizationName("LemvoriLab");QCoreApplication::setApplicationName("NativeUiTest");QCoreApplication::setApplicationVersion("3.13.0+182050");
     auto ssl=QSslConfiguration::defaultConfiguration();ssl.addCaCertificates(QSslCertificate::fromPath(argv[2]));QSslConfiguration::setDefaultConfiguration(ssl);
     QStringList warnings;
     ApiBridge bridge;
@@ -60,6 +60,9 @@ int main(int argc,char **argv){
     auto click=[&](const QString &text){auto *item=lookup("text",text);if(!item)qFatal("Requested action not found: %s",qPrintable(text));verify(QMetaObject::invokeMethod(item,"clicked"),"Action is not clickable");pump();};
     auto clickObject=[&](const QString &name){auto *item=lookup("objectName",name);verify(item,"Named action missing");verify(QMetaObject::invokeMethod(item,"clicked"),"Named action not clickable");pump();};
     verify(lookup("placeholderText","Введіть логін")&&!lookup("placeholderText","https://server.center:8443"),"Login exposes server form");
+    auto *version=lookup("objectName","login-installed-version");
+    verify(version && version->property("text").toString().contains(QCoreApplication::applicationVersion()),"Login installed version is missing or incorrect");
+    verify(lookup("objectName","login-developer")&&lookup("objectName","login-release-title"),"Login release information missing");
     auto *login=lookup("placeholderText","Введіть логін");auto bounds=login->mapRectToScene(login->boundingRect());
     verify(bounds.left()>=0&&bounds.right()<=window->width()&&bounds.bottom()<=window->height(),"Login does not fit small window");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/login.png");
@@ -119,6 +122,11 @@ int main(int argc,char **argv){
     const auto registrationBounds=registrationName->mapRectToScene(registrationName->boundingRect());
     verify(registrationBounds.left()>=0&&registrationBounds.right()<=window->width(),"Registration fields overflow small window");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/registration.png");
+    auto *sex=lookup("objectName","registration-sex"); verify(sex,"Registration sex selector missing");
+    sex->setProperty("currentIndex",1);pump();verify(sex->property("currentText").toString()=="Чоловіча","Male selection failed");
+    sex->setProperty("currentIndex",2);pump();verify(sex->property("currentText").toString()=="Жіноча","Female selection failed");
+    auto *complaints=lookup("objectName","registration-complaints");verify(complaints,"Patient-reported complaints missing");
+    complaints->setProperty("text",QStringLiteral("Synthetic patient complaint"));
     auto *category=lookup("objectName","registration-category");verify(category,"Category selector missing");
     auto *categoryPopup=category->property("popup").value<QObject*>();verify(categoryPopup,"Category popup missing");
     QMetaObject::invokeMethod(categoryPopup,"open");pump();
@@ -172,7 +180,7 @@ int main(int argc,char **argv){
     pump();
     click("У лист очікування");verify(lookup("objectName","date_from"),"Waiting request editor missing");click("Скасувати");clickObject("patient-close");
     verify(waitFor([&]{return !bridge.centerConfiguration().isEmpty()&&!bridge.consentPolicy().isEmpty();}),"Consent rules did not load");
-    QVariantMap registration{{"name","Synthetic consent patient"},{"dob","2000-01-02"},{"phone","+380990000111"},{"category","Інше"},{"psychologist_id",7}};
+    QVariantMap registration{{"name","Synthetic consent patient"},{"dob","2000-01-02"},{"phone","+380990000111"},{"category","Інше"},{"psychologist_id",7},{"sex","Жіноча"},{"referral_source_details","Synthetic patient complaint"}};
     verify(bridge.printRegistration(QUrl::fromLocalFile(config.filePath("registration.pdf")),registration),"Registration PDF failed");
     verify(!bridge.registrationReference().isEmpty(),"Printed reference missing");
     const auto printedReference=bridge.registrationReference();
@@ -196,15 +204,14 @@ int main(int argc,char **argv){
     bridge.registerWithConsents(registration,signatures,false);verify(waitFor([&]{return registered==21;}),"Registration did not attach signed scans");
     click("Записати на прийом");auto *kind=lookup("objectName","booking-kind");verify(kind,"Booking type selector missing");kind->setProperty("currentIndex",4);pump();verify(lookup("text","+ Учасник"),"Group participant selector missing");click("Закрити");
     page("Виклик на табло");verify(!lookup("text","Архів"),"Reception can access archive");
-    click("Звіт за зміну");
-    verify(waitFor([&]{return lookup("objectName","shift-report-summary")!=nullptr;}),"Reception shift report form missing");
+    click("Завершити зміну");
+    verify(waitFor([&]{return lookup("objectName","shift-report-summary")!=nullptr;}),"Personal shift report form missing");
     lookup("objectName","shift-report-summary")->setProperty("text",QStringLiteral("Підсумок роботи реєстратури"));
     clickObject("submit-shift-report");
-    verify(waitFor([&]{return !bridge.shiftCompletion().value("own").toMap().value("submitted_at").toString().isEmpty();}),
-        "Reception's shift report was not recorded");
-    click("Закрити");
+    verify(waitFor([&]{return !bridge.authenticated();}),"Personal shift did not end the local session");
+    bridge.login("reception","test");
+    verify(waitFor([&]{return bridge.role()=="reception";}),"New reception login failed");
     page("Звіти змін");
-    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/archive.png");
     bridge.logout();bridge.login("director","test");verify(waitFor([&]{return bridge.role()=="director";}),"Director login failed");pump();
     verify(!lookup("text","Пацієнти")&&!lookup("text","Телефони"),"Director sees confidential modules");page("Супервізії");click("+ Додати");verify(lookup("objectName","scheduled_at"),"Supervision form missing");click("Скасувати");page("Повідомлення");click("+ Додати");verify(lookup("objectName","body"),"Message editor missing");click("Скасувати");page("Навантаження");
     bridge.loadDischarges();verify(waitFor([&]{return !bridge.dischargeRows().isEmpty();}),"PDF source missing");
@@ -263,8 +270,15 @@ int main(int argc,char **argv){
     verify(closeRecovery,"Recovery close missing");QMetaObject::invokeMethod(closeRecovery,"clicked");pump();
     QMetaObject::invokeMethod(adminWindow,"showPage",Q_ARG(QVariant,QVariant("Адміністрування")));pump();
     auto *workspace=find(adminWindow->contentItem(),"objectName","admin-workspace");verify(workspace,"Admin workspace missing");
+    verify(!find(adminWindow->contentItem(),"objectName","admin-secondary-rail"),"Admin has a redundant sidebar");
     auto select=[&](const QString &section){verify(QMetaObject::invokeMethod(workspace,"select",Q_ARG(QVariant,QVariant(section))),"Admin section failed");pump();};
     select("overview");
+    verify(find(adminWindow->contentItem(),"text","Швидкі дії"),"Compact admin dashboard missing");
+    verify(find(adminWindow->contentItem(),"text","Система"),"Admin system navigation group missing");
+    verify(QMetaObject::invokeMethod(adminWindow,"showAdminSection",Q_ARG(QVariant,QVariant("group:system"))),"System group did not open");pump();
+    verify(adminWindow->property("adminExpandedGroup").toString()=="system","System navigation not expanded");
+    verify(find(adminWindow->contentItem(),"text","Ліцензія"),"License navigation missing");
+    QMetaObject::invokeMethod(adminWindow,"showAdminSection",Q_ARG(QVariant,QVariant("group:system")));pump();
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
     auto *selectedSection=find(adminWindow->contentItem(),"text","Lemvori Control Center");verify(selectedSection,"Selected section missing");
     auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");

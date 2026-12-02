@@ -1017,3 +1017,23 @@ CREATE TABLE IF NOT EXISTS kiosk_queue (
     UNIQUE(day,appointment_id,patient_id),
     UNIQUE(day,device_id,client_key)
 );
+
+
+-- Independently scheduled PC duty periods; never close the center or delete other users' sessions.
+CREATE TABLE IF NOT EXISTS staff_personal_shifts (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  created_by BIGINT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  cancelled_at TEXT,
+  completed_at TEXT,
+  role TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  incidents TEXT NOT NULL DEFAULT '',
+  handover TEXT NOT NULL DEFAULT '',
+  CHECK(starts_at < ends_at)
+);
+CREATE INDEX IF NOT EXISTS staff_personal_shifts_pending ON staff_personal_shifts(user_id, starts_at, ends_at)
+    WHERE cancelled_at IS NULL AND completed_at IS NULL;

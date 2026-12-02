@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {pageEntries,liveCalls,serverClock} from '../frontend/src/tv/model.mjs';
+import {pageEntries,liveCalls,serverClock} from '../tv-display/src/tv/model.mjs';
 
 const entries=Array.from({length:17},(_,id)=>({id,state:id%3===0?'called':'scheduled',called_at:id}));
 assert.deepEqual(pageEntries(entries,0,6).rows.map(x=>x.id),[0,1,2,3,4,5]);

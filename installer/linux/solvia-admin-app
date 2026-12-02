@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Dedicated GTK/WebKit window. Never fall back to a browser.
-set -Eeuo pipefail
-if [[ ${1:-} == --update ]]; then
-  exec /usr/local/bin/solvia-server-control --terminal update
-fi
-exec /usr/bin/python3 /usr/local/lib/solvia/solvia-linux-app.py "$@"
