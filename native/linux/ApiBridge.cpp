@@ -84,6 +84,7 @@ void ApiBridge::clearSession() {
     emit clinicalDraftsChanged();
     shiftArchiveAccess_=false;
     shiftCompletion_.clear(); emit shiftCompletionChanged();
+    personalShift_.clear(); personalShiftError_.clear(); personalShiftLoading_=false; emit personalShiftChanged();
     intakeRequests_.clear(); intakeServices_.clear(); intakeKey_.clear(); intakeService_.clear();
     clinicalAppointment_=0; clinicalPatient_=0; clinicalKey_.clear();
     clearLicenseFeedback();
@@ -516,6 +517,7 @@ void ApiBridge::refresh() {
     }
     if (centerModules_.isEmpty()) loadCenterConfiguration();
     getShift(generation);
+    loadPersonalShift();
     getMeta(generation);
     if (role_ == "admin" || role_ == "reception") {
         getOverview(generation);
@@ -697,6 +699,35 @@ void ApiBridge::finishShiftCompletion(const QJsonValue &value, bool submitted) {
     });
 }
 
+void ApiBridge::loadPersonalShift() {
+    if (!authenticated() || personalShiftLoading_) return;
+    personalShiftLoading_=true; personalShiftError_.clear(); emit personalShiftChanged();
+    request("GET","/api/personal-shift",{},[this](const QJsonValue &value){
+        personalShiftLoading_=false;
+        personalShift_=value.toObject().toVariantMap();
+        emit personalShiftChanged();
+    },true,[this](const QString &why){
+        personalShiftLoading_=false;
+        personalShift_.clear();
+        personalShiftError_="Не вдалося завантажити персональну зміну. "+why+" (/api/personal-shift). Перевірте версію сервера.";
+        emit personalShiftChanged();
+    });
+}
+void ApiBridge::finishPersonalShift(const QVariantMap &fields) {
+    if (!authenticated() || working_ || !personalShift_.value("open").toBool()) return;
+    if (fields.value("summary").toString().trimmed().isEmpty()) return issue("Заповніть підсумок роботи.");
+    if (role_=="psychologist" && !draftIndex_.isEmpty()) return issue("Спочатку збережіть або синхронізуйте чернетки консультацій.");
+    auto body=QJsonObject::fromVariantMap(fields);
+    body.insert("id",personalShift_.value("id").toInt());
+    working_=true; error_.clear(); emit stateChanged();
+    request("POST","/api/personal-shift",body,[this](const QJsonValue &value){
+        if (!value.toObject().value("completed").toBool()) return issue("Сервер не підтвердив завершення зміни.");
+        working_=false;
+        emit operationCompleted("personal-shift");
+        clearSession();
+    });
+}
+
 void ApiBridge::loadShiftCompletion() {
     if (!authenticated() || working_) return;
     working_=true; error_.clear(); notice_.clear(); emit stateChanged();
@@ -873,7 +904,7 @@ void ApiBridge::registerPatient(const QString &name,const QString &phone,
 
 namespace {
 const QHash<QString, QString> adminEndpoints{
-    {"staff-availability", "/api/admin/staff-availability"}, {"kiosks", "/api/admin/kiosks"},
+    {"personal-shifts", "/api/admin/personal-shifts"}, {"staff-availability", "/api/admin/staff-availability"}, {"kiosks", "/api/admin/kiosks"},
     {"service-state", "/api/admin/service-state"},
     {"templates", "/api/document-templates"}, {"tv-displays", "/api/admin/tv-displays"}, {"team", "/api/users"}, {"rooms", "/api/rooms"}, {"services", "/api/services"},
     {"access", "/api/reception-access"}, {"workflow", "/api/settings/workflow"},
@@ -912,7 +943,7 @@ void ApiBridge::loadAdminSection(const QString &section) {
             emit dataChanged();
         }, true, [failed](const QString &why){ failed("/api/services",why); });
     }
-    if (section == "staff-availability" && staffChoices_.isEmpty()) {
+    if ((section == "staff-availability" || section == "personal-shifts") && staffChoices_.isEmpty()) {
         request("GET", "/api/users", {}, [this, generation](const QJsonValue &result) {
             if (generation != adminGeneration_) return;
             staffChoices_ = result.toArray().toVariantList();
@@ -936,7 +967,7 @@ void ApiBridge::loadAdminSection(const QString &section) {
 void ApiBridge::saveAdminEntry(const QString &section, int id, const QVariantMap &fields) {
     if (!adminEdition_ || role_ != "admin" || working_ || section != adminSection_) return;
     const bool item = section == "team" || section == "rooms" || section == "services" ||
-        section == "tv-displays" || section == "templates" || section == "kiosks" || section == "staff-availability";
+        section == "tv-displays" || section == "templates" || section == "kiosks" || section == "staff-availability" || section == "personal-shifts";
     if (!item && section != "access" && section != "workflow" && section != "center" && section != "service-state") return;
     QString path = adminEndpoints.value(section);
     const bool creates = section == "access" || section == "service-state" || (item && id == 0);
@@ -966,7 +997,7 @@ void ApiBridge::clearKioskCredential() {
 
 void ApiBridge::removeAdminEntry(const QString &section, int id) {
     if (!adminEdition_ || role_ != "admin" || working_ || adminSection_ != section || id <= 0 ||
-        (section != "kiosks" && section != "staff-availability")) return;
+        (section != "kiosks" && section != "staff-availability" && section != "personal-shifts")) return;
     working_ = true;
     error_.clear();
     emit stateChanged();

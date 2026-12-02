@@ -112,6 +112,7 @@ ApplicationWindow {
         ],
         staff: [
             {key:"team",label:"Працівники"},
+            {key:"personal-shifts",label:"Персональні зміни"},
             {key:"staff-availability",label:"Графіки й відпустки"},
             {key:"permissions",label:"Права доступу"},
             {key:"access",label:"Доступ реєстратури"}
@@ -183,6 +184,7 @@ ApplicationWindow {
     font.pixelSize: 14
     property string page: "Головна"
     property bool homeOpened: false
+    property int promptedPersonalShift: 0
     readonly property bool receptionToday: api.role === "reception" && (page === "Головна" || page === "Прийоми")
     readonly property bool todayWorkspace: receptionToday || page === "Прийоми"
     property var cancelledVisit: ({})
@@ -401,6 +403,13 @@ ApplicationWindow {
             if (!api.moduleEnabled("documents")) dischargeReview.close()
             if (!root.pageAllowed(root.page)) root.page = "Головна"
         }
+        function onPersonalShiftChanged() {
+            const shift = api.personalShift
+            if (api.authenticated && shift.due === true && Number(shift.id)>0 && root.promptedPersonalShift !== Number(shift.id) && !api.working) {
+                root.promptedPersonalShift = Number(shift.id)
+                if (!closeShiftDialog.visible) closeShiftDialog.show(false)
+            }
+        }
         function onStateChanged() {
             if (api.authenticated && api.role === "admin" && !root.homeOpened) {
                 root.homeOpened = true
@@ -408,6 +417,7 @@ ApplicationWindow {
             }
             if (!api.authenticated) {
                 root.homeOpened = false
+                root.promptedPersonalShift = 0
                 root.adminExpandedGroup = ""
                 root.page = "Головна"
                 root.changeCalendar(root.today)
@@ -793,22 +803,22 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: api.shift.open ? "●  Зміна відкрита" : "○  Зміна закрита"
+                        text: api.shift.open ? "●  Заклад працює" : "○  Заклад не активований"
                         color: api.shift.open ? "#22633D" : root.muted; font.pixelSize: 11
                     }
                     Label {
-                        visible: root.shiftDateMismatch; Layout.fillWidth: true
-                        text: "Дата зміни: " + (api.shift.shift_date || "—")
+                        visible: api.personalShift.open === true; Layout.fillWidth: true
+                        text: "Моя зміна до: " + String(api.personalShift.ends_at || "").replace("T"," ")
                         color: root.muted; font.pixelSize: 11; wrapMode: Text.WordWrap
                     }
                     SolviaButton {
-                        Layout.fillWidth: true; visible: api.shift.open === true; enabled: !api.working
-                        text: "Звіт за зміну"; onClicked: closeShiftDialog.show(false)
+                        Layout.fillWidth: true; enabled: !api.working
+                        text: "Завершити зміну"; onClicked: closeShiftDialog.show(false)
                     }
                     SolviaButton {
-                        Layout.fillWidth: true; visible: api.role === "admin"; enabled: !api.working
-                        text: api.shift.open ? "Закрити зміну" : "Відкрити зміну"
-                        onClicked: api.shift.open ? closeShiftDialog.show(true) : api.setShift(true)
+                        Layout.fillWidth: true; visible: api.role === "admin" && api.shift.open === false; enabled: !api.working
+                        text: "Активувати роботу закладу"
+                        onClicked: api.setShift(true)
                     }
                 }
             }

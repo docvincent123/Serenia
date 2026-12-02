@@ -204,15 +204,14 @@ int main(int argc,char **argv){
     bridge.registerWithConsents(registration,signatures,false);verify(waitFor([&]{return registered==21;}),"Registration did not attach signed scans");
     click("Записати на прийом");auto *kind=lookup("objectName","booking-kind");verify(kind,"Booking type selector missing");kind->setProperty("currentIndex",4);pump();verify(lookup("text","+ Учасник"),"Group participant selector missing");click("Закрити");
     page("Виклик на табло");verify(!lookup("text","Архів"),"Reception can access archive");
-    click("Звіт за зміну");
-    verify(waitFor([&]{return lookup("objectName","shift-report-summary")!=nullptr;}),"Reception shift report form missing");
+    click("Завершити зміну");
+    verify(waitFor([&]{return lookup("objectName","shift-report-summary")!=nullptr;}),"Personal shift report form missing");
     lookup("objectName","shift-report-summary")->setProperty("text",QStringLiteral("Підсумок роботи реєстратури"));
     clickObject("submit-shift-report");
-    verify(waitFor([&]{return !bridge.shiftCompletion().value("own").toMap().value("submitted_at").toString().isEmpty();}),
-        "Reception's shift report was not recorded");
-    click("Закрити");
+    verify(waitFor([&]{return !bridge.authenticated();}),"Personal shift did not end the local session");
+    bridge.login("reception","test");
+    verify(waitFor([&]{return bridge.role()=="reception";}),"New reception login failed");
     page("Звіти змін");
-    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/archive.png");
     bridge.logout();bridge.login("director","test");verify(waitFor([&]{return bridge.role()=="director";}),"Director login failed");pump();
     verify(!lookup("text","Пацієнти")&&!lookup("text","Телефони"),"Director sees confidential modules");page("Супервізії");click("+ Додати");verify(lookup("objectName","scheduled_at"),"Supervision form missing");click("Скасувати");page("Повідомлення");click("+ Додати");verify(lookup("objectName","body"),"Message editor missing");click("Скасувати");page("Навантаження");
     bridge.loadDischarges();verify(waitFor([&]{return !bridge.dischargeRows().isEmpty();}),"PDF source missing");

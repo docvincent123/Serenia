@@ -34,6 +34,7 @@ Item {
         {key:"modules",label:"Модулі",detail:"Функції в межах ліцензії"},
         {label:"ПЕРСОНАЛ"},
         {key:"team",label:"Працівники",detail:"Облікові записи, ролі та статус"},
+        {key:"personal-shifts",label:"Персональні зміни",detail:"Дата й час початку та завершення чергування, у тому числі нічного"},
         {key:"staff-availability",label:"Графіки й відпустки",detail:"Робочі години та періоди відсутності"},
         {key:"shift-reports",label:"Звіти змін",detail:"Подані звіти працівників"},
         {key:"permissions",label:"Права доступу",detail:"Обмеження модулів у межах ролей"},
@@ -109,7 +110,7 @@ Item {
         {key:"other", label:"Інший напрямок"}
     ]
     readonly property bool listEditable: ["team","rooms","services","tv-displays","templates"].includes(section)
-    readonly property bool addOnly: ["staff-availability","kiosks"].includes(section)
+    readonly property bool addOnly: ["personal-shifts","staff-availability","kiosks"].includes(section)
     readonly property bool hasRows: listEditable || addOnly || ["permissions","sessions","audit"].includes(section)
     readonly property bool detailsEditable: ["access","workflow","center","service-state"].includes(section)
     readonly property var currentSection: sections.find(item => item.key === section)
@@ -125,6 +126,11 @@ Item {
             {key:"shift_archive_access", label:"Доступ до архіву консультацій за зміну", type:"check", role:"director", initial:false},
             {key:"password", label:"Пароль", type:"password"},
             {key:"active", label:"Обліковий запис активний", type:"check", initial:true, editOnly:true}
+        ],
+        "personal-shifts":[
+            {key:"user_id",label:"Працівник",options:[{key:0,label:"Оберіть працівника"}].concat(bridge.staffChoices.filter(person=>person.active).map(person=>({key:person.id,label:person.name}))),initial:0},
+            {key:"starts_at",label:"Початок (РРРР-ММ-ДДTГГ:ХХ)",initial:today+"T08:00"},
+            {key:"ends_at",label:"Кінець (РРРР-ММ-ДДTГГ:ХХ)",initial:today+"T20:00"}
         ],
         "staff-availability":[
             {key:"user_id", label:"Працівник", options:[{key:0,label:"Оберіть працівника"}].concat(
@@ -230,7 +236,7 @@ Item {
     }
 
     function sectionIcon(key) {
-        const icons={overview:"grid",kiosks:"grid","staff-availability":"calendar","service-state":"server",load:"chart",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
+        const icons={overview:"grid",kiosks:"grid","staff-availability":"calendar","personal-shifts":"calendar","service-state":"server",load:"chart",center:"card",license:"shield",modules:"layers",team:"people",permissions:"shield",services:"network",rooms:"door",workflow:"chart",access:"key","tv-displays":"grid",forms:"file","shift-reports":"chart","consent-policy":"file",templates:"file",sessions:"shield",audit:"chart",database:"database",updates:"update"}
         return icons[key] || "grid"
     }
     component Action: CareButton {}
@@ -262,7 +268,7 @@ Item {
                         text: root.section === "kiosks" ? "Підключити кіоск" : "+ Додати"
                         primary: true; visible: root.listEditable || root.addOnly
                         enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0) &&
-                            (root.section !== "staff-availability" || root.bridge.staffChoices.length > 0)
+                            (!["staff-availability","personal-shifts"].includes(root.section) || root.bridge.staffChoices.length > 0)
                         onClicked: root.edit({})
                     }
                     Action {
@@ -463,6 +469,7 @@ Item {
                                 Label { textFormat:Text.PlainText;
                                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                                     text: {
+                                        if (root.section === "personal-shifts") return [String(modelData.starts_at || "").replace("T"," "),String(modelData.ends_at || "").replace("T"," "),({planned:"Запланована",active:"На зміні",due:"Очікує звіту",completed:"Завершена"})[modelData.status] || ""].join(" · ")
                                         if (root.section === "staff-availability") return [modelData.kind === "leave" ? "Відпустка" : "Робочі години",
                                             modelData.date_from + " — " + modelData.date_to,
                                             modelData.time_from ? modelData.time_from + "–" + modelData.time_to : ""].filter(Boolean).join(" · ")
@@ -485,7 +492,7 @@ Item {
                                 onClicked: root.openPermissions(modelData)
                             }
                             Action {
-                                visible: root.addOnly && !modelData.revoked_at
+                                visible: root.addOnly && !modelData.revoked_at && (root.section !== "personal-shifts" || modelData.status === "planned")
                                 text: root.section === "kiosks" ? "Відкликати" : "Скасувати"
                                 enabled: !root.bridge.working
                                 onClicked: {

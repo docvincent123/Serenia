@@ -404,6 +404,8 @@ if(method!="GET"){
  check(centerModuleEnabled(db,module,centerAccess(db)),"Модуль вимкнено для цього центру або відсутній у ліцензії",403);
 }
 if(path=="/api/admin/staff-availability")return staffAvailability(db,u,r,b);
+if(path=="/api/admin/personal-shifts")return personalDutySchedule(db,u,r,b);
+if(path=="/api/personal-shift")return personalDuty(db,u,r,b,token);
 if(path=="/api/admin/kiosks")return kioskDevices(db,u,r,b);
 if(path=="/api/center/modules")return centerModules(db,u,method,b);
 if(path=="/api/consent-policy")return patientConsentPolicy(db,u,method,b);

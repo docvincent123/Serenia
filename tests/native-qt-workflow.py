@@ -78,6 +78,8 @@ class Center(BaseHTTPRequestHandler):
             return self.respond([{"id":6,"patient_id":19,"psychologist_id":7,"patient":"Пацієнт із листа","phone":"+380990000111",
                                   "date_from":"2026-11-29","date_to":"2026-11-29","time_from":"09:00","time_to":"18:00",
                                   "version":3,"status":"waiting"}])
+        if path == "/api/personal-shift":
+            return self.respond({"id":81,"open":True,"due":False,"starts_at":"2026-11-11T08:00","ends_at":"2026-11-11T20:00"})
         if path == "/api/shift-completion":
             own = getattr(self.server,"shift_report",{}).get(role,{})
             return self.respond({"open":getattr(self.server,"shift_open",True),"shift_date":"2026-11-11","report_round":1,"own":own,"pending":[]})
@@ -165,6 +167,10 @@ class Center(BaseHTTPRequestHandler):
         if self.path == "/api/login":
             return self.respond({"token": body["login"]})
         self.requests.append((self.path, body))
+        if self.path == "/api/personal-shift":
+            if body.get("id") != 81 or not body.get("summary"):
+                return self.respond({"error":"Invalid personal shift"},422)
+            return self.respond({"id":81,"completed":True,"open":False})
         if self.path == "/api/shift-completion":
             role = self.headers.get("Authorization", "").removeprefix("Bearer ")
             if body.get("report_round") != 1 or body.get("shift_date") != "2026-11-11" or not body.get("summary"):

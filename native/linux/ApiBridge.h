@@ -13,6 +13,9 @@
 class ApiBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap shiftCompletion READ shiftCompletion NOTIFY shiftCompletionChanged)
+    Q_PROPERTY(QVariantMap personalShift READ personalShift NOTIFY personalShiftChanged)
+    Q_PROPERTY(QString personalShiftError READ personalShiftError NOTIFY personalShiftChanged)
+    Q_PROPERTY(bool personalShiftLoading READ personalShiftLoading NOTIFY personalShiftChanged)
     Q_PROPERTY(QVariantList patientMatches READ patientMatches NOTIFY patientMatchesChanged)
     Q_PROPERTY(QVariantList waitingSuggestions READ waitingSuggestions NOTIFY waitingSuggestionsChanged)
     Q_PROPERTY(bool waitingSuggestionsLoading READ waitingSuggestionsLoading NOTIFY waitingSuggestionsChanged)
@@ -269,6 +272,11 @@ public:
     Q_INVOKABLE void markArrived(int appointmentId, int patientId);
     Q_INVOKABLE void setShift(bool open);
     Q_INVOKABLE void loadShiftCompletion();
+    Q_INVOKABLE void loadPersonalShift();
+    Q_INVOKABLE void finishPersonalShift(const QVariantMap &fields);
+    QVariantMap personalShift() const { return personalShift_; }
+    QString personalShiftError() const { return personalShiftError_; }
+    bool personalShiftLoading() const { return personalShiftLoading_; }
     Q_INVOKABLE void submitShiftCompletion(const QVariantMap &fields);
     Q_INVOKABLE QString localizedDay(const QString &date) const;
     QVariantMap shiftCompletion() const { return shiftCompletion_; }
@@ -282,6 +290,7 @@ public:
                                      int psychologistId, bool bookAfter);
 signals:
     void shiftCompletionChanged();
+    void personalShiftChanged();
     void exitReady();
     void clinicalDraftsChanged();
     void patientMatchesChanged();
@@ -384,7 +393,9 @@ private:
     bool connected_ = false, working_ = false, rosterSupported_ = false, rosterConfigured_ = false;
     QString rosterDate_, calendarDate_;
     int calendarGeneration_ = 0;
-    QVariantMap shift_, overview_, system_, shiftCompletion_;
+    QVariantMap shift_, overview_, system_, shiftCompletion_, personalShift_;
+    QString personalShiftError_;
+    bool personalShiftLoading_ = false;
     QStringList blockedModules_;
     QVariantList visits_, patients_, appointments_, roster_, psychologists_, rooms_;
     int refreshPending_ = 0;
