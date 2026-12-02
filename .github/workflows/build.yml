@@ -26,8 +26,7 @@ permissions:
 
 jobs:
   postgres-tests:
-    # Temporary PC-only development on PR #50; manual and release runs remain available.
-    if: github.event_name != 'pull_request' || github.head_ref != 'cleanup/lemvori-care-native-only'
+    # Personal desktop duties require real PostgreSQL integration tests.
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
