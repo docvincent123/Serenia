@@ -3,8 +3,6 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-// First administrator sign-in after installation: signed license is server verified.
-// This is deliberately NOT a local activation toggle or an editable fake state.
 Item {
     id: root
     required property var bridge
@@ -12,7 +10,10 @@ Item {
     z: 100
     readonly property string status: String(bridge.licenseStatus.status || "")
     readonly property bool publisherMissing: status === "publisher_key_required"
-    onVisibleChanged: if (visible) bridge.clearLicenseFeedback()
+    onVisibleChanged: if (visible) {
+        bridge.clearLicenseFeedback()
+        bridge.loadSubscription()
+    }
     readonly property color ink: "#0C1C34"
     readonly property color muted: "#405C83"
 
@@ -65,6 +66,11 @@ Item {
                         text: "Активація центру"
                         font.pixelSize: 29; font.bold: true; color: root.ink
                     }
+                    OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true;visible:!!root.bridge.subscription.configured }
+                    ColumnLayout {
+                    Layout.fillWidth:true
+                    visible:!root.bridge.subscription.configured
+                    spacing:14
                     Label {
                         Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                         text: "Один раз прив’яжіть підписану ліцензію Lemvori Control до цього сервера. Після підтвердження вона зберігається в PostgreSQL, тому під час наступних входів майстер не з’являтиметься."
@@ -115,6 +121,7 @@ Item {
                         enabled: !root.bridge.working && licenseText.text.trim().length > 20
                         onClicked: root.bridge.activateLicenseText(licenseText.text)
                     }
+                    }
                     Label {
                         Layout.fillWidth: true
                         visible: !!root.bridge.licenseError || !!root.bridge.licenseNotice
@@ -129,6 +136,7 @@ Item {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             color: root.muted; font.pixelSize: 12
+                            visible: !root.bridge.subscription.configured
                             text: "Не маєте ліцензії? Скопіюйте ID та передайте його адміністратору Lemvori Control."
                         }
                         Button { text: "Вийти"; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
@@ -137,6 +145,7 @@ Item {
             }
             Label {
                 Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                visible: !root.bridge.subscription.configured
                 text: "Підписи перевіряються на сервері. Помилковий ключ не активує систему."
                 color: root.muted; font.pixelSize: 11; wrapMode: Text.WordWrap
             }

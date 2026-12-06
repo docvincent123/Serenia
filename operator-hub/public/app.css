@@ -33,3 +33,9 @@ td small{color:#4A5C6A}
 .token-box{background:#B9C2C4;border-color:#9BA8AB;border-radius:21px}
 #notice:not(:empty){background:#CCD0CF;color:#253745;border-color:#9BA8AB;border-radius:18px}
 #logout{border-color:#CCD0CF;color:#CCD0CF;border-radius:999px}
+
+.subscription-modules { border:1px solid #d8e0e6; border-radius:8px; padding:8px 12px }
+.subscription-modules label { display:flex; align-items:center; gap:8px; margin:6px 0 }
+.subscription-modules input { width:auto }
+#subscription-form select { font:inherit; padding:9px; border:1px solid #d8e0e6; border-radius:8px; color:#202c36; background:white }
+#centers td:last-child button { margin-top:7px }

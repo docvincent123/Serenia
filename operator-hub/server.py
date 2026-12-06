@@ -49,6 +49,15 @@ CREATE TABLE IF NOT EXISTS operator_audit(
  center_id TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_centers_seen ON centers(last_seen);
+CREATE TABLE IF NOT EXISTS subscription_pairings(
+ token_hash TEXT PRIMARY KEY,server_id TEXT NOT NULL,code TEXT NOT NULL UNIQUE,expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS subscriptions(
+ center_id TEXT PRIMARY KEY REFERENCES centers(id),token_hash TEXT NOT NULL UNIQUE,
+ state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','active','paused')),
+ plan TEXT NOT NULL DEFAULT '',expires_at INTEGER NOT NULL DEFAULT 0,
+ seat_limit INTEGER NOT NULL DEFAULT 0,modules TEXT NOT NULL DEFAULT '[]',last_checked_at TEXT NOT NULL DEFAULT ''
+);
 """
 
 def utc():
@@ -133,6 +142,107 @@ def update_heartbeat(db,token,body):
                    (version,status,backup,utc(),utc(),row['id']))
     return True
 
+SUBSCRIPTION_MODULES = ("reports", "messages")
+PAIR_SECONDS = 600
+
+def subscription_credentials(headers, body):
+    token = headers.get("Authorization", "").removeprefix("Bearer ")
+    server_id = body.get("server_id")
+    if set(body) != {"server_id"} or not validate_server_id(token) or not validate_server_id(server_id):
+        raise ValueError("Некоректні облікові дані сервера")
+    return server_id, secret_hash(token)
+
+def start_subscription_pairing(db, server_id, token_hash):
+    stamp = int(time.time())
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM subscription_pairings WHERE expires<=?", (stamp,))
+        previous = db.execute("SELECT server_id,code,expires FROM subscription_pairings WHERE token_hash=?",
+                              (token_hash,)).fetchone()
+        if previous:
+            if previous["server_id"] != server_id:
+                raise ValueError("Ідентифікатор сервера змінився")
+            return dict(code=previous["code"], expires_at=previous["expires"])
+        if db.execute("SELECT count(*) FROM subscription_pairings").fetchone()[0] >= 1000:
+            return None
+        for _ in range(8):
+            code = f"{secrets.randbelow(100000000):08d}"
+            if not db.execute("SELECT 1 FROM subscription_pairings WHERE code=?", (code,)).fetchone():
+                break
+        else:
+            return None
+        expires = stamp + PAIR_SECONDS
+        db.execute("INSERT INTO subscription_pairings(token_hash,server_id,code,expires) VALUES(?,?,?,?)",
+                   (token_hash, server_id, code, expires))
+    return dict(code=code, expires_at=expires)
+
+def approve_subscription_pairing(db, body, actor):
+    code = body.get("code")
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{8}", code):
+        raise ValueError("Потрібен восьмизначний код")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        request = db.execute(
+            "SELECT server_id,token_hash FROM subscription_pairings WHERE code=? AND expires>?",
+            (code, int(time.time()))).fetchone()
+        if not request:
+            return None
+        found = db.execute("SELECT id,name FROM centers WHERE server_id=?", (request["server_id"],)).fetchone()
+        stamp = utc()
+        if found:
+            center_id, name = found["id"], found["name"]
+        else:
+            name, city = body.get("name"), body.get("city", "")
+            if not validate_name(name) or not isinstance(city, str) or (city and not validate_name(city, 100)):
+                raise ValueError("Вкажіть назву нового закладу")
+            center_id, name = str(uuid.uuid4()), name.strip()
+            db.execute("INSERT INTO centers(id,name,city,server_id,token_hash,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                       (center_id, name, city.strip(), request["server_id"], secret_hash(secrets.token_urlsafe(32)), stamp, stamp))
+        db.execute("INSERT INTO subscriptions(center_id,token_hash) VALUES(?,?) "
+                   "ON CONFLICT(center_id) DO UPDATE SET token_hash=excluded.token_hash,last_checked_at='' ",
+                   (center_id, request["token_hash"]))
+        db.execute("DELETE FROM subscription_pairings WHERE server_id=?", (request["server_id"],))
+        db.execute("INSERT INTO operator_audit(actor,action,center_id,created_at) VALUES(?,?,?,?)",
+                   (actor, "pair_subscription", center_id, stamp))
+    return dict(id=center_id, name=name)
+
+def update_subscription(db, center_id, body, actor):
+    plan = body.get("plan")
+    state = body.get("state")
+    expires = body.get("expires_at")
+    seats = body.get("seat_limit")
+    modules = body.get("modules")
+    if (not validate_name(plan, 80) or state not in ("active", "paused")
+        or type(expires) is not int or not 0 <= expires <= 4102444800
+        or (state == "active" and expires <= int(time.time()))
+        or type(seats) is not int or not 1 <= seats <= 10000
+        or not isinstance(modules, list) or any(m not in SUBSCRIPTION_MODULES for m in modules)):
+        raise ValueError("Некоректні умови підписки")
+    with db:
+        cursor = db.execute(
+            "UPDATE subscriptions SET plan=?,state=?,expires_at=?,seat_limit=?,modules=? WHERE center_id=?",
+            (plan.strip(), state, expires, seats, json.dumps(sorted(set(modules))), center_id))
+        if cursor.rowcount:
+            db.execute("INSERT INTO operator_audit(actor,action,center_id,created_at) VALUES(?,?,?,?)",
+                       (actor, "subscription_" + state, center_id, utc()))
+    return bool(cursor.rowcount)
+
+def subscription_grant(db, server_id, token_hash):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT s.* FROM subscriptions s JOIN centers c ON c.id=s.center_id "
+            "WHERE c.server_id=? AND s.token_hash=?", (server_id, token_hash)).fetchone()
+        if not row:
+            return None
+        db.execute("UPDATE subscriptions SET last_checked_at=? WHERE center_id=?",
+                   (utc(), row["center_id"]))
+    state = row["state"]
+    if state == "active" and row["expires_at"] <= int(time.time()):
+        state = "expired"
+    return dict(server_id=server_id, state=state, plan=row["plan"], expires_at=row["expires_at"],
+                seat_limit=row["seat_limit"], modules=json.loads(row["modules"]))
+
 class Handler(BaseHTTPRequestHandler):
     server_version='LemvoriOperatorHub/0.1'
     sys_version=''
@@ -201,8 +311,14 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/session':return self.respond(200,{'authenticated':bool(user),'operator':user['username'] if user else '', 'csrf':user['csrf'] if user else ''})
             if not user:return self.respond(401,{'error':'Потрібен вхід до компанійного кабінету'})
             if path=='/api/centers':
-                items=[dict(x) for x in db.execute('SELECT id,name,city,server_id,status,version,backup_status,last_backup_at,last_seen,created_at FROM centers ORDER BY name')]
-                return self.respond(200,{'centers':items})
+                items = [dict(row) for row in db.execute(
+                    "SELECT c.id,c.name,c.city,c.server_id,c.status,c.version,c.backup_status,"
+                    "c.last_backup_at,c.last_seen,c.created_at,s.state subscription_state,s.plan subscription_plan,"
+                    "s.expires_at subscription_expires_at,s.seat_limit,s.modules subscription_modules,s.last_checked_at "
+                    "FROM centers c LEFT JOIN subscriptions s ON s.center_id=c.id ORDER BY c.name")]
+                for item in items:
+                    item["subscription_modules"] = json.loads(item["subscription_modules"] or "[]")
+                return self.respond(200, {"centers": items})
             return self.respond(404,{'error':'Not found'})
         finally:db.close()
 
@@ -219,6 +335,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not header.startswith('Bearer ') or not update_heartbeat(db,header[7:],body):
                     return self.respond(401,{'error':'Невідома інсталяція'})
                 return self.respond(200,{'ok':True})
+            if path in ("/api/subscription/pair", "/api/subscription/check") and self.command == "POST":
+                server_id, token_hash = subscription_credentials(self.headers, body)
+                if path.endswith("/pair"):
+                    result = start_subscription_pairing(db, server_id, token_hash)
+                    return self.respond(200, result) if result else self.respond(429, {"error": "Забагато заявок"})
+                result = subscription_grant(db, server_id, token_hash)
+                return self.respond(200, result) if result else self.respond(401, {"error": "Пристрій ще не підтверджено"})
             if not self.origin_ok():return self.respond(403,{'error':'Походження запиту не підтверджено'})
             if path=='/api/login' and self.command=='POST':
                 ip=self.client_address[0]
@@ -249,6 +372,13 @@ class Handler(BaseHTTPRequestHandler):
                 if raw:
                     with db:db.execute('DELETE FROM sessions WHERE token_hash=?',(secret_hash(raw.value),))
                 return self.respond(200,{'ok':True},{'Set-Cookie':'lemvori_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'})
+            if path == "/api/subscription/approve" and self.command == "POST":
+                result = approve_subscription_pairing(db, body, user["username"])
+                return self.respond(200, result) if result else self.respond(404, {"error": "Код прострочено або вже використано"})
+            subscription = re.fullmatch(r"/api/centers/([0-9a-f-]{36})/subscription", path)
+            if subscription and self.command == "PATCH":
+                saved = update_subscription(db, subscription.group(1), body, user["username"])
+                return self.respond(200, {"ok": True}) if saved else self.respond(404, {"error": "Підключіть сервер центру"})
             if path=='/api/centers' and self.command=='POST':
                 try:
                     created=add_center(db,body.get('name'),body.get('city',''),body.get('server_id'),user['username'])

@@ -250,8 +250,18 @@ int main(int argc,char **argv){
     verify(waitFor([&]{return bridge.rehabilitationGoals().first().toMap().value("revision").toInt()==2;}),
            "Native goal update did not receive the new revision");
     verify(waitFor([&]{return lookup("objectName","patient-tab-orders")!=nullptr;}),"Clinical orders tab missing");
-    clickObject("patient-tab-orders");
+    clickObject("patient-open-active-course-plan");
+    verify(waitFor([&]{return bridge.patientCoursePlan().value("orders").toMap().value("overdue").toInt()==1;}),
+           "Course plan did not show overdue orders");
+    click("Призначення курсу");
     verify(waitFor([&]{return lookup("text","Тестове призначення")!=nullptr;}),"Chart did not show the clinical order");
+    click("Почати виконання");
+    auto *orderNote=lookup("objectName","order-status-note");verify(orderNote,"Order status form missing");
+    orderNote->setProperty("text",QStringLiteral("Розпочато у тесті"));
+    click("Зберегти статус");
+    verify(waitFor([&]{return !bridge.patientOrders().isEmpty() &&
+        bridge.patientOrders().first().toMap().value("status").toString()=="in_progress";}),
+        "Order did not refresh after starting work");
     clickObject("patient-close");
     page("Головна");
     click("Запис консультації");

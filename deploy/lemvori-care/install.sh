@@ -102,9 +102,10 @@ install -o root -g root -m 0755 "$package/storage-check.sh" /opt/lemvori-care/st
 install -o root -g root -m 0644 "$package/backup-archive.sh" /opt/lemvori-care/backup-archive.sh
 
 # Keep previous database and local CA during reinstall.
-systemctl stop lemvori-care-network.timer lemvori-care.service 2>/dev/null || true
+systemctl stop lemvori-care-subscription.timer lemvori-care-subscription.service lemvori-care-network.timer lemvori-care.service 2>/dev/null || true
 install -o root -g root -m 0755 "$source_dir/build/lemvori-api/SolviaServer" \
   /opt/lemvori-care/lemvori-care-api
+install -o root -g root -m 0644 "$package/subscription-sync.py" /opt/lemvori-care/subscription-sync.py
 install -o root -g root -m 0755 "$package/network-address.py" /opt/lemvori-care/network-address.py
 install -o root -g root -m 0755 "$package/network-tls.sh" /opt/lemvori-care/network-tls.sh
 install -o root -g root -m 0755 "$package/lemvori-carectl" /usr/local/sbin/lemvori-carectl
@@ -123,7 +124,8 @@ unset LEMVORI_ADMIN_LOGIN LEMVORI_ADMIN_NAME LEMVORI_ADMIN_PASSWORD repeated_pas
 
 for unit in lemvori-care.service lemvori-care-network.service \
   lemvori-care-network-refresh.service lemvori-care-network.timer \
-  lemvori-care-backup.service lemvori-care-backup.timer; do
+  lemvori-care-backup.service lemvori-care-backup.timer \
+  lemvori-care-subscription.service lemvori-care-subscription.timer; do
   install -o root -g root -m 0644 "$package/$unit" "/etc/systemd/system/$unit"
 done
 /opt/lemvori-care/network-tls.sh --no-restart
@@ -142,8 +144,8 @@ fi
 # Persistent timers may trigger immediately. Release maintenance before enabling
 # nightly backups so a missed run can actually acquire the database lock.
 flock -u 9
-systemctl enable --now lemvori-care-backup.timer
+systemctl enable --now lemvori-care-backup.timer lemvori-care-subscription.timer
 echo 'Management: sudo lemvori-carectl {status|logs|health|network|restart}'
 echo 'Publisher public key: sudo lemvori-carectl publisher-key /path/to/ed25519-public.pem'
-echo 'The first admin login will require the signed center license; never transfer the private signing key.'
+echo 'Online subscription: sudo lemvori-carectl subscription-hub https://your-company-control-domain'
 echo 'Import /etc/lemvori-care/ca/ca.crt on other Qt/Android devices. Restrict TCP 8443 to trusted LAN.'

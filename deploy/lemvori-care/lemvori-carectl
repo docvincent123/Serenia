@@ -51,9 +51,22 @@ case "$cmd" in
     if (( ${#archives[@]} )); then ls -1th -- "${archives[@]}"; else echo "No backups"; fi
     ;;
   diagnose) exec /opt/lemvori-care/verify-host.sh ;;
+  subscription-hub)
+    [[ $EUID -eq 0 && $# -eq 2 ]] || { echo 'Usage: sudo lemvori-carectl subscription-hub https://your-company-control-domain' >&2; exit 2; }
+    /usr/bin/python3 /opt/lemvori-care/subscription-sync.py --validate-origin "$2" ||
+      { echo 'Enter a valid HTTPS origin without a path' >&2; exit 2; }
+    pending=$(mktemp /etc/lemvori-care/.subscription-origin.XXXXXXXX)
+    trap 'rm -f -- "$pending"' EXIT
+    printf '%s\n' "$2" > "$pending"
+    chown root:lemvori-care "$pending"
+    chmod 0640 "$pending"
+    mv -fT -- "$pending" /etc/lemvori-care/subscription-origin
+    systemctl enable --now lemvori-care-subscription.timer
+    printf '%s\n' 'Open Lemvori Admin and generate a connection code.'
+    ;;
   publisher-key)
     [[ $# -eq 2 ]] || { echo 'Usage: sudo lemvori-carectl publisher-key PUBLIC.pem' >&2; exit 2; }
     exec /opt/lemvori-care/install-publisher-key.sh "$2"
     ;;
-  *) echo 'Usage: sudo lemvori-carectl {start|stop|restart|status|logs|address|health|certificate|network|backup|restore FILE ВІДНОВИТИ|restore-latest ВІДНОВИТИ|list-backups|storage|diagnose|publisher-key FILE}' >&2; exit 2 ;;
+  *) echo 'Usage: sudo lemvori-carectl {start|stop|restart|status|logs|address|health|certificate|network|backup|restore FILE ВІДНОВИТИ|restore-latest ВІДНОВИТИ|list-backups|storage|diagnose|subscription-hub HTTPS_ORIGIN|publisher-key FILE}' >&2; exit 2 ;;
 esac

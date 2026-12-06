@@ -210,7 +210,7 @@ std::string moduleForApi(const std::string&path){
   if(path.find("/orders")!=std::string::npos)return "clinical";
   if(path.ends_with("/documents"))return "documents";
   if(path.ends_with("/draft"))return "clinical";
-  if(path.ends_with("/rehab-goals")||path.ends_with("/courses")||path.ends_with("/referrals")||path.ends_with("/progress"))return "rehabilitation";
+  if(path.ends_with("/rehab-goals")||path.ends_with("/courses")||(path.find("/courses/")!=std::string::npos && path.ends_with("/plan"))||path.ends_with("/referrals")||path.ends_with("/progress"))return "rehabilitation";
   if(path.ends_with("/appointments"))return "appointments";
  }
  if(starts("/api/consultations")||starts("/api/assessments")||starts("/api/consultation-drafts")
@@ -285,8 +285,53 @@ J saveConsultation(DB&db,const J&u,const J&b,const J*actor=nullptr){allow(u,{"ps
 #include "service_state.h"
 #include "shift_handover.h"
 #include "patient_orders.h"
+#include "patient_course_plan.h"
 #include "patient_timeline.h"
 #include "kiosk.h"
+
+J subscriptionSettings(DB& db, const J& user, const std::string& method) {
+    allow(user, {"admin"});
+    check(method=="GET" || method=="POST", "Метод не дозволений",405);
+    const auto origin = subscriptionOrigin();
+    const auto current = epoch();
+    if (method=="POST") {
+        check(!origin.empty(), "Вкажіть HTTPS-адресу Company Control на сервері",409);
+        db.query("SELECT pg_advisory_xact_lock(73981649)");
+        const auto rows = db.query("SELECT origin,phase,pair_expires FROM online_subscription WHERE id=1 FOR UPDATE");
+        if (!rows.empty() && rows[0]["origin"]==origin)
+            check(rows[0]["phase"]!="paired", "Сервер уже підключено до Company Control",409);
+        const bool waiting = !rows.empty() && rows[0]["origin"]==origin && rows[0]["phase"]=="pairing" &&
+            (rows[0]["pair_expires"].get<long long>()>current || rows[0]["pair_expires"]==0);
+        if (!waiting) {
+            db.query("INSERT INTO online_subscription(id,origin,token,phase,last_attempt) VALUES(1,?,?,'pairing',?) "
+                     "ON CONFLICT(id) DO UPDATE SET origin=EXCLUDED.origin,token=EXCLUDED.token,phase='pairing',"
+                     "pair_expires=0,pair_code='',checked_at=0,last_attempt=EXCLUDED.last_attempt,grant_json='{}',last_error=''",
+                     {origin,randomToken(),current-20});
+            audit(db,user,"start_pairing","online_subscription",1);
+        }
+    }
+    const auto rows = db.query("SELECT origin,phase,pair_code,pair_expires,checked_at,last_error,grant_json FROM online_subscription WHERE id=1");
+    J response = {{"configured",!origin.empty()},{"origin",origin},{"state","unpaired"}};
+    const auto access = onlineSubscriptionAccess(db,installationId(db));
+    if (!access.is_null()) response["access"] = access;
+    if (rows.empty() || rows[0]["origin"]!=origin) return response;
+    const auto& row = rows[0];
+    response["state"] = row["phase"];
+    response["last_error"] = row["last_error"];
+    response["checked_at"] = row["checked_at"];
+    const auto grant = J::parse(row["grant_json"].get<std::string>(), nullptr, false);
+    if (grant.is_object()) response["subscription_state"] = grant.value("state",std::string{});
+    if (row["phase"]=="pairing") {
+        const auto expires = row["pair_expires"].get<long long>();
+        if (expires>current) {
+            response["code"] = row["pair_code"];
+            response["pair_expires"] = expires;
+        } else if (expires>0) {
+            response["state"] = "pairing_expired";
+        }
+    }
+    return response;
+}
 
 std::string staffNumber(DB&db,const J&id){
  auto rows=db.query("SELECT staff_number FROM users WHERE id=?",{id});
@@ -351,7 +396,7 @@ if(path=="/api/health"&&method=="GET")return {{"server_id",installationId(db)},{
 #endif
 }};
 // Licensing never removes records or prevents sign-in/read/export/renewal.
-if(method!="GET" && path!="/api/login" && path!="/api/logout" && path!="/api/license") {
+if(method!="GET" && path!="/api/login" && path!="/api/logout" && path!="/api/license" && path!="/api/subscription") {
  auto access=centerAccess(db);check(access["write_allowed"].get<bool>(),"Право користування Lemvori Care потребує поновлення. Дані доступні для перегляду; зверніться до адміністратора.",402);
 }
 if(path=="/api/kiosk/board"||path=="/api/kiosk/check-in"||path=="/api/kiosk/walk-in"){
@@ -400,6 +445,15 @@ if(path=="/api/shift-day"||path=="/api/shift-completion"||
    (path=="/api/shift-reports"&&method=="POST")||(path=="/api/reception-access"&&method=="POST"))
     db.query("SELECT pg_advisory_xact_lock(471305)");
 auto token=digest(bearer.substr(7));auto rows=db.query("SELECT u.id,u.name,u.role,u.phone FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND (s.expires>? OR s.shift_date<>'') AND (s.shift_date='' OR EXISTS(SELECT 1 FROM shift_days WHERE shift_date=s.shift_date AND closed_at IS NULL)) AND u.active=TRUE",{token,epoch()});check(!rows.empty(),"Сесія завершилася. Увійдіть знову.",401);auto u=rows[0];db.query("UPDATE sessions SET last_seen=? WHERE token=?",{now(),token});
+if(method=="GET"){
+ const auto module=moduleForApi(path);
+ if((module=="reports" || module=="messages") &&
+    !(module=="reports" && path=="/api/shift-reports" && u["role"]=="psychologist")) {
+  const auto access=centerAccess(db);
+  if(access.value("mode",std::string{})=="online")
+   check(centerModuleEnabled(db,module,access),"Модуль недоступний за поточним планом",403);
+ }
+}
 if(method!="GET"){
  const auto module=(path=="/api/shift-reports" && u["role"]=="psychologist")?std::string():moduleForApi(path);
  check(centerModuleEnabled(db,module,centerAccess(db)),"Модуль вимкнено для цього центру або відсутній у ліцензії",403);
@@ -462,9 +516,11 @@ if(path=="/api/my-module-permissions"&&method=="GET"){
  for(const auto&module:careModuleCatalog())if(!centerModuleEnabled(db,module["id"].get<std::string>(),access)&&std::find(denied.begin(),denied.end(),module["id"])==denied.end())denied.push_back(module["id"]);
  return {{"role",u["role"]},{"blocked_modules",denied}};
 }
+if(path=="/api/subscription") return subscriptionSettings(db,u,method);
 if(path=="/api/license"){
  if(method=="GET")return centerAccess(db);
  allow(u,{"admin"});check(method=="POST","Метод не дозволений",405);
+ check(centerAccess(db).value("mode",std::string{})!="online","Центр використовує онлайн-підписку",409);
  auto verified=verifyCenterLicense(b,installationId(db));
  check((verified.value("version",1)==2&&verified.value("perpetual",false))||verified["expires_at"].get<long long>()>epoch(),"Ліцензія вже завершилася");
  db.query("INSERT INTO center_license(id,envelope) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET envelope=EXCLUDED.envelope",{b.dump()});
@@ -716,6 +772,9 @@ if(std::regex_match(path,std::regex("/api/appointments/[0-9]+/arrival"))&&method
 }
 std::smatch extensionMatch;
 static const std::regex kioskVisitPattern("/api/appointments/([0-9]+)/kiosk-code");
+static const std::regex patientCoursePlanPattern("/api/patients/([0-9]+)/courses/([0-9]+)/plan");
+if(std::regex_match(path,extensionMatch,patientCoursePlanPattern))
+    return patientCoursePlan(db,u,method,std::stoi(extensionMatch[1]),std::stoi(extensionMatch[2]));
 static const std::regex patientOrderPattern("/api/patients/([0-9]+)/orders(?:/([0-9]+)(/attachments(?:/([0-9]+))?)?)?");
 if(std::regex_match(path,extensionMatch,kioskVisitPattern))
     return kioskVisitCode(db,u,r,b,std::stoi(extensionMatch[1]));

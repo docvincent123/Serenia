@@ -243,6 +243,10 @@ Item {
         onClosed:{orderTitle.clear(); orderText.clear(); orderDate.clear()}
         contentItem:ColumnLayout {
             spacing:9
+            Label {
+                textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
+                text:patientDialog.activeCourse.id ? "Курс № " + patientDialog.activeCourse.course_no : "Поза активним курсом"
+            }
             Label {text:"Назва"; color:root.ink}
             Field {id:orderTitle; Layout.fillWidth:true; maximumLength:110}
             Label {text:"Інструкції"; color:root.ink}
@@ -260,6 +264,41 @@ Item {
             target:root.bridge
             function onOperationCompleted(operation) { if (operation==="patientOrder") orderForm.close() }
             function onStateChanged() { if (!root.bridge.authenticated) orderForm.close() }
+        }
+    }
+    Dialog {
+        id:orderStatus
+        property int orderId:0
+        property string nextStatus:""
+        property string orderTitle:""
+        function edit(order, status) {
+            orderId=Number(order.id)
+            orderTitle=order.title
+            nextStatus=status
+            orderStatusNote.clear()
+            open()
+        }
+        anchors.centerIn:Overlay.overlay
+        width:Math.min(540,Overlay.overlay.width-32)
+        modal:true
+        title: ({in_progress:"Почати виконання", completed:"Завершити призначення", cancelled:"Скасувати призначення"})[nextStatus] || ""
+        closePolicy:root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
+        contentItem:ColumnLayout {
+            Label {textFormat:Text.PlainText;text:orderStatus.orderTitle;Layout.fillWidth:true;wrapMode:Text.Wrap;font.bold:true}
+            Label {text:"Примітка до виконання або причина скасування"}
+            CareTextArea {id:orderStatusNote;objectName:"order-status-note";Layout.fillWidth:true;Layout.preferredHeight:100;wrapMode:TextEdit.Wrap
+                placeholderText:"За потреби";onTextChanged:if(length>1000)remove(1000,length)}
+            Label {textFormat:Text.PlainText;text:root.bridge.error;visible:!!text;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#8C3632"}
+        }
+        footer:DialogButtonBox {
+            Action {text:"Повернутися";enabled:!root.bridge.working;onClicked:orderStatus.close()}
+            Action {text:"Зберегти статус";primary:true;enabled:!root.bridge.working
+                onClicked:root.bridge.updatePatientOrder(orderStatus.orderId,orderStatus.nextStatus,orderStatusNote.text.trim())}
+        }
+        Connections {
+            target:root.bridge
+            function onOperationCompleted(operation) { if (operation==="patientOrder") orderStatus.close() }
+            function onStateChanged() { if (!root.bridge.authenticated) orderStatus.close() }
         }
     }
     FileDialog { id:ticketPicker; title:"Зберегти талон на найближчий прийом";fileMode:FileDialog.SaveFile;defaultSuffix:"pdf";nameFilters:["PDF (*.pdf)"];onAccepted:root.bridge.exportAppointmentTicket(selectedFile) }
@@ -413,6 +452,10 @@ Item {
     Dialog {
         id: patientDialog
         property string activeTab: "overview"
+        property int expandedCourse:0
+        property var orderCourse:({})
+        readonly property bool canSeeCoursePlan: ["admin","psychologist"].includes(root.bridge.role) &&
+            root.bridge.moduleEnabled("rehabilitation") && root.bridge.moduleEnabled("clinical")
         readonly property var patient: root.bridge.patientRecord
         readonly property var lastConsultation: (patient.consultations || [])[0] || ({})
         readonly property var nextVisit: root.bridge.patientNextVisit
@@ -429,11 +472,13 @@ Item {
             return items
         }
 
-        function selectTab(key) {
+        function selectTab(key, course) {
             if (!tabs.some(tab => tab.key === key)) return
+            if (key === "orders") orderCourse = course || ({})
             activeTab = key
             if (recordScroll.contentItem) recordScroll.contentItem.contentY = 0
-            if (key === "orders") root.bridge.loadPatientOrders()
+            if (key === "orders") root.bridge.filterPatientOrders(Number(orderCourse.id || 0))
+            if (key === "courses" && expandedCourse && canSeeCoursePlan) root.bridge.loadPatientCoursePlan(expandedCourse)
             if (key === "visits") root.bridge.loadPatientVisits("upcoming", 1)
             if (key === "rehab") root.bridge.loadPatientRehabilitation()
             if (key === "timeline") root.bridge.loadPatientTimeline("all", 1)
@@ -462,7 +507,7 @@ Item {
         height: Math.min(770, Overlay.overlay.height-36)
         padding: 0
         background: Rectangle { radius: 22; color:"#F4F6F6"; border.color:"#D5DEE9" }
-        onOpened: selectTab("overview")
+        onOpened: {expandedCourse=0;orderCourse=({});selectTab("overview")}
         onClosed: root.bridge.closePatient()
 
         header: Rectangle {
@@ -582,6 +627,15 @@ Item {
                                     text: patientDialog.activeCourse.id ?
                                         "Курс № " + patientDialog.activeCourse.course_no + " · з " + patientDialog.chartDate(patientDialog.activeCourse.started_at) :
                                         "Активного курсу немає"
+                                }
+                                Action {
+                                    objectName:"patient-open-active-course-plan"
+                                    visible:!!patientDialog.activeCourse.id && patientDialog.canSeeCoursePlan
+                                    text:"Робочий план курсу"
+                                    onClicked:{
+                                        patientDialog.expandedCourse=Number(patientDialog.activeCourse.id)
+                                        patientDialog.selectTab("courses")
+                                    }
                                 }
                                 Label {
                                     readonly property var consent: patientDialog.patient.consent_status
@@ -718,6 +772,69 @@ Item {
                                           modelData.psychologist].filter(Boolean).join(" · ")}
                                 Label {textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.Wrap; color:root.ink
                                     visible:!!text; text:[modelData.reason,modelData.outcome].filter(Boolean).join("\n")}
+                                Flow {
+                                    Layout.fillWidth:true;spacing:8
+                                    visible:patientDialog.canSeeCoursePlan
+                                    Action {
+                                        objectName:"patient-course-plan-"+modelData.id
+                                        text:patientDialog.expandedCourse===modelData.id ? "Згорнути план" : "Відкрити план курсу"
+                                        onClicked:{
+                                            patientDialog.expandedCourse=patientDialog.expandedCourse===modelData.id ? 0 : Number(modelData.id)
+                                            if (patientDialog.expandedCourse) root.bridge.loadPatientCoursePlan(patientDialog.expandedCourse)
+                                        }
+                                    }
+                                    Action {text:"Призначення курсу";onClicked:patientDialog.selectTab("orders",modelData)}
+                                }
+                                ColumnLayout {
+                                    id:coursePlan
+                                    property var plan:root.bridge.patientCoursePlan
+                                    property var goals:plan.goals||({})
+                                    property var orders:plan.orders||({})
+                                    property var nextVisit:plan.next_visit||({})
+                                    Layout.fillWidth:true
+                                    visible:patientDialog.canSeeCoursePlan && patientDialog.expandedCourse===modelData.id
+                                    Label { Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted;textFormat:Text.PlainText
+                                        visible:coursePlan.plan.loading || !!coursePlan.plan.error
+                                        text:coursePlan.plan.error || "Завантажуємо план курсу…" }
+                                    ColumnLayout {
+                                        Layout.fillWidth:true;spacing:7
+                                        visible:!!coursePlan.plan.orders
+                                        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
+                                            text:"Цілі реабілітації · досягнуто "+coursePlan.goals.achieved+" з "+coursePlan.goals.total
+                                                +" · у роботі "+coursePlan.goals.in_progress+" · на паузі "+coursePlan.goals.paused}
+                                        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
+                                            text:"Призначення · заплановано "+coursePlan.orders.planned+" · у роботі "+coursePlan.orders.in_progress
+                                                +" · виконано "+coursePlan.orders.completed+" · скасовано "+coursePlan.orders.cancelled}
+                                        Label {visible:Number(coursePlan.orders.overdue||0)+Number(coursePlan.goals.overdue||0)>0
+                                            Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#8C3632"
+                                            text:"Прострочено · цілей "+coursePlan.goals.overdue+" · призначень "+coursePlan.orders.overdue }
+                                        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
+                                            text:"Проведено консультацій · "+((coursePlan.plan.consultations||{}).total||0)
+                                                + ((coursePlan.plan.consultations||{}).last_at ? " · остання "+patientDialog.chartDate(coursePlan.plan.consultations.last_at) : "")}
+                                        Label {visible:modelData.status==="active";Layout.fillWidth:true;wrapMode:Text.WordWrap;textFormat:Text.PlainText;color:root.muted
+                                            text:coursePlan.nextVisit.start ? "Наступний прийом · "+patientDialog.chartDate(coursePlan.nextVisit.start)+" · "+coursePlan.nextVisit.psychologist : "Наступний прийом ще не заплановано"}
+                                        Label {visible:!!coursePlan.orders.next_due;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
+                                            text:"Найближчий строк виконання · "+patientDialog.chartDate(coursePlan.orders.next_due)}
+                                        Label {
+                                            visible:modelData.status==="active" && !!text
+                                            Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
+                                            text:[
+                                                Number(coursePlan.goals.total)===0 ? "Сформулюйте першу ціль курсу." : "",
+                                                Number(coursePlan.orders.overdue)>0 ? "Перегляньте прострочені призначення." : "",
+                                                Number(coursePlan.goals.overdue)>0 ? "Оновіть прогрес за цілями, строк яких минув." : ""
+                                            ].filter(Boolean).join(" ")
+                                        }
+                                        Flow {
+                                            Layout.fillWidth:true;spacing:8
+                                            Action {text:"Переглянути цілі";onClicked:patientDialog.selectTab("rehab")}
+                                            Action {text:"Додати ціль";visible:modelData.status==="active" && root.bridge.role==="psychologist";onClicked:rehabEditor.edit({})}
+                                            Action {text:"Додати призначення";visible:modelData.status==="active";enabled:!root.bridge.working
+                                                onClicked:{patientDialog.selectTab("orders",modelData);orderForm.open()}}
+                                            Action {text:"Записати на прийом";visible:modelData.status==="active" && root.canRegister && root.bridge.moduleEnabled("appointments")
+                                                onClicked:patientDialog.bookVisit()}
+                                        }
+                                    }
+                                }
                                 Action {text:"Завершити курс";visible:root.canRegister && root.bridge.moduleEnabled("rehabilitation") && modelData.status==="active";onClicked:root.edit("courseClose","course-close",modelData,"Завершення курсу")}
                             }
                         }
@@ -881,7 +998,14 @@ Item {
                 ColumnLayout {
                     visible:patientDialog.activeTab==="orders"
                     Layout.fillWidth:true; spacing:10
-                    Action {text:"Додати призначення"; primary:true; enabled:!root.bridge.working; onClicked:orderForm.open()}
+                    Flow {
+                        Layout.fillWidth:true;spacing:8
+                        Label {visible:!!patientDialog.orderCourse.id;text:"Курс № "+(patientDialog.orderCourse.course_no||"");font.bold:true;color:root.ink}
+                        Action {visible:!!patientDialog.orderCourse.id;text:"Усі призначення";onClicked:patientDialog.selectTab("orders")}
+                        Action {text:"Додати призначення";primary:true
+                            visible:!patientDialog.orderCourse.id || patientDialog.orderCourse.status==="active"
+                            enabled:!root.bridge.working;onClicked:orderForm.open()}
+                    }
                     Label {visible:!root.bridge.patientOrders.length; text:"Призначень поки немає."; color:root.muted}
                     Repeater {
                         model:patientDialog.activeTab==="orders"?root.bridge.patientOrders:[]
@@ -897,16 +1021,28 @@ Item {
                                 Label {
                                     textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.Wrap; color:root.muted
                                     text:[root.label(orderCard.modelData.status),orderCard.modelData.author,
-                                        orderCard.modelData.due_date?"До "+orderCard.modelData.due_date:""].filter(Boolean).join(" · ")
+                                        orderCard.modelData.course_no ? "Курс № "+orderCard.modelData.course_no : "Без прив’язки до курсу",
+                                        orderCard.modelData.due_date?"До "+patientDialog.chartDate(orderCard.modelData.due_date):"",
+                                        orderCard.modelData.overdue?"Прострочено":""].filter(Boolean).join(" · ")
                                 }
                                 Flow {
                                     Layout.fillWidth:true; spacing:7
-                                    Action {text:"Виконано"; visible:orderCard.modelData.status==="planned"; enabled:!root.bridge.working
-                                        onClicked:root.bridge.updatePatientOrder(orderCard.modelData.id,"completed")}
-                                    Action {text:"Скасувати"; visible:orderCard.modelData.status==="planned"; enabled:!root.bridge.working
-                                        onClicked:root.bridge.updatePatientOrder(orderCard.modelData.id,"cancelled")}
+                                    Action {text:"Почати виконання";visible:orderCard.modelData.status==="planned";enabled:!root.bridge.working
+                                        onClicked:orderStatus.edit(orderCard.modelData,"in_progress")}
+                                    Action {text:"Виконано";visible:["planned","in_progress"].includes(orderCard.modelData.status);enabled:!root.bridge.working
+                                        onClicked:orderStatus.edit(orderCard.modelData,"completed")}
+                                    Action {text:"Скасувати";visible:["planned","in_progress"].includes(orderCard.modelData.status);enabled:!root.bridge.working
+                                        onClicked:orderStatus.edit(orderCard.modelData,"cancelled")}
                                     Action {text:"Додати вкладення"; visible:root.bridge.orderAttachmentsAllowed; enabled:!root.bridge.working
                                         onClicked:{orderUpload.orderId=orderCard.modelData.id; orderUpload.open()}}
+                                }
+                                Repeater {
+                                    model:orderCard.modelData.history || []
+                                    delegate:Label {
+                                        required property var modelData
+                                        Layout.fillWidth:true;wrapMode:Text.Wrap;textFormat:Text.PlainText;color:root.muted
+                                        text:[patientDialog.chartDate(modelData.created),root.label(modelData.status),modelData.author,modelData.note].filter(Boolean).join(" · ")
+                                    }
                                 }
                                 Repeater {
                                     model:orderCard.modelData.attachments || []

@@ -103,8 +103,12 @@ class Center(BaseHTTPRequestHandler):
             "/api/admin/recovery": [{"id":12,"patient":"Тестовий пацієнт","psychologist":"Тестовий психолог","state":"open","kind":"consultation","revision":2}],
             "/api/admin/recovery/12": {"id":12,"patient":"Тестовий пацієнт","state":"open","revision":2,"draft_version":3,"payload":{"note":"Запис із телефона","patient_id":19,"appointment_id":4,"client_key":"test-key-123456789"},"existing":[],"server_draft":None},
             "/api/patients/19/requests": [],
-            "/api/patients/19/orders": {"items": [{"id": 1, "title": "Тестове призначення",
-                "instructions": "Синтетичні інструкції", "status": "planned", "attachments": []}], "can_attach": True},
+            "/api/patients/19/courses/4/plan": {"id":4,"course_no":1,"status":"active",
+                "goals":{"total":1,"achieved":0,"in_progress":1,"paused":0,"overdue":0},
+                "orders":{"planned":1,"in_progress":0,"completed":0,"cancelled":0,"overdue":1},
+                "consultations":{"total":2},"next_visit":{"start":"2026-12-09T10:00","psychologist":"Тестовий психолог"}},
+            "/api/patients/19/orders": {"items": [{"id": 1, "title": "Тестове призначення", "course_id":4,"course_no":1,
+                "instructions": "Синтетичні інструкції", "status": getattr(self.server,"order_status","planned"), "attachments": []}], "can_attach": True},
             "/api/admin/kiosks": [{"id": 1, "name": "Синтетичний кіоск", "online": True}],
             "/api/admin/staff-availability": [{"id": 1, "user_id": 4, "name": "Синтетичний графік",
                 "kind": "leave", "date_from": "2026-12-02", "date_to": "2026-12-03", "time_from": "", "time_to": ""}],
@@ -215,6 +219,9 @@ class Center(BaseHTTPRequestHandler):
     def do_PATCH(self):
         body = self.body()
         self.requests.append((self.path, body))
+        if self.path == "/api/patients/19/orders/1":
+            self.server.order_status = body["status"]
+            return self.respond({"id":1})
         if self.path == "/api/rehab-goals/84":
             goal = self.server.rehab_goals[0]
             if goal["revision"] != body.get("revision"):
@@ -267,6 +274,7 @@ if "--ui" in sys.argv[2:]:
     changed_goal = next(body for path,body in Center.requests if path == "/api/rehab-goals/84")
     assert created_goal["title"] == "Тестова ціль" and created_goal["client_key"]
     assert changed_goal["revision"] == 1 and changed_goal["client_key"]
+    assert ("/api/patients/19/orders/1", {"status":"in_progress","note":"Розпочато у тесті"}) in Center.requests
     print("PASS: native role navigation, intake PDF, responsive layout, encrypted draft recovery, midnight duration, exact retry and waiting suggestions")
     sys.exit(0)
 

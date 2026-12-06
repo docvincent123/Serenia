@@ -1,6 +1,10 @@
 """Exercise the real C++ HTTP server and PostgreSQL database, with synthetic data."""
 import base64
 import hashlib
+import http.client
+import importlib.util
+import ssl
+import threading
 import concurrent.futures
 import datetime as dt
 import json
@@ -118,7 +122,23 @@ class Scenario(unittest.TestCase):
                         'due_date': tomorrow, 'client_key': 'ci-kiosk-clinical-order'}
             self.api('reception', 'GET', orders, status=403)
             self.api('director', 'GET', orders, status=403)
-            order = ids['order'] = self.api('psychologist', 'POST', orders, clinical)['id']
+            course = self.api('psychologist', 'GET', f'/api/patients/{patient}/courses')[0]['id']
+            plan_route = f'/api/patients/{patient}/courses/{course}/plan'
+            self.api('reception', 'GET', plan_route, status=403)
+            self.api('director', 'GET', plan_route, status=403)
+            self.api('psychologist', 'POST', orders, dict(clinical, course_id=course+100000), status=409)
+            clinical = dict(clinical, course_id=course,
+                            due_date=(dt.date.today()-dt.timedelta(days=1)).isoformat())
+            saved = self.api('psychologist', 'POST', orders, clinical)
+            self.assertEqual(saved['course_id'], course)
+            order = ids['order'] = saved['id']
+            plan = self.api('psychologist', 'GET', plan_route)
+            self.assertEqual(plan['orders']['overdue'], 1)
+            self.assertEqual(plan['orders']['planned'], 1)
+            self.assertEqual(plan['goals']['total'], 0)
+            self.assertEqual(plan['consultations']['total'], 0)
+            self.api('psychologist', 'PATCH', f'{orders}/{order}', {'status':'in_progress','note':'Розпочато'})
+            self.assertEqual(self.api('psychologist', 'GET', plan_route)['orders']['in_progress'], 1)
             self.assertEqual(self.api('psychologist', 'POST', orders, clinical)['id'], order)
             self.api('psychologist', 'POST', orders, dict(clinical, instructions='changed'), status=409)
             content = base64.b64encode(b'%PDF-1.4\nSynthetic content\n').decode()
@@ -129,9 +149,16 @@ class Scenario(unittest.TestCase):
             self.assertEqual(self.api('psychologist', 'POST', attachments, upload)['id'], attachment)
             self.assertEqual(self.api('admin', 'GET', f'{attachments}/{attachment}'), upload)
             self.api('reception', 'GET', f'{attachments}/{attachment}', status=403)
-            self.api('psychologist', 'PATCH', f'{orders}/{order}', {'status': 'completed'})
-            order_row = self.api('admin', 'GET', orders)['items'][0]
+            completed = {'status': 'completed','note':'Синтетична відмітка виконання'}
+            self.api('psychologist', 'PATCH', f'{orders}/{order}', completed)
+            self.api('psychologist', 'PATCH', f'{orders}/{order}', completed)
+            self.api('psychologist', 'PATCH', f'{orders}/{order}', {'status':'in_progress'}, status=409)
+            order_row = self.api('admin', 'GET', orders + f'?course_id={course}')['items'][0]
             self.assertEqual(order_row['status'], 'completed')
+            self.assertFalse(order_row['overdue'])
+            self.assertEqual([row['status'] for row in order_row['history']], ['in_progress','completed'])
+            self.assertEqual(order_row['history'][-1]['note'], completed['note'])
+            self.assertEqual(self.api('admin', 'GET', plan_route)['orders']['completed'], 1)
             self.assertNotIn('contents', order_row['attachments'][0])
 
             chart = f'/api/patients/{patient}/timeline'
@@ -198,7 +225,7 @@ class Scenario(unittest.TestCase):
             if 'appointment' in ids:
                 sql(f"DELETE FROM appointments WHERE id={ids['appointment']}")
             if 'order' in ids:
-                sql(f"DELETE FROM patient_order_attachments WHERE order_id={ids['order']}; DELETE FROM patient_orders WHERE id={ids['order']}")
+                sql(f"DELETE FROM patient_order_attachments WHERE order_id={ids['order']}; DELETE FROM patient_order_events WHERE order_id={ids['order']}; DELETE FROM patient_orders WHERE id={ids['order']}")
             if 'patient' in ids:
                 sql(f"DELETE FROM patients WHERE id={ids['patient']}")
             if 'room' in ids:
@@ -2085,6 +2112,126 @@ class Scenario(unittest.TestCase):
                 self.__class__.start()
                 self.assertEqual(self.api('admin','GET','/api/license')['status'],'unmanaged')
                 subprocess.run(['psql',self.database,'-X','-v','ON_ERROR_STOP=1','-c',f'DELETE FROM audit WHERE user_id IN ({inactive},{phone}); DELETE FROM users WHERE id IN ({inactive},{phone})'],check=True,stdout=subprocess.DEVNULL)
+
+    @unittest.skipIf(sys.platform == 'win32', 'Linux subscription agent')
+    def test_zz_online_subscription_pairing_grace_and_revocation(self):
+        source = pathlib.Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location('subscription_hub', source/'operator-hub/server.py')
+        hub = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hub)
+        cls = type(self)
+
+        def sql(statement):
+            return subprocess.check_output(['psql',self.database,'-X','-qAt','-v','ON_ERROR_STOP=1','-c',statement],
+                                           text=True).strip()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            cert, key = root/'test.crt', root/'test.key'
+            subprocess.run(['openssl','req','-new','-x509','-nodes','-newkey','rsa:2048','-days','1',
+                            '-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost',
+                            '-keyout',key,'-out',cert], check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(cert,key)
+            trust = ssl.create_default_context(cafile=str(cert))
+            listener = hub.ThreadingHTTPServer(('127.0.0.1',0),hub.Handler)
+            listener.socket = tls.wrap_socket(listener.socket,server_side=True)
+            origin = f'https://localhost:{listener.server_port}'
+            hub.DB_PATH, hub.ORIGIN = root/'registry.sqlite3', origin
+            company_user, company_password = 'test-operator','synthetic-company-password'
+            keys = ('HUB_ADMIN_USER','HUB_ADMIN_PASSWORD','LEMVORI_SUBSCRIPTION_HUB_URL')
+            original = {name:os.environ.get(name) for name in keys}
+            os.environ.update(HUB_ADMIN_USER=company_user,HUB_ADMIN_PASSWORD=company_password,
+                              LEMVORI_SUBSCRIPTION_HUB_URL=origin)
+            hub.bootstrap()
+            thread = threading.Thread(target=listener.serve_forever,daemon=True)
+            thread.start()
+            self.proc.terminate()
+            self.proc.wait(timeout=10)
+            cookie = csrf = ''
+
+            def operator(method,path,body=None,expected=200):
+                conn = http.client.HTTPSConnection('localhost',listener.server_port,context=trust,timeout=10)
+                try:
+                    conn.request(method,path,json.dumps(body) if body is not None else None,
+                                 {'Origin':origin,'Content-Type':'application/json','Cookie':cookie,'X-CSRF':csrf})
+                    response = conn.getresponse()
+                    data = json.load(response)
+                    self.assertEqual(response.status,expected,data)
+                    return data,response.getheader('Set-Cookie','').split(';')[0]
+                finally:
+                    conn.close()
+
+            def sync(force=False):
+                if force:
+                    sql('UPDATE online_subscription SET last_attempt=0')
+                subprocess.run([sys.executable,source/'deploy/lemvori-care/subscription-sync.py'],check=True,
+                               env=dict(os.environ,LEMVORI_DATABASE_URL=self.database,SSL_CERT_FILE=str(cert)))
+
+            try:
+                cls.start()
+                self.assertEqual(self.api('admin','GET','/api/license')['status'],'activation_required')
+                self.api('psychologist','GET','/api/subscription',status=403)
+                initiation = self.api('admin','POST','/api/subscription',{})
+                self.assertEqual(initiation['state'],'pairing')
+                sync()
+                pending = self.api('admin','GET','/api/subscription')
+                token = sql('SELECT token FROM online_subscription')
+                self.assertNotIn(token,json.dumps(pending))
+                self.assertRegex(pending['code'],r'^\d{8}$')
+                self.assertEqual(len(token),64)
+                operator('POST','/api/subscription/approve',{'code':pending['code']},expected=401)
+                login,cookie = operator('POST','/api/login',{'username':company_user,'password':company_password})
+                csrf = login['csrf']
+                approved,_ = operator('POST','/api/subscription/approve',{'code':pending['code'],'name':'Synthetic clinic'})
+                operator('POST','/api/subscription/approve',{'code':pending['code']},expected=404)
+                sync(force=True)
+                paired = self.api('admin','GET','/api/subscription')
+                self.assertEqual(paired['subscription_state'],'pending')
+                self.assertNotIn('code',paired)
+                target = '/api/centers/'+approved['id']+'/subscription'
+                plan = {'state':'active','plan':'Clinic','expires_at':int(time.time())+7200,'seat_limit':1,'modules':['reports']}
+                operator('PATCH',target,dict(plan,modules=['clinical']),expected=400)
+                operator('PATCH',target,plan)
+                sync(force=True)
+                access = self.api('admin','GET','/api/license')
+                self.assertEqual((access['mode'],access['status'],access['max_users']),('online','active',1))
+                self.assertIn('reports',access['modules'])
+                self.assertNotIn('messages',access['modules'])
+                self.assertNotIn(token,hub.DB_PATH.read_bytes().decode('latin-1'))
+                self.api('admin','GET','/api/stats')
+                sql("UPDATE online_subscription SET checked_at=checked_at-3600,last_error='hub_unreachable'")
+                self.assertEqual(self.api('admin','GET','/api/license')['status'],'subscription_grace')
+                sql('UPDATE online_subscription SET checked_at=checked_at-259200')
+                self.assertEqual(self.api('admin','GET','/api/license')['status'],'subscription_limited')
+                self.api('admin','GET','/api/stats',status=403)
+                room = self.api('admin','POST','/api/rooms',{'name':'Synthetic subscription continuity'})['id']
+                sql(f'DELETE FROM rooms WHERE id={room}')
+                operator('PATCH',target,dict(plan,state='paused'))
+                sync(force=True)
+                self.assertEqual(self.api('admin','GET','/api/subscription')['subscription_state'],'paused')
+                self.assertIn('clinical',self.api('admin','GET','/api/license')['modules'])
+                operator('PATCH',target,plan)
+                sync(force=True)
+                self.assertEqual(self.api('admin','GET','/api/license')['status'],'active')
+                with hub.connect() as registry:
+                    registry.execute('UPDATE subscriptions SET token_hash=? WHERE center_id=?',('0'*64,approved['id']))
+                sync(force=True)
+                self.assertEqual(self.api('admin','GET','/api/subscription')['state'],'revoked')
+                self.assertEqual(self.api('admin','GET','/api/license')['status'],'subscription_limited')
+            finally:
+                listener.shutdown()
+                listener.server_close()
+                thread.join(timeout=5)
+                for name,value in original.items():
+                    if value is None:
+                        os.environ.pop(name,None)
+                    else:
+                        os.environ[name] = value
+                cls.proc.terminate()
+                cls.proc.wait(timeout=10)
+                sql('DELETE FROM online_subscription')
+                cls.start()
 
 
 if __name__=='__main__': unittest.main()

@@ -606,7 +606,7 @@ ApplicationWindow {
                     Item { Layout.fillHeight: true }
                     Label {
                         Layout.fillWidth: true
-                        text: Qt.application.version || "3.13.0+182049"
+                        text: Qt.application.version
                         color: "#C6D2E3"; font.pixelSize: 12
                     }
                 }

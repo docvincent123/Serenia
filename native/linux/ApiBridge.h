@@ -36,6 +36,7 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(QVariantMap consentPolicy READ consentPolicy NOTIFY configurationChanged)
     Q_PROPERTY(QVariantMap centerConfiguration READ centerConfiguration NOTIFY configurationChanged)
     Q_PROPERTY(QVariantMap licenseStatus READ licenseStatus NOTIFY configurationChanged)
+    Q_PROPERTY(QVariantMap subscription READ subscription NOTIFY configurationChanged)
     Q_PROPERTY(QVariantList centerModules READ centerModules NOTIFY configurationChanged)
     Q_PROPERTY(QString registrationReference READ registrationReference NOTIFY configurationChanged)
     Q_PROPERTY(QVariantList rehabilitationGoals READ rehabilitationGoals NOTIFY patientRecordChanged)
@@ -49,6 +50,7 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(bool patientNextVisitKnown READ patientNextVisitKnown NOTIFY patientRecordChanged)
     Q_PROPERTY(QVariantMap patientTimeline READ patientTimeline NOTIFY patientRecordChanged)
     Q_PROPERTY(QVariantList patientOrders READ patientOrders NOTIFY patientRecordChanged)
+    Q_PROPERTY(QVariantMap patientCoursePlan READ patientCoursePlan NOTIFY patientRecordChanged)
     Q_PROPERTY(bool orderAttachmentsAllowed READ orderAttachmentsAllowed NOTIFY patientRecordChanged)
     Q_PROPERTY(bool patientOrdersMore READ patientOrdersMore NOTIFY patientRecordChanged)
     Q_PROPERTY(QVariantList patientVisits READ patientVisits NOTIFY patientRecordChanged)
@@ -144,6 +146,9 @@ public:
     QVariantList centerModules() const { return centerModules_; }
     QString registrationReference() const { return registrationReference_; }
     Q_INVOKABLE void loadCenterConfiguration();
+    QVariantMap subscription() const { return subscription_; }
+    Q_INVOKABLE void loadSubscription();
+    Q_INVOKABLE void startSubscription();
     Q_INVOKABLE void exportCenterRequest(const QUrl &file);
     Q_INVOKABLE void importLicense(const QUrl &file);
     Q_INVOKABLE void activateLicenseText(const QString &signedJson);
@@ -175,8 +180,11 @@ public:
     bool orderAttachmentsAllowed() const { return orderAttachmentsAllowed_; }
     bool patientOrdersMore() const { return patientOrdersMore_; }
     Q_INVOKABLE void loadPatientOrders(bool more = false);
+    Q_INVOKABLE void filterPatientOrders(int courseId);
+    QVariantMap patientCoursePlan() const { return patientCoursePlan_; }
+    Q_INVOKABLE void loadPatientCoursePlan(int courseId);
     Q_INVOKABLE void savePatientOrder(const QVariantMap &fields);
-    Q_INVOKABLE void updatePatientOrder(int id, const QString &status);
+    Q_INVOKABLE void updatePatientOrder(int id, const QString &status, const QString &note = {});
     Q_INVOKABLE void addOrderAttachment(int id, const QUrl &file);
     Q_INVOKABLE void saveOrderAttachment(int id, int attachment, const QUrl &file);
     Q_INVOKABLE void exportKioskTicket(const QUrl &file, int appointmentId);
@@ -334,11 +342,13 @@ private:
     void getShift(int generation);
     bool canWrite() const;
     bool requireStaffRole() const;
-    QVariantMap consentPolicy_, centerConfiguration_, licenseStatus_, registrationSnapshot_;
+    QVariantMap consentPolicy_, centerConfiguration_, licenseStatus_, subscription_, registrationSnapshot_;
     QVariantList centerModules_;
     QString registrationReference_;
     bool visitsInitialized_ = false;
     QVariantList patientOrders_;
+    QVariantMap patientCoursePlan_;
+    int orderCourseId_ = 0, ordersRequestGeneration_ = 0, coursePlanGeneration_ = 0;
     bool orderAttachmentsAllowed_ = false, patientOrdersMore_ = false, patientOrdersLoading_ = false;
     QString orderRequestKey_;
     QJsonObject orderRequestFields_;

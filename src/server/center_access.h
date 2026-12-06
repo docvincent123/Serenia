@@ -4,6 +4,8 @@
 std::string installationId(DB& db) {
     return db.query("SELECT server_id FROM installation_identity WHERE id=1")[0]["server_id"].get<std::string>();
 }
+#include "online_subscription.h"
+
 std::string licenseBytes(const std::string& text) {
     check(!text.empty() && text.size() <= 16384 && text.size()%4==0 &&
           std::regex_match(text,std::regex("[A-Za-z0-9+/]*={0,2}")),"Некоректний файл ліцензії");
@@ -90,11 +92,15 @@ J verifyFirstAdminSetup(const J& envelope,const std::string& serverId) {
 }
 J centerAccess(DB& db) {
     auto id=installationId(db);
+    const auto online=onlineSubscriptionAccess(db,id);
+    if(!online.is_null())return online;
     // Legacy centers without any activation remain opt-in. Once activated,
     // losing the verifier configuration must never unlock an expired grant.
     auto rows=db.query("SELECT envelope FROM center_license WHERE id=1");
     auto verifierPath=lemvoriLicenseVerifierPath();
     bool configured=!verifierPath.empty() && std::filesystem::is_regular_file(verifierPath);
+    if(!configured && !subscriptionOrigin().empty() && (rows.empty() || lemvoriLicenseRequired()))
+        return {{"status","activation_required"},{"write_allowed",false},{"server_id",id}};
     if(!configured && (!rows.empty() || lemvoriLicenseRequired()))
         return {{"status","publisher_key_required"},{"write_allowed",false},{"server_id",id}};
     if(!configured)return {{"status","unmanaged"},{"write_allowed",true},{"server_id",id}};

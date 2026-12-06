@@ -1017,3 +1017,50 @@ CREATE TABLE IF NOT EXISTS kiosk_queue (
     UNIQUE(day,appointment_id,patient_id),
     UNIQUE(day,device_id,client_key)
 );
+
+CREATE TABLE IF NOT EXISTS online_subscription (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    origin TEXT NOT NULL,
+    token TEXT NOT NULL,
+    phase TEXT NOT NULL CHECK(phase IN ('pairing','paired','revoked')),
+    pair_code TEXT NOT NULL DEFAULT '',
+    pair_expires BIGINT NOT NULL DEFAULT 0,
+    checked_at BIGINT NOT NULL DEFAULT 0,
+    last_attempt BIGINT NOT NULL DEFAULT 0,
+    grant_json TEXT NOT NULL DEFAULT '{}',
+    confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    last_error TEXT NOT NULL DEFAULT ''
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS patient_courses_patient_id_pair ON patient_courses(patient_id,id);
+ALTER TABLE patient_orders ADD COLUMN IF NOT EXISTS course_id BIGINT;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='patient_orders'::regclass AND conname='patient_orders_workflow_status') THEN
+        ALTER TABLE patient_orders DROP CONSTRAINT IF EXISTS patient_orders_status_check;
+        ALTER TABLE patient_orders ADD CONSTRAINT patient_orders_workflow_status
+            CHECK(status IN ('planned','in_progress','completed','cancelled'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='patient_orders'::regclass AND conname='patient_orders_course_patient_fk') THEN
+        ALTER TABLE patient_orders ADD CONSTRAINT patient_orders_course_patient_fk
+            FOREIGN KEY(patient_id,course_id) REFERENCES patient_courses(patient_id,id);
+        WITH matches AS (
+            SELECT o.id, min(c.id) course_id
+            FROM patient_orders o JOIN patient_courses c ON c.patient_id=o.patient_id
+                AND substr(o.created,1,10)>=c.started_at
+                AND (c.ended_at IS NULL OR substr(o.created,1,10)<=c.ended_at)
+            WHERE o.course_id IS NULL GROUP BY o.id HAVING count(*)=1
+        )
+        UPDATE patient_orders o SET course_id=m.course_id FROM matches m WHERE m.id=o.id;
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS patient_orders_by_course ON patient_orders(course_id,id DESC);
+
+CREATE TABLE IF NOT EXISTS patient_order_events (
+    id BIGSERIAL PRIMARY KEY,
+    order_id BIGINT NOT NULL REFERENCES patient_orders(id),
+    author_id BIGINT NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL CHECK(status IN ('in_progress','completed','cancelled')),
+    note TEXT NOT NULL DEFAULT '',
+    created TEXT NOT NULL,
+    UNIQUE(order_id,status)
+);

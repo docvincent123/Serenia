@@ -90,7 +90,7 @@ void ApiBridge::clearSession() {
     clearLicenseFeedback();
     ++updatesGeneration_; clientUpdate_.clear(); updateReleases_.clear(); updateDevices_.clear();
     updatesLoading_ = false; updatesError_.clear(); emit updatesChanged();
-    consentPolicy_.clear(); centerConfiguration_.clear(); licenseStatus_.clear(); centerModules_.clear(); registrationSnapshot_.clear(); registrationReference_.clear(); emit configurationChanged();
+    consentPolicy_.clear(); centerConfiguration_.clear(); licenseStatus_.clear(); subscription_.clear(); centerModules_.clear(); registrationSnapshot_.clear(); registrationReference_.clear(); emit configurationChanged();
     ++workspaceGeneration_; ++recordGeneration_; ++detailGeneration_;
     detailRecord_.clear(); emit detailChanged();
     visitsInitialized_ = false;
@@ -1385,6 +1385,10 @@ void ApiBridge::writeAppointmentTicket(const QUrl &file, const QVariantMap &pati
 
 void ApiBridge::clearPatientOrders() {
     patientOrders_.clear();
+    patientCoursePlan_.clear();
+    orderCourseId_ = 0;
+    ++ordersRequestGeneration_;
+    ++coursePlanGeneration_;
     patientOrdersLoading_ = patientOrdersMore_ = orderAttachmentsAllowed_ = false;
     orderRequestKey_.clear();
     orderRequestFields_ = {};
@@ -1400,11 +1404,12 @@ QString ApiBridge::patientOrdersPath() const {
 void ApiBridge::loadPatientOrders(bool more) {
     auto path = patientOrdersPath();
     if (path.isEmpty() || patientOrdersLoading_ || (more && !patientOrdersMore_)) return;
-    if (more) path += "?before=" + patientOrders_.last().toMap().value("id").toString();
-    const int generation = recordGeneration_;
+    if (orderCourseId_ > 0) path += "?course_id=" + QString::number(orderCourseId_);
+    if (more) path += QString(orderCourseId_ > 0 ? "&before=" : "?before=") + patientOrders_.last().toMap().value("id").toString();
+    const int generation = ordersRequestGeneration_;
     patientOrdersLoading_ = true;
     request("GET", path, {}, [this, generation, more](const QJsonValue &value) {
-        if (generation != recordGeneration_) return;
+        if (generation != ordersRequestGeneration_) return;
         const auto response = value.toObject();
         const auto rows = response.value("items").toArray().toVariantList();
         if (!more) patientOrders_.clear();
@@ -1414,9 +1419,39 @@ void ApiBridge::loadPatientOrders(bool more) {
         orderAttachmentsAllowed_ = response.value("can_attach").toBool();
         emit patientRecordChanged();
     }, false, [this, generation](const QString &reason) {
-        if (generation != recordGeneration_) return;
+        if (generation != ordersRequestGeneration_) return;
         patientOrdersLoading_ = false;
         issue(reason);
+    });
+}
+
+void ApiBridge::filterPatientOrders(int courseId) {
+    if (courseId != orderCourseId_) {
+        orderCourseId_ = courseId;
+        ++ordersRequestGeneration_;
+        patientOrders_.clear();
+        patientOrdersMore_ = patientOrdersLoading_ = false;
+        emit patientRecordChanged();
+    }
+    loadPatientOrders();
+}
+
+void ApiBridge::loadPatientCoursePlan(int courseId) {
+    const int patientId = patientRecord_.value("id").toInt();
+    if (courseId <= 0 || patientId <= 0 || !moduleEnabled("rehabilitation") ||
+        !moduleEnabled("clinical") || (role_ != "admin" && role_ != "psychologist")) return;
+    const int generation = ++coursePlanGeneration_;
+    patientCoursePlan_ = {{"id", courseId}, {"loading", true}};
+    emit patientRecordChanged();
+    const auto path = QString("/api/patients/%1/courses/%2/plan").arg(patientId).arg(courseId);
+    request("GET", path, {}, [this, generation](const QJsonValue &value) {
+        if (generation != coursePlanGeneration_) return;
+        patientCoursePlan_ = value.toObject().toVariantMap();
+        emit patientRecordChanged();
+    }, true, [this, generation, courseId](const QString &reason) {
+        if (generation != coursePlanGeneration_) return;
+        patientCoursePlan_ = {{"id", courseId}, {"error", reason}};
+        emit patientRecordChanged();
     });
 }
 
@@ -1439,6 +1474,7 @@ void ApiBridge::writePatientOrder(const QByteArray &method, const QString &suffi
 void ApiBridge::savePatientOrder(const QVariantMap &fields) {
     if (patientOrdersPath().isEmpty() || working_) return;
     auto body = QJsonObject::fromVariantMap(fields);
+    if (orderCourseId_ > 0) body.insert("course_id", orderCourseId_);
     if (orderRequestFields_ != body || orderRequestKey_.isEmpty()) {
         orderRequestFields_ = body;
         orderRequestKey_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1447,9 +1483,9 @@ void ApiBridge::savePatientOrder(const QVariantMap &fields) {
     writePatientOrder("POST", {}, body);
 }
 
-void ApiBridge::updatePatientOrder(int id, const QString &status) {
-    if (id > 0 && (status == "completed" || status == "cancelled"))
-        writePatientOrder("PATCH", "/" + QString::number(id), {{"status", status}});
+void ApiBridge::updatePatientOrder(int id, const QString &status, const QString &note) {
+    if (id > 0 && (status == "in_progress" || status == "completed" || status == "cancelled"))
+        writePatientOrder("PATCH", "/" + QString::number(id), {{"status", status}, {"note", note}});
 }
 
 void ApiBridge::addOrderAttachment(int id, const QUrl &file) {
@@ -1667,6 +1703,35 @@ void ApiBridge::loadCenterConfiguration(){
  request("GET","/api/center/modules",{},[this](const QJsonValue&value){auto data=value.toObject();centerModules_=data.value("modules").toArray().toVariantList();licenseStatus_=data.value("license").toObject().toVariantMap();emit configurationChanged();},true);
  if(role_=="admin"||role_=="reception")request("GET","/api/consent-policy",{},[this](const QJsonValue&value){consentPolicy_=value.toObject().toVariantMap();emit configurationChanged();},true);
 }
+void ApiBridge::loadSubscription() {
+    if (!adminEdition_ || role_ != "admin" || !authenticated() || working_) return;
+    request("GET", "/api/subscription", {}, [this](const QJsonValue &value) {
+        const auto previous = subscription_.value("access");
+        subscription_ = value.toObject().toVariantMap();
+        emit configurationChanged();
+        if (subscription_.value("access") != previous) {
+            loadCenterConfiguration();
+        }
+    }, true);
+}
+
+void ApiBridge::startSubscription() {
+    if (!adminEdition_ || role_ != "admin" || !authenticated() || working_) return;
+    working_ = true;
+    emit stateChanged();
+    request("POST", "/api/subscription", {}, [this](const QJsonValue &value) {
+        working_ = false;
+        subscription_ = value.toObject().toVariantMap();
+        setLicenseFeedback({});
+        emit stateChanged();
+        emit configurationChanged();
+    }, true, [this](const QString &why) {
+        working_ = false;
+        setLicenseFeedback(why, true);
+        emit stateChanged();
+    });
+}
+
 void ApiBridge::setLicenseFeedback(const QString &text, bool failed) {
     licenseError_ = failed ? text : QString();
     licenseNotice_ = failed ? QString() : text;

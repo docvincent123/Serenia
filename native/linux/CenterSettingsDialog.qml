@@ -50,7 +50,7 @@ Dialog {
         dirty = true
     }
 
-    function show(next){bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();open()}
+    function show(next){bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();if(next==="license")bridge.loadSubscription();open()}
     title:mode==="license"?"Ліцензія центру":mode==="modules"?"Модулі центру":"Обов’язкові згоди"
     modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(730,Overlay.overlay.height-40)
     onClosed: bridge.clearLicenseFeedback()
@@ -70,6 +70,11 @@ Dialog {
             width:scroll.availableWidth;spacing:12
             ColumnLayout {
                 visible:root.mode==="license";Layout.fillWidth:true
+                OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true;visible:!!root.bridge.subscription.configured || root.bridge.licenseStatus.mode==="online" }
+                Label { textFormat:Text.PlainText;text:root.bridge.licenseError || root.bridge.licenseNotice;visible:!!text && !!root.bridge.subscription.configured;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#8C3632" }
+                ColumnLayout {
+                Layout.fillWidth:true
+                visible:!root.bridge.subscription.configured && root.bridge.licenseStatus.mode!=="online"
                 Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;text:"ID сервера: "+(root.bridge.licenseStatus.server_id || "—");font.bold:true }
                 Action { text:"Скопіювати ID сервера"; enabled:!!root.bridge.licenseStatus.server_id; onClicked:root.bridge.copyLicenseServerId() }
                 Label { textFormat:Text.PlainText;text:"Центр: "+(root.bridge.licenseStatus.center || root.bridge.centerConfiguration.center_name || "—");Layout.fillWidth:true;wrapMode:Text.WordWrap }
@@ -83,6 +88,7 @@ Dialog {
                 Label { text:"Файл .lemvori-license можна вибрати одразу. Для активації потрібен відкритий ключ видавця. Сервер перевіряє підпис, ID сервера, строк дії та дозволені модулі.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#43536A" }
                 Action { text:"Файл запиту для видавця";onClicked:requestPicker.open() }
                 Action { text:"Відкрити файл ліцензії";objectName:"license-import";enabled:!root.bridge.working;onClicked:licensePicker.open() }
+                }
             }
             ColumnLayout {
                 visible:root.mode==="modules";Layout.fillWidth:true

@@ -16,7 +16,7 @@ std::string environmentUtf8(const char* key){auto p=std::getenv(key);return p?p:
 long long epoch(){return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
 struct DB {
  std::string id=std::string(64,'a'),envelope;
- J query(const std::string& sql){if(sql.find("installation_identity")!=std::string::npos)return J::array({{{"server_id",id}}});return envelope.empty()?J::array():J::array({{{"envelope",envelope}}});}
+ J query(const std::string& sql){if(sql.find("installation_identity")!=std::string::npos)return J::array({{{"server_id",id}}});if(sql.find("online_subscription")!=std::string::npos)return J::array();return envelope.empty()?J::array():J::array({{{"envelope",envelope}}});}
 };
 #include "../src/server/center_access.h"
 int main(int argc,char**argv){try{

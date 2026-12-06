@@ -1,6 +1,6 @@
 # Lemvori Care 3.13 · build 182046
 
-Поточний випуск: пакетна версія `3.13.0`, Linux `3.13.0+182046`, Android versionCode `182046`.
+Linux Qt Native `3.14.0+182051`, API `3.14.0`, Android versionCode `182046`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
 Деталі змін і встановлення: [випуск 3.13](docs/RELEASE-3.13.md).
 Для пілоту Qt Native з Linux-сервером дивіться [встановлення, активацію і профіль закладу](docs/LEMVORI-CARE-ADMIN-GUIDE.md).
 

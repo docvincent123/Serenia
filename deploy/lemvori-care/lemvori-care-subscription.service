@@ -1,0 +1,20 @@
+[Unit]
+Description=Lemvori Care Company Control subscription synchronization
+After=postgresql.service lemvori-care.service
+ConditionPathExists=/etc/lemvori-care/server.env
+
+[Service]
+Type=oneshot
+User=lemvori-care
+Group=lemvori-care
+EnvironmentFile=/etc/lemvori-care/server.env
+ExecStart=/usr/bin/python3 /opt/lemvori-care/subscription-sync.py
+TimeoutStartSec=35
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
