@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-archive=Lemvori-Care-3.14.1-Linux-ubuntu24.04-amd64.zip
+archive=Lemvori-Care-3.14.2-Linux-ubuntu24.04-amd64.zip
 cd "$dir/stage"
-deb=lemvori-care-native_3.14.1+182052_amd64.deb
+deb=lemvori-care-native_3.14.2+182053_amd64.deb
 server=lemvori-care-api-ubuntu24.04-amd64
 publisher=Lemvori-Control-ubuntu24.04-amd64
-source=Serenia-3.14.1-server-source.tar.gz
+source=Serenia-3.14.2-server-source.tar.gz
 guide=ПОЧАТОК.md
 [[ $(dpkg-deb -f "$deb" Package) == solvia-native ]]
-[[ $(dpkg-deb -f "$deb" Version) == 3.14.1+182052 ]]
+[[ $(dpkg-deb -f "$deb" Version) == 3.14.2+182053 ]]
 [[ $(dpkg-deb -f "$deb" Architecture) == amd64 ]]
 dpkg-deb --contents "$deb" > "$dir/contents-of-deb.txt"
 grep -q '/usr/share/applications/lemvori-care-admin.desktop' "$dir/contents-of-deb.txt"

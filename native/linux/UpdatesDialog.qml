@@ -13,7 +13,7 @@ Dialog {
     height: Math.min(780, Overlay.overlay.height - 32)
     padding: 0
     closePolicy: bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
-    background: Rectangle { radius: 22; color: "#F4F6F9"; border.color: "#D5DEE9" }
+    background: Rectangle { radius: 10; color: "#FAFBFC"; border.color: "#D5DEE9" }
     onOpened: bridge.loadUpdates()
     component Action: Button {
         id: button
@@ -25,14 +25,14 @@ Dialog {
             elide: Text.ElideRight; font.bold: true
         }
         background: Rectangle {
-            radius: 22; color: button.hovered ? "#E8EEF7" : "white"
+            radius: 10; color: button.hovered ? "#E8EEF7" : "white"
             border.color: button.activeFocus ? "#2454A6" : "#D5DEE9"
             opacity: button.enabled ? 1 : .5
         }
     }
     component Field: CareTextField {
         implicitHeight: 46; leftPadding:14; rightPadding:14; selectByMouse:true
-        background:Rectangle {radius:12;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"}
+        background:Rectangle {radius:7;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"}
     }
     header: Label {
         text: root.title; textFormat: Text.PlainText
@@ -83,7 +83,7 @@ Dialog {
                         from: 1; to: 2100000000; value: 182046; editable: true
                         textFromValue:function(value,locale){return String(value)}
                         valueFromText:function(text,locale){return Number(text)}
-                        background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
+                        background:Rectangle{radius:7;color:"white";border.color:"#D5DEE9"}
                         enabled: !root.bridge.working
                     }
                 }
@@ -113,7 +113,7 @@ Dialog {
                 wrapMode: TextEdit.Wrap; selectByMouse: true
                 placeholderText: "Короткий опис для працівників (до 3000 символів)"
                 enabled: !root.bridge.working
-                background: Rectangle { color: "white"; radius: 12; border.color: "#D5DEE9" }
+                background: Rectangle { color: "white"; radius: 7; border.color: "#D5DEE9" }
             }
             Action {
                 text: root.bridge.working ? "Завантажуємо пакет…" : "Опублікувати оновлення"

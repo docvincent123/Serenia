@@ -53,23 +53,21 @@ Dialog {
     title:"Реєстрація пацієнта та згоди"; modal:true; anchors.centerIn:Overlay.overlay
     width:Math.min(780,Overlay.overlay.width-40);height:Math.min(740,Overlay.overlay.height-40)
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-    background:Rectangle{radius:22;color:"#F4F6F9";border.color:"#D5DEE9"}
-    header:Rectangle{
-        color:"transparent";implicitHeight:82
-        ColumnLayout{anchors.fill:parent;anchors.leftMargin:22;anchors.rightMargin:22;spacing:3
-            Label{text:bridge.centerConfiguration.center_name || "LEMVORI CARE";font.pixelSize:12;color:"#43536A"}
-            Label{text:root.title;font.pixelSize:22;font.bold:true;color:"#172437"}
-        }
+    background:Rectangle{radius:10;color:"#FFFFFF";border.color:"#DEE3EA"}
+    header:Label {
+        text:root.title
+        leftPadding:22; topPadding:16; bottomPadding:12
+        font.pixelSize:22; font.bold:true; color:"#172437"
     }
     onOpened:{scans=({});printedSnapshot="";bridge.loadCenterConfiguration()}
     onClosed:{matchesDebounce.stop();bridge.findPatientMatches("","","");name.clear();phone.clear();dob.clear();sex.currentIndex=0;address.clear();referralSource.clear();scans=({});printedSnapshot="";printedFile=""}
     component Action: CareButton {}
-    component Field:CareTextField { implicitHeight:48;leftPadding:14;rightPadding:14;selectByMouse:true;background:Rectangle{radius:12;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"} }
+    component Field:CareTextField { implicitHeight:48;leftPadding:14;rightPadding:14;selectByMouse:true;background:Rectangle{radius:7;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"} }
     contentItem:ScrollView {
         id:scroll;contentWidth:availableWidth;clip:true;leftPadding:22;rightPadding:22;topPadding:8;bottomPadding:12
         ColumnLayout {
             width:scroll.availableWidth;spacing:12
-            Label { textFormat:Text.PlainText;text:"1. Реєстраційні дані";font.bold:true;font.pixelSize:18 }
+            Label { textFormat:Text.PlainText;text:"Реєстраційні дані";font.bold:true;font.pixelSize:18 }
             Label { text:"ПІБ пацієнта *";font.bold:true;color:"#172437" }
             Field { id:name;Layout.fillWidth:true;placeholderText:"Прізвище, ім’я та по батькові";Accessible.name:"ПІБ пацієнта" }
             GridLayout {
@@ -95,12 +93,12 @@ Dialog {
                 ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:5
                     Label{text:"Категорія *";font.bold:true;color:"#172437"}
                     CareComboBox { id:category;objectName:"registration-category";Layout.fillWidth:true;implicitHeight:46;model:["Військовий/військова","Ветеран/ветеранка","Партнер/партнерка","Дитина","Інше"]
-                        background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"} }
+                        background:Rectangle{radius:7;color:"white";border.color:"#D5DEE9"} }
                 }
                 ColumnLayout{Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:5
                     Label{text:"Відповідальний психолог *";font.bold:true;color:"#172437"}
                     CareComboBox { id:psychologist;Layout.fillWidth:true;implicitHeight:46;model:root.bridge.bookingPsychologists;textRole:"name";valueRole:"id"
-                        background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"} }
+                        background:Rectangle{radius:7;color:"white";border.color:"#D5DEE9"} }
                 }
             }
             GridLayout {

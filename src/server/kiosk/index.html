@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#152a47">
+  <meta name="theme-color" content="#ffffff">
   <link rel="stylesheet" href="/kiosk/style.css">
   <script src="/kiosk/app.js" defer></script>
   <title>Lemvori Kiosk</title>
@@ -23,12 +23,8 @@
     <section id="home" hidden>
       <h1 tabindex="-1">Відмітьте прибуття</h1>
       <div class="choices">
-        <button type="button" id="booked" aria-labelledby="booked-label" aria-describedby="booked-detail">
-          <span id="booked-label">Маю запис на прийом</span><small id="booked-detail">Введіть код із талона</small>
-        </button>
-        <button type="button" id="walk-in" aria-labelledby="walk-in-label" aria-describedby="walk-in-detail">
-          <span id="walk-in-label">Прийшов без запису</span><small id="walk-in-detail">Отримайте талон до реєстратури</small>
-        </button>
+        <button type="button" id="booked">Маю запис на прийом</button>
+        <button class="secondary" type="button" id="walk-in">Прийшов без запису</button>
       </div>
     </section>
     <section id="visit" hidden>

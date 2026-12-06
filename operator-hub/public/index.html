@@ -3,26 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#152a47">
+  <meta name="theme-color" content="#ffffff">
   <title>LemvoriLab Company Control</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+  <header class="site-header">
+    <div class="site-bar">
+      <a class="brand" href="/">LemvoriLab <span>Company Control</span></a>
+      <div class="account"><span id="operator-label" hidden></span><button id="logout" type="button" hidden>Вийти</button></div>
+    </div>
+  </header>
   <div class="layout">
-    <aside class="sidebar">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">L</span><span><strong>LemvoriLab</strong><small>Company Control</small></span></a>
-      <nav id="operator-nav" aria-label="Керування центрами" hidden>
-        <a href="#registry" aria-current="page"><span aria-hidden="true">▦</span> Реєстр центрів</a>
-        <button id="pair-open" type="button"><span aria-hidden="true">＋</span> Підключити сервер</button>
-        <button id="register-open" type="button"><span aria-hidden="true">≡</span> Додати технічний облік</button>
-      </nav>
-      <div class="side-bottom"><span id="operator-label" hidden></span><button id="logout" type="button" hidden>Вийти</button></div>
-    </aside>
     <main>
       <section id="login-panel" class="login-card panel">
-        <span class="eyebrow">LemvoriLab</span>
         <h1>Кабінет оператора</h1>
-        <p>Увійдіть, щоб керувати підключенням центрів та їхніми підписками.</p>
         <form id="login-form">
           <label>Логін<input id="username" autocomplete="username" required></label>
           <label>Пароль<input id="password" type="password" autocomplete="current-password" required></label>
@@ -32,19 +27,16 @@
 
       <section id="dashboard" hidden>
         <header class="topbar">
-          <div><span class="eyebrow">Кабінет оператора</span><h1>Центри та підписки</h1></div>
+          <h1>Центри та підписки</h1>
           <button class="primary" id="pair-action" type="button">Підключити сервер</button>
         </header>
-        <div class="overview" aria-label="Стан центрів">
-          <div class="metric"><span>Зареєстровано центрів</span><strong id="center-count">—</strong></div>
-          <div class="metric online"><span>Центрів на зв’язку</span><strong id="online-count">—</strong><small>За останні 15 хвилин</small></div>
-          <div class="metric review"><span>Копій без підтвердження</span><strong id="backup-count">—</strong></div>
-        </div>
-        <section class="panel registry" id="registry" aria-labelledby="registry-title">
-          <div class="panel-head">
-            <h2 id="registry-title">Реєстр центрів</h2>
-            <button class="secondary" type="button" id="reload">Оновити</button>
-          </div>
+        <ul class="overview" aria-label="Стан центрів">
+          <li><strong id="center-count">—</strong> центрів</li>
+          <li><strong id="online-count">—</strong> на зв’язку за 15 хв</li>
+          <li><strong id="backup-count">—</strong> копій без підтвердження</li>
+        </ul>
+        <section id="registry" aria-labelledby="registry-title">
+          <h2 id="registry-title" class="visually-hidden">Реєстр центрів</h2>
           <div class="toolbar">
             <label>Пошук центру<input id="center-search" type="search" placeholder="Назва, місто або ID сервера"></label>
             <label>Стан підписки
@@ -57,14 +49,16 @@
                 <option value="unpaired">Без підписки</option>
               </select>
             </label>
+            <button class="secondary" type="button" id="reload">Оновити</button>
           </div>
           <div class="table-wrap">
-            <table aria-labelledby="registry-title">
-              <thead><tr><th scope="col">Центр</th><th scope="col">Підписка</th><th scope="col">Версія</th><th scope="col">Зв’язок</th><th scope="col">Резервування</th><th scope="col">Технічний облік</th></tr></thead>
-              <tbody id="centers"></tbody>
+            <table role="table" aria-labelledby="registry-title">
+              <thead role="rowgroup"><tr role="row"><th scope="col">Центр</th><th scope="col">Підписка</th><th scope="col">Зв’язок</th><th scope="col">Резервування</th><th scope="col">Сервер</th></tr></thead>
+              <tbody id="centers" role="rowgroup"></tbody>
             </table>
           </div>
           <p id="empty" class="empty" role="status"></p>
+          <button class="quiet" id="register-open" type="button">Додати технічний облік</button>
         </section>
       </section>
 
@@ -74,10 +68,10 @@
 
   <dialog id="pair-panel" aria-labelledby="pair-title">
     <div class="dialog-head">
-      <div><span class="eyebrow">Онлайн-підписка</span><h2 id="pair-title">Підключити сервер</h2></div>
+      <h2 id="pair-title">Підключити сервер</h2>
       <button class="secondary" id="pair-cancel" type="button">Закрити</button>
     </div>
-    <p>Введіть код, який адміністратор створив у Lemvori Care Admin. Він діє 10 хвилин.</p>
+    <p>Код із Lemvori Care Admin діє 10 хвилин.</p>
     <form id="pair-form">
       <label>Одноразовий код<input name="code" class="pair-code" inputmode="numeric" autocomplete="off" required pattern="[0-9]{8}" maxlength="8" placeholder="8 цифр"></label>
       <fieldset>
@@ -114,7 +108,7 @@
 
   <dialog id="register-panel" aria-labelledby="register-title">
     <div class="dialog-head">
-      <div><span class="eyebrow">Стан і резервні копії</span><h2 id="register-title">Додати технічний облік</h2></div>
+      <h2 id="register-title">Додати технічний облік</h2>
       <button class="secondary" id="register-cancel" type="button">Закрити</button>
     </div>
     <form id="center-form">

@@ -53,18 +53,15 @@ Dialog {
 
     function show(next){showFileActivation=false;bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();if(next==="license")bridge.loadSubscription();open()}
     title:mode==="license"?"Підписка центру":mode==="modules"?"Модулі центру":"Обов’язкові згоди"
-    modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(Overlay.overlay.height-40,root.mode==="license"?Math.max(390,settingsContent.implicitHeight+155):730)
+    modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(Overlay.overlay.height-40,root.mode==="license"?Math.max(265,settingsContent.implicitHeight+136):730)
     onClosed: bridge.clearLicenseFeedback()
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-    background:Rectangle{radius:22;color:"#F4F6F9";border.color:"#D5DEE9"}
-    header:Rectangle{
-        color:"transparent";implicitHeight:78
-        ColumnLayout{anchors.fill:parent;anchors.leftMargin:24;anchors.rightMargin:24;spacing:4
-            Label{text:"LEMVORI CARE · АДМІНІСТРУВАННЯ";font.pixelSize:11;font.bold:true;color:"#43536A"}
-            Label{text:root.title;font.pixelSize:22;font.bold:true;color:"#172437"}
-        }
+    background:Rectangle{radius:10;color:"#FFFFFF";border.color:"#DDE3EA"}
+    header:Label {
+        leftPadding:24; topPadding:16; bottomPadding:12
+        text:root.title; font.pixelSize:22; font.bold:true; color:"#172437"
     }
-    component Action:Button { id:b;implicitHeight:42;leftPadding:16;rightPadding:16;contentItem:Text{textFormat:Text.PlainText;text:b.text;color:b.enabled?"#172437":"#6D85A4";font.bold:true;verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter} background:Rectangle{radius:21;color:b.hovered?"#D5DEE9":"white";border.color:"#D5DEE9"} }
+    component Action:CareButton {}
     contentItem:ScrollView {
         id:scroll;contentWidth:availableWidth;clip:true;leftPadding:24;rightPadding:24;topPadding:8;bottomPadding:12
         ColumnLayout {
@@ -76,6 +73,7 @@ Dialog {
                 Label { objectName:"license-feedback";textFormat:Text.PlainText;text:root.bridge.licenseError || root.bridge.licenseNotice;visible:!!text;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.bridge.licenseError?"#8D342C":"#155B49" }
                 CareButton {
                     objectName:"license-file-toggle"
+                    onRail:true
                     visible:!root.bridge.subscription.configured && root.bridge.licenseStatus.mode!=="online"
                     text:root.showFileActivation?"Згорнути файлову активацію":"У мене є файл ліцензії"
                     onClicked:root.showFileActivation=!root.showFileActivation

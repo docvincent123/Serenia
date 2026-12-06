@@ -18,7 +18,7 @@ Dialog {
     modal:true; anchors.centerIn:Overlay.overlay
     width:Math.min(760,Overlay.overlay.width-40); height:Math.min(740,Overlay.overlay.height-40)
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-    background:Rectangle{radius:22;color:"#F4F6F9";border.color:"#D5DEE9"}
+    background:Rectangle{radius:10;color:"#FAFBFC";border.color:"#D5DEE9"}
     header:Rectangle{
         color:"transparent";implicitHeight:76
         ColumnLayout{anchors.fill:parent;anchors.leftMargin:22;anchors.rightMargin:22;spacing:3
@@ -54,7 +54,7 @@ Dialog {
                 Label { textFormat:Text.PlainText; text:"Назва *" }
                 CareTextField { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:docTitle; Layout.fillWidth:true; placeholderText:"Назва документа"; selectByMouse:true; maximumLength:200 }
                 Label { textFormat:Text.PlainText; text:"Текст документа" }
-                CareTextArea { id:content; Layout.fillWidth:true; implicitHeight:160; wrapMode:TextEdit.Wrap; selectByMouse:true; placeholderText:"Повний текст, з яким ознайомлюється підписант";leftPadding:14;topPadding:12;background:Rectangle{radius:12;color:"white";border.color:content.activeFocus?"#2454A6":"#D5DEE9"} }
+                CareTextArea { id:content; Layout.fillWidth:true; implicitHeight:160; wrapMode:TextEdit.Wrap; selectByMouse:true; placeholderText:"Повний текст, з яким ознайомлюється підписант";leftPadding:14;topPadding:12;background:Rectangle{radius:7;color:"white";border.color:content.activeFocus?"#2454A6":"#D5DEE9"} }
                 RowLayout {
                     Layout.fillWidth:true
                     CareComboBox { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:source; Layout.fillWidth:true; model:["Підпис на екрані","Скан паперового документа"] }

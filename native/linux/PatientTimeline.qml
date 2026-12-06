@@ -68,7 +68,7 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             padding: 14
-            background: Rectangle { radius: 12; color: "white"; border.color: "#D5DEE9" }
+            background: Rectangle { radius: 7; color: "white"; border.color: "#D5DEE9" }
             ColumnLayout {
                 width: parent.width
                 spacing: 5

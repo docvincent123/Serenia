@@ -15,7 +15,7 @@ Item {
         bridge.loadSubscription()
     }
 
-    Rectangle { anchors.fill: parent; color: "#E8EFF8" }
+    Rectangle { anchors.fill: parent; color: "#FFFFFF" }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     ScrollView {
         id: scroll
@@ -27,29 +27,17 @@ Item {
         ColumnLayout {
             width: Math.min(690, scroll.availableWidth)
             x: Math.max(0, (scroll.availableWidth - width) / 2)
-            spacing: 12
+            spacing: 14
 
-            Frame {
+            RowLayout {
                 Layout.fillWidth: true
-                padding: 18
-                background: Rectangle { radius: 14; color: "#162C4A" }
-                contentItem: RowLayout {
-                    spacing: 12
-                    Image {
-                        source: "qrc:/brand.png"
-                        fillMode: Image.PreserveAspectFit
-                        Layout.preferredWidth: 44; Layout.preferredHeight: 44
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Label { text: "Lemvori Care Admin"; color: "#C1D2EA"; font.pixelSize: 12 }
-                        Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Активація центру"
-                            font.pixelSize: 24; font.bold: true; color: "white"
-                        }
-                    }
-                    CareButton { text: "Вийти"; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
+                Layout.topMargin: 22
+                Layout.bottomMargin: 10
+                Label {
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Активація центру"
+                    font.pixelSize: 24; font.bold: true; color: "#172437"
                 }
+                CareButton { text: "Вийти"; onRail: true; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
             }
 
             OnlineSubscriptionPanel { bridge: root.bridge; Layout.fillWidth: true }
@@ -63,6 +51,7 @@ Item {
 
             CareButton {
                 visible: !root.bridge.subscription.configured
+                onRail: true
                 text: root.showFileActivation ? "Згорнути файлову активацію" : "У мене є файл ліцензії"
                 onClicked: root.showFileActivation = !root.showFileActivation
             }
@@ -70,8 +59,8 @@ Item {
             Frame {
                 Layout.fillWidth: true
                 visible: root.showFileActivation && !root.bridge.subscription.configured
-                padding: 16
-                background: Rectangle { color: "white"; border.color: "#D8E3F1"; radius: 12 }
+                padding: 0
+                background: null
                 contentItem: ColumnLayout {
                     spacing: 10
                     Label { text: "Файлова активація"; color: "#172437"; font.pixelSize: 17; font.bold: true }

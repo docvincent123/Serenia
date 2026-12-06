@@ -26,7 +26,7 @@ Dialog {
     height: Math.min(720, Overlay.overlay.height-35)
     padding: 0
     onOpened: bridge.loadCenterConfiguration()
-    background: Rectangle { radius: 22; color: "#F4F6F9"; border.color: "#D5DEE9" }
+    background: Rectangle { radius: 10; color: "#FAFBFC"; border.color: "#D5DEE9" }
     header: Rectangle {
         color: "transparent"; implicitHeight: 90
         ColumnLayout {

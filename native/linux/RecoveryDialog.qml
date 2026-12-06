@@ -10,7 +10,7 @@ Dialog {
     title:"Звірка запису з Android"; modal:true; anchors.centerIn:Overlay.overlay
     width:Math.min(830,Overlay.overlay.width-40); height:Math.min(730,Overlay.overlay.height-40)
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-    background:Rectangle{radius:22;color:"#F4F6F9";border.color:"#D5DEE9"}
+    background:Rectangle{radius:10;color:"#FAFBFC";border.color:"#D5DEE9"}
     header:Rectangle{
         color:"transparent";implicitHeight:78
         ColumnLayout{anchors.fill:parent;anchors.leftMargin:24;anchors.rightMargin:24;spacing:5

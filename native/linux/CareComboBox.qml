@@ -21,8 +21,8 @@ ComboBox {
         text: "⌄"; font.pixelSize: 20; color: "#43536A"
     }
     background: Rectangle {
-        radius: 12; color: "white"
-        border.color: control.activeFocus ? "#2454A6" : "#D5DEE9"
+        radius: 7; color: "white"
+        border.color: control.activeFocus ? "#2454A6" : "#DEE3EA"
         border.width: control.activeFocus ? 2 : 1
     }
     delegate: ItemDelegate {
@@ -47,7 +47,7 @@ ComboBox {
         padding: 6
         margins: 16
         implicitHeight: Math.min(300, list.contentHeight + 12)
-        background: Rectangle { color: "white"; radius: 13; border.color: "#D5DEE9" }
+        background: Rectangle { color: "white"; radius: 7; border.color: "#DEE3EA" }
         contentItem: ListView {
             id: list
             clip: true

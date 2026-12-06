@@ -14,7 +14,7 @@ ColumnLayout {
     component VisitRow: Frame {
         Layout.fillWidth: true
         padding: 14
-        background: Rectangle { color: "white"; radius: 12; border.color: "#D9E0E9" }
+        background: Rectangle { color: "white"; radius: 7; border.color: "#D9E0E9" }
     }
 
     Label { text: "Чернетки на цьому ПК"; visible: root.bridge.clinicalDrafts.length > 0; font.pixelSize: 18; font.bold: true }

@@ -34,7 +34,6 @@ function openDialog(id) {
 function renderSession(user) {
  q('login-panel').hidden = Boolean(user);
  q('dashboard').hidden = !user;
- q('operator-nav').hidden = !user;
  q('operator-label').hidden = !user;
  q('operator-label').textContent = user || '';
  q('logout').hidden = !user;
@@ -46,8 +45,10 @@ function badge(label, tone) {
  node.textContent = label;
  return node;
 }
-function cell(row) {
+function cell(row, label) {
  const td = document.createElement('td');
+ td.setAttribute('role', 'cell');
+ if (label) td.dataset.label = label;
  row.append(td);
  return td;
 }
@@ -82,28 +83,36 @@ function renderCenters() {
  q('empty').textContent = centers.length ? 'За цими умовами збігів немає.' : 'Підключіть перший сервер центру.';
  const rows = visible.map(item => {
   const row = document.createElement('tr');
+  row.setAttribute('role', 'row');
   const identity = cell(row);
   textLine(identity, 'strong', item.name);
   textLine(identity, 'small', item.city);
-  const subscription = cell(row);
+  const subscription = cell(row, 'Підписка');
+  const plan = document.createElement('div');
+  subscription.append(plan);
   const state = subscriptionStatus(item);
-  subscription.append(badge(statuses[state], state === 'active' ? 'ok' : ['paused','expired','pending'].includes(state) ? 'warn' : ''));
+  plan.append(badge(statuses[state], state === 'active' ? 'ok' : ['paused','expired','pending'].includes(state) ? 'warn' : ''));
   if (state !== 'unpaired') {
-   textLine(subscription, 'small', item.subscription_plan);
-   if (item.subscription_expires_at) textLine(subscription, 'small',
+   textLine(plan, 'small', item.subscription_plan);
+   if (item.subscription_expires_at) textLine(plan, 'small',
     'Діє до ' + new Date(item.subscription_expires_at * 1000).toLocaleDateString('uk-UA'));
-   subscription.append(button('Змінити підписку', () => editSubscription(item)));
+   plan.append(button('Змінити підписку', () => editSubscription(item)));
   }
-  const version = cell(row);
-  textLine(version, 'strong', item.version || '—');
-  textLine(version, 'small', item.server_id.slice(0, 12) + '…');
-  const link = cell(row);
+  const link = cell(row, 'Зв’язок');
   link.append(badge(online(item) ? 'На зв’язку' : 'Немає зв’язку', online(item) ? 'ok' : ''));
-  const backup = cell(row);
-  backup.append(badge(item.backup_status === 'ok' ? 'Копія передана' : item.backup_status === 'failed' ? 'Помилка копії' : 'Без підтвердження',
+  const backup = cell(row, 'Резервування');
+  const backupInfo = document.createElement('div');
+  backup.append(backupInfo);
+  backupInfo.append(badge(item.backup_status === 'ok' ? 'Копія передана' : item.backup_status === 'failed' ? 'Помилка копії' : 'Без підтвердження',
    item.backup_status === 'ok' ? 'ok' : item.backup_status === 'failed' ? 'warn' : ''));
-  if (item.last_backup_at) textLine(backup, 'small', new Date(item.last_backup_at).toLocaleString('uk-UA'));
-  const control = cell(row);
+  if (item.last_backup_at) textLine(backupInfo, 'small', new Date(item.last_backup_at).toLocaleString('uk-UA'));
+  const control = cell(row, 'Сервер');
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Технічні дані';
+  details.append(summary);
+  textLine(details, 'small', item.version ? 'Версія ' + item.version : 'Версія невідома');
+  textLine(details, 'small', 'ID ' + item.server_id);
   const operations = document.createElement('div');
   operations.className = 'controls';
   operations.append(
@@ -124,7 +133,8 @@ function renderCenters() {
     } catch (e) { notice(e.message, true); }
    })
   );
-  control.append(operations);
+  details.append(operations);
+  control.append(details);
   return row;
  });
  q('centers').replaceChildren(...rows);
@@ -217,7 +227,7 @@ q('center-form').onsubmit = async event => {
  } catch (e) { notice(e.message, true); }
 };
 
-q('pair-open').onclick = q('pair-action').onclick = () => openDialog('pair-panel');
+q('pair-action').onclick = () => openDialog('pair-panel');
 q('register-open').onclick = () => openDialog('register-panel');
 for (const modal of ['pair','subscription','register','token']) q(modal + '-cancel').onclick = () => q(modal + '-panel').close();
 q('token-panel').onclose = () => { q('new-token').textContent = ''; };

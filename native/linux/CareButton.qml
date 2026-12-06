@@ -34,11 +34,11 @@ Button {
         }
     }
     background: Rectangle {
-        radius: 7
+        radius: 6
         color: !control.enabled ? "#EEF1F5" :
             control.onRail && control.primary ? "#E9EDF4" :
             control.primary ? (control.down ? "#193C7F" : control.hovered ? "#204992" : "#2454A6") :
-            control.down ? "#DAE6F8" : control.hovered ? "#EBF1FB" : control.onRail ? "transparent" : "white"
+            control.down ? "#E5EAF0" : control.hovered ? "#F4F6F8" : control.onRail ? "transparent" : "white"
         border.width: control.visualFocus ? 2 : 1
         border.color: control.visualFocus ? "#2454A6" : control.primary || control.onRail ? "transparent" : "#D5DEE9"
     }

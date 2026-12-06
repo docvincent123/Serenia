@@ -9,7 +9,7 @@ ApplicationWindow {
     // The workspace has light surfaces regardless of the operating-system theme.
     // Set both normal and highlighted roles: Basic delegates otherwise inherit
     // white system text while their custom backgrounds remain light.
-    palette.window: "#F4F6F9"
+    palette.window: "#FFFFFF"
     palette.windowText: "#172437"
     palette.base: "#FFFFFF"
     palette.alternateBase: "#EFF3F8"
@@ -95,33 +95,26 @@ ApplicationWindow {
             CareTextField { text: api.workstationCode; readOnly: true; selectByMouse: true; Layout.fillWidth: true }
         }
     }
-    function navGroup(page) {
-        if (["Головна","Адміністрування"].includes(page)) return "ОГЛЯД"
-        if (["Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни"].includes(page)) return "РОБОЧИЙ ДЕНЬ"
-        if (["Пацієнти","Сім’ї","Архів","Архів зміни","Виписки"].includes(page)) return "ПАЦІЄНТИ ТА ДОКУМЕНТИ"
-        if (["Психологи","Супервізії","Навантаження","Звіти","Звіти змін"].includes(page)) return "КОМАНДА"
-        return "КОМУНІКАЦІЇ ТА СИСТЕМА"
-    }
+    property bool showMorePages: false
     readonly property var navigation: {
         const pages = api.role === "director"
-            ? ["Головна","Психологи","Навантаження","Супервізії","Виписки","Архів зміни","Звіти змін","Повідомлення"]
+            ? ["Головна","Виписки","Навантаження","Звіти змін","Психологи","Супервізії","Архів зміни","Повідомлення"]
             : api.role === "reception"
-            ? ["Головна","Календар","Електронна черга","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
+            ? ["Головна","Календар","Пацієнти","Електронна черга","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
             : api.role === "psychologist"
             ? ["Головна","Пацієнти","Архів зміни","Звіти змін"]
-            : ["Головна","Адміністрування","Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
-        const filtered = pages.filter(function(page){ return root.pageAllowed(page) })
-        const groups = []
-        let last = ""
-        filtered.forEach(function(page) {
-            const group = root.navGroup(page)
-            groups.push({page:page,group:group,header:group!==last})
-            last=group
-        })
-        return groups
+            : ["Головна","Прийоми","Календар","Пацієнти","Електронна черга","Адміністрування","Лист очікування","Передача зміни","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
+        return pages.filter(page => root.pageAllowed(page))
     }
+    readonly property var corePages: navigation.filter(page => {
+        if (api.role === "director" || api.role === "psychologist")
+            return ["Головна","Пацієнти","Виписки","Навантаження","Звіти змін","Архів зміни"].includes(page)
+        return ["Головна","Прийоми","Календар","Пацієнти","Електронна черга","Адміністрування"].includes(page)
+    })
+    readonly property var extraPages: navigation.filter(page => !corePages.includes(page))
+    readonly property bool morePagesVisible: showMorePages || extraPages.includes(page)
     title: (api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care") + (api.authenticated ? " · " + centerName : "")
-    color: "#F8F9FB"
+    color: "#FBFCFD"
     font.pixelSize: 14
     property string page: "Головна"
     property bool homeOpened: false
@@ -188,7 +181,7 @@ ApplicationWindow {
     readonly property color ink: "#172437"
     readonly property color muted: "#43536A"
     readonly property color accent: "#2454A6"
-    readonly property color line: "#D5DEE9"
+    readonly property color line: "#DEE3EA"
     readonly property bool clinician: api.role === "psychologist"
     readonly property bool registeringStaff: api.role === "reception" || api.role === "admin"
     readonly property string roleLabel: api.role === "admin" ? "Адміністратор"
@@ -409,7 +402,7 @@ ApplicationWindow {
         property bool onRail: false
         property bool iconOnly: false
         property string iconName: onRail ? root.pageIcon(text) : ""
-        implicitHeight: onRail ? 39 : 36
+        implicitHeight: onRail ? 35 : 36
         implicitWidth: iconOnly ? 42 : Math.max(98, contentItem.implicitWidth + 30)
         leftPadding:iconOnly?10:15; rightPadding:iconOnly?10:15
         font.pixelSize: 13; font.weight: Font.DemiBold
@@ -431,7 +424,7 @@ ApplicationWindow {
             }
         }
         background: Rectangle {
-            radius: 8
+            radius: 6
             color:!btn.enabled ? "#E8EEF7" : btn.onRail && btn.primary ? "#E9EDF4" : btn.primary ? (btn.hovered ? "#204992" : root.accent) : btn.onRail ? (btn.hovered ? "#F0F2F6" : "transparent")
                  : btn.subtle ? (btn.hovered ? "#EAF2FF" : "transparent") : "#FFFFFF"
             border.color:btn.visualFocus ? "#2454A6" : btn.onRail || btn.subtle || btn.primary ? "transparent" : root.line
@@ -444,7 +437,7 @@ ApplicationWindow {
         leftPadding: 14; rightPadding: 14
         color: root.ink
         background: Rectangle {
-            radius: 13
+            radius: 7
             color: "#FFFFFF"
             border.color: field.activeFocus ? root.accent : root.line
             border.width: field.activeFocus ? 2 : 1
@@ -461,37 +454,10 @@ ApplicationWindow {
             elide: Text.ElideRight
         }
         background: Rectangle {
-            radius: 10
+            radius: 7
             color: select.enabled ? "#FFFFFF" : "#EFF3F8"
             border.color: select.visualFocus ? root.accent : root.line
             border.width: select.visualFocus ? 2 : 1
-        }
-    }
-    component DashboardMetric: Rectangle {
-        id: metric
-        property string heading: ""
-        property string value: "—"
-        property string iconName: ""
-        property color iconBackground: "#F1F3F7"
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 1
-        implicitHeight: 78
-        radius: 11
-        color: "white"
-        border.color: "#E2E6ED"
-        RowLayout {
-            anchors.fill: parent; anchors.margins: 12; spacing: 9
-            Rectangle {
-                Layout.preferredWidth: 34; Layout.preferredHeight: 34; radius: 10
-                color: metric.iconBackground
-                CareIcon { anchors.centerIn: parent; name: metric.iconName; width: 18; height: 18 }
-            }
-            ColumnLayout {
-                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 2
-                Label { Layout.fillWidth: true; text: metric.heading; color: root.muted; font.pixelSize: 11; elide: Text.ElideRight }
-                Label { text: metric.value; color: root.ink; font.pixelSize: 24; font.bold: true }
-            }
         }
     }
     component QuickAction: Button {
@@ -508,48 +474,27 @@ ApplicationWindow {
                 Layout.fillWidth: true; text: action.text; color: action.enabled ? root.ink : root.muted
                 font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight
             }
-            CareIcon { name: "chevron"; Layout.preferredWidth: 12; Layout.preferredHeight: 12 }
         }
         background: Rectangle {
             radius: 7
-            color: action.hovered ? "#EDF2FA" : "#F7F8FA"
-            border.color: action.visualFocus ? root.accent : "#EDF0F4"
+            color: action.hovered ? "#F4F6F8" : "transparent"
+            border.color: action.visualFocus ? root.accent : "transparent"
             border.width: action.visualFocus ? 2 : 1
         }
     }
-    component MetricTile: Rectangle {
-        property string figure: "—"
-        property string heading: ""
-        implicitWidth: 160
-        implicitHeight: 114
-        radius: 12
-        color: "#ffffff"
-        border.color: "#D5E1F1"
-        Column {
-            anchors.fill: parent; anchors.margins: 12; spacing: 3
-            Text { textFormat:Text.PlainText; text: figure; color: root.ink; font.pixelSize: 25; font.bold: true }
-            Text { textFormat:Text.PlainText; width: parent.width; text: heading; color: root.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }
-        }
-    }
-    component StatusChip: Rectangle {
+    component StatusChip: CareStatus {
         property string caption: ""
         property string state: "normal"
-        implicitWidth: Math.max(100, chipText.implicitWidth + 22)
-        implicitHeight: 30
-        radius: 15
-        color: state === "busy" || state === "waiting" ? "#E7EFFC"
-              : state === "available" ? "#E6F3EA" : "#EEF1F6"
-        Text { textFormat:Text.PlainText; id: chipText; anchors.centerIn: parent; font.pixelSize: 11; font.bold: true
-               color: state === "busy" || state === "waiting" ? "#2454A6"
-                : state === "available" ? "#256540" : "#445067"; text: caption }
+        text: caption
+        tone: state === "available" ? "success" : state === "busy" ? "info" : "neutral"
     }
     component Panel: Rectangle {
         color: "white"
-        radius: 12
+        radius: 7
         border.color: root.line
-        implicitHeight: innerContent.implicitHeight + 34
+        implicitHeight: innerContent.implicitHeight + 30
         property alias panelContent: innerContent.data
-        ColumnLayout { id: innerContent; x: 17; y: 17; width: parent.width - 34; spacing: 12 }
+        ColumnLayout { id: innerContent; x: 15; y: 15; width: parent.width - 30; spacing: 11 }
     }
 
     Component.onCompleted: api.verifySavedServer()
@@ -560,69 +505,25 @@ ApplicationWindow {
         visible: !api.authenticated
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(860, root.width - 64)
-            height: Math.min(Math.max(425, loginForm.implicitHeight + 58), root.height - 48)
-            radius: 16
+            width: Math.min(450, root.width - 44)
+            height: loginForm.implicitHeight + 48
+            radius: 9
             color: "#FFFFFF"
             border.color: root.line
-            Rectangle {
-                id: brandPanel
-                width: Math.floor(parent.width * .38)
-                height: parent.height
-                radius: 16
-                clip: true
-                gradient: Gradient {
-                    GradientStop { position: 0; color: "#152236" }
-                    GradientStop { position: 1; color: "#1E3860" }
-                }
-                Rectangle {
-                    x: parent.width - 140; y: parent.height - 230
-                    width: 335; height: width; radius: width / 2
-                    color: "transparent"; border.color: "#3A557E"; border.width: 1
-                }
-                Rectangle {
-                    x: parent.width - 112; y: parent.height - 202
-                    width: 280; height: width; radius: width / 2
-                    color: "transparent"; border.color: "#3A557E"; border.width: 1
-                }
-                ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 28; spacing: 17
-                    Image {
-                        source: "qrc:/brand.png"
-                        Layout.preferredWidth: 58; Layout.preferredHeight: 58
-                        fillMode: Image.PreserveAspectFit
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Lemvori Care"
-                        color: "white"; font.pixelSize: 33; font.bold: true
-                    }
-                    Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap
-                        textFormat: Text.PlainText
-                        text: root.centerName === "Lemvori Care" ? "Робоче місце закладу" : root.centerName
-                        color: "#DCE6F5"; font.pixelSize: 15
-                    }
-                    Item { Layout.fillHeight: true }
-                    Label {
-                        Layout.fillWidth: true
-                        text: Qt.application.version
-                        color: "#C6D2E3"; font.pixelSize: 12
-                    }
-                }
-            }
             ColumnLayout {
                 id: loginForm
-                anchors.left: brandPanel.right; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 36; anchors.rightMargin: 36
+                anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: 24; anchors.rightMargin: 24
                 spacing: 10
                 Label {
-                    text: "Вхід у систему"
-                    color: root.ink; font.pixelSize: 30; font.bold: true
+                    Layout.fillWidth: true
+                    text: api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care"
+                    color: root.ink; font.pixelSize: 24; font.bold: true
                 }
                 Label {
-                    text: api.adminEdition ? "Кабінет адміністратора" : "Увійдіть з обліковим записом закладу"
-                    color: root.muted; font.pixelSize: 14
+                    Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText
+                    text: root.centerName !== "Lemvori Care" ? root.centerName : "Вхід до закладу"
+                    color: root.muted; font.pixelSize: 13
                 }
                 Label { textFormat:Text.PlainText; text: "Логін"; color: root.ink; font.pixelSize: 13; Layout.topMargin: 10 }
                 CareField {
@@ -711,27 +612,31 @@ ApplicationWindow {
                     ColumnLayout {
                         width: railScroll.availableWidth; spacing: 3
                         Repeater {
-                            model: root.navigation
-                            delegate: ColumnLayout {
-                                required property var modelData
-                                Layout.fillWidth: true; spacing: 3
-                                Label {
-                                    visible: modelData.header && api.role !== "reception" && modelData.group !== "ОГЛЯД"
-                                    text: modelData.group; color: root.muted; font.pixelSize: 9; font.bold: true
-                                    Layout.fillWidth: true; Layout.leftMargin: 9; Layout.rightMargin: 4
-                                    Layout.topMargin: 9; Layout.bottomMargin: 2; wrapMode: Text.WordWrap
-                                }
-                                SolviaButton {
-                                    Layout.fillWidth: true
-                                    text: modelData.page === "Головна" ? (api.role === "reception" ? "Реєстратура" :
-                                          root.clinician ? "Мої прийоми" : modelData.page) :
-                                          modelData.page === "Календар" && root.registeringStaff ? (root.width < 1100 ? "Календар" : "Записи на прийом") :
-                                          modelData.page === "Психологи" && root.registeringStaff ? "Команда на зміні" : modelData.page
-                                    iconName: root.pageIcon(modelData.page)
-                                    onRail: true; primary: root.page === modelData.page; enabled: !api.working
-                                    leftPadding: 9; rightPadding: 6
-                                    onClicked: root.showPage(modelData.page)
-                                }
+                            model: root.corePages
+                            delegate: navigationButton
+                        }
+                        SolviaButton {
+                            Layout.fillWidth: true
+                            visible: root.extraPages.length > 0 && !root.extraPages.includes(root.page)
+                            text: root.morePagesVisible ? "Згорнути розділи" : "Інші розділи"
+                            onRail: true; iconName: ""; leftPadding: 9
+                            onClicked: root.showMorePages = !root.showMorePages
+                        }
+                        Repeater {
+                            model: root.morePagesVisible ? root.extraPages : []
+                            delegate: navigationButton
+                        }
+                        Component {
+                            id: navigationButton
+                            SolviaButton {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                text: modelData === "Головна" ? (api.role === "reception" ? "Реєстратура" :
+                                      root.clinician ? "Мої прийоми" : modelData) : modelData
+                                iconName: root.corePages.includes(modelData) ? root.pageIcon(modelData) : ""
+                                onRail: true; primary: root.page === modelData; enabled: !api.working
+                                leftPadding: 9; rightPadding: 6
+                                onClicked: root.showPage(modelData)
                             }
                         }
                     }
@@ -892,54 +797,17 @@ ApplicationWindow {
                     ColumnLayout {
                         visible: root.page === "Головна" && !root.clinician && api.role !== "reception"
                         Layout.fillWidth:true; spacing:18
-                        Rectangle {
-                            visible: api.blockedModules.length > 0
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 42
-                            color: "#E7EEF0"; radius: 12
-                            Text { textFormat:Text.PlainText;
-                                anchors.centerIn: parent
-                                text: "Деякі робочі розділи обмежені адміністратором"
-                                color: root.muted; font.pixelSize: 12
+                        Flow {
+                            Layout.fillWidth: true; spacing: 8
+                            SolviaButton {
+                                visible: api.adminEdition && api.role === "admin"
+                                text: "Налаштування закладу"
+                                onClicked: root.showPage("Адміністрування")
                             }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 138
-                            radius: 20; color: api.role === "reception" ? "#0D655F" : "#173968"
-                            RowLayout {
-                                anchors.fill: parent; anchors.margins: 22; spacing: 18
-                                ColumnLayout {
-                                    Layout.fillWidth: true; spacing: 7
-                                    Label { textFormat:Text.PlainText;
-                                        text: api.role === "director" ? "МЕДИЧНИЙ ДИРЕКТОР" : api.role === "admin" ? "АДМІНІСТРУВАННЯ" : "РЕЄСТРАТУРА"
-                                        color: "#C8D4DC"; font.pixelSize: 10; font.letterSpacing: 1.5
-                                    }
-                                    Label { textFormat:Text.PlainText;
-                                        text: api.role === "director" ? "Огляд роботи центру" : api.role === "admin" ? "Панель управління закладом" : "Робоча зміна реєстратури"
-                                        color: "#FFFFFF"; font.bold: true; font.pixelSize: 23
-                                    }
-                                    Label { textFormat:Text.PlainText;
-                                        text: api.role === "director" ? "Дані центру та навантаження команди" : api.role === "admin" ? "Працівники, доступи, профіль, документи та сервер" : "Пошук пацієнта, реєстрація прибуття та запис"
-                                        color: "#E0E8EC"; font.pixelSize: 13; wrapMode: Text.WordWrap
-                                        Layout.fillWidth: true
-                                    }
-                                }
-                                SolviaButton {
-                                    visible: api.role === "reception" && root.pageAllowed("Пацієнти") && root.pageAllowed("Прийоми")
-                                    text: "+ Записати на прийом"
-                                    Accessible.name: "Відкрити пошук пацієнта для запису"
-                                    onClicked: root.openPatientDirectory("")
-                                }
-                                SolviaButton {
-                                    visible: api.adminEdition && api.role === "admin"
-                                    text: "Відкрити адміністрування"
-                                    onClicked: root.showPage("Адміністрування")
-                                }
-                                SolviaButton {
-                                    visible: api.role === "director"
-                                    text: "Переглянути виписки"
-                                    onClicked: root.showPage("Виписки")
-                                }
+                            SolviaButton {
+                                visible: api.role === "director" && root.pageAllowed("Виписки")
+                                text: "Переглянути виписки"
+                                onClicked: root.showPage("Виписки")
                             }
                         }
                         RowLayout {
@@ -953,17 +821,17 @@ ApplicationWindow {
                                 onAccepted: root.openPatientDirectory(text)
                             }
                             SolviaButton {
-                                text: "Знайти й записати"; primary: true
+                                text: "Знайти пацієнта"; primary: true
                                 onClicked: root.openPatientDirectory(quickPatientSearch.text)
                             }
                         }
                         GridLayout {
                             Layout.fillWidth:true; columns: root.width < 1130 ? 2 : 4
                             columnSpacing:12; rowSpacing:12
-                            MetricTile { Layout.fillWidth:true; figure:String(api.role === "director" ? (api.overview.total_patients ?? "—") : (api.overview.counts ? api.overview.counts.waiting : "—")); heading:api.role === "director" ? "Пацієнти центру" : "Очікують прийому" }
-                            MetricTile { Layout.fillWidth:true; figure:String(api.role === "director" ? (api.overview.consultations ?? "—") : (api.overview.counts ? api.overview.counts.arrived : "—")); heading:api.role === "director" ? "Консультації за місяць" : "Прибули" }
-                            MetricTile { Layout.fillWidth:true; figure:String(api.role === "director" ? (api.overview.active_courses ?? "—") : (api.overview.counts ? api.overview.counts.completed : "—")); heading:api.role === "director" ? "Активні курси" : "Завершені прийоми" }
-                            MetricTile { Layout.fillWidth:true; figure:String((api.overview.active_patients !== undefined ? api.overview.active_patients : "—")); heading:"Активні пацієнти" }
+                            CareMetric { value:String(api.role === "director" ? (api.overview.total_patients ?? "—") : (api.overview.counts ? api.overview.counts.waiting : "—")); caption:api.role === "director" ? "Пацієнти центру" : "Очікують прийому" }
+                            CareMetric { value:String(api.role === "director" ? (api.overview.consultations ?? "—") : (api.overview.counts ? api.overview.counts.arrived : "—")); caption:api.role === "director" ? "Консультації за місяць" : "Прибули" }
+                            CareMetric { value:String(api.role === "director" ? (api.overview.active_courses ?? "—") : (api.overview.counts ? api.overview.counts.completed : "—")); caption:api.role === "director" ? "Активні курси" : "Завершені прийоми" }
+                            CareMetric { value:String((api.overview.active_patients !== undefined ? api.overview.active_patients : "—")); caption:"Активні пацієнти" }
                         }
                         Flow {
                             Layout.fillWidth:true; Layout.preferredHeight: childrenRect.height
@@ -1066,20 +934,20 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             columns: width >= 615 ? 4 : 2
                             columnSpacing: 10; rowSpacing: 8
-                            DashboardMetric {
-                                heading: "Записи на день"; iconName: "calendar"
+                            CareMetric {
+                                caption: "Записи на день"
                                 value: api.online || root.dayVisits.length ? String(root.dayCounts.booked) : "—"
                             }
-                            DashboardMetric {
-                                heading: "Прийняті пацієнти"; iconName: "patient"; iconBackground: "#EAF4EE"
+                            CareMetric {
+                                caption: "Прийняті пацієнти"
                                 value: api.online || root.dayVisits.length ? String(root.dayCounts.completed) : "—"
                             }
-                            DashboardMetric {
-                                heading: "Активні картки"; iconName: "people"
+                            CareMetric {
+                                caption: "Активні картки"
                                 value: String(api.overview.active_patients ?? "—")
                             }
-                            DashboardMetric {
-                                heading: "Прибули й очікують"; iconName: "bell"; iconBackground: "#EDF3FC"
+                            CareMetric {
+                                caption: "Прибули й очікують"
                                 value: api.online || root.dayVisits.length ? String(root.dayCounts.arrived) : "—"
                             }
                         }
@@ -1103,11 +971,6 @@ ApplicationWindow {
                                         SolviaButton { text: "‹"; Accessible.name: "Попередній день"; implicitWidth: 31; leftPadding: 3; rightPadding: 3; subtle: true; onClicked: root.stepCalendar(-1) }
                                         SolviaButton { text: "›"; Accessible.name: "Наступний день"; implicitWidth: 31; leftPadding: 3; rightPadding: 3; subtle: true; onClicked: root.stepCalendar(1) }
                                         SolviaButton { text: "Сьогодні"; implicitWidth: 80; leftPadding: 8; rightPadding: 8; visible: root.calendarDay !== root.today; onClicked: root.changeCalendar(root.today) }
-                                        Rectangle {
-                                            Layout.preferredWidth: 58; Layout.preferredHeight: 34; radius: 7
-                                            color: "#E9EDF4"
-                                            Label { anchors.centerIn: parent; text: "Список"; color: root.ink; font.pixelSize: 12; font.bold: true }
-                                        }
                                         SolviaButton { text: "Календар"; implicitWidth: 89; leftPadding: 8; rightPadding: 8; visible: root.pageAllowed("Календар"); onClicked: root.showPage("Календар") }
                                     },
                                     CareField {
@@ -1136,13 +999,13 @@ ApplicationWindow {
                                         delegate: Rectangle {
                                             id: visitCard
                                             required property var modelData
-                                            required property int index
                                             readonly property string progress: root.visitStatus(modelData)
                                             readonly property bool canArrive: root.calendarDay === root.today && progress === "waiting"
                                                 && ["scheduled","confirmed"].includes(modelData.status)
                                             Layout.fillWidth: true
-                                            implicitHeight: visitLine.implicitHeight + 15; radius: 8
-                                            color: index % 2 === 0 ? "#F5F7FB" : "#FFFFFF"
+                                            implicitHeight: visitLine.implicitHeight + 15
+                                            color: "#FFFFFF"
+                                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#E7EAEE" }
                                             RowLayout {
                                                 id: visitLine
                                                 width: parent.width - 14; x: 7; anchors.verticalCenter: parent.verticalCenter
@@ -1150,11 +1013,6 @@ ApplicationWindow {
                                                 Label {
                                                     Layout.preferredWidth: 44; text: String(modelData.start || "").slice(11,16)
                                                     color: root.ink; font.bold: true; font.pixelSize: 13
-                                                }
-                                                Rectangle {
-                                                    Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 14
-                                                    color: "#EDF0F5"
-                                                    CareIcon { anchors.centerIn: parent; name: "profile"; width: 15; height: 15 }
                                                 }
                                                 ColumnLayout {
                                                     Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 2

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SolviaNative VERSION 3.14.1 LANGUAGES CXX)
+project(SolviaNative VERSION 3.14.2 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -12,7 +12,7 @@ qt_add_executable(solvia-native
     ApiBridge.cpp
     ${draft_sources}
 )
-set(LEMVORI_NATIVE_VERSION "${PROJECT_VERSION}+182052")
+set(LEMVORI_NATIVE_VERSION "${PROJECT_VERSION}+182053")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/lemvori-version.txt" "${LEMVORI_NATIVE_VERSION}\n")
 target_compile_definitions(solvia-native PRIVATE LEMVORI_NATIVE_VERSION="${LEMVORI_NATIVE_VERSION}")
 set(brand_png "${CMAKE_CURRENT_SOURCE_DIR}/brand.png")
