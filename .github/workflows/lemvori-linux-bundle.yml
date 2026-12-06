@@ -2,7 +2,7 @@ name: Lemvori Linux installation bundle
 
 on:
   push:
-    branches: [feature/lemvori-online-subscription]
+    branches: [feature/lemvori-online-subscription, feature/lemvori-linux-workflow-design]
   workflow_dispatch:
 
 permissions:
@@ -46,7 +46,7 @@ jobs:
           timeout 20s build/native/solvia-native --admin --smoke
           SOLVIA_NATIVE_BUILD_DIR="$PWD/build/native" \
             bash native/linux/package-deb.sh
-          cp build/native/lemvori-care-native_3.14.0+182051_amd64.deb delivery/linux/stage/
+          cp build/native/lemvori-care-native_3.14.1+182052_amd64.deb delivery/linux/stage/
       - name: Build and verify the license publisher
         run: |
           python -m pip install -r publisher/requirements.txt
@@ -59,15 +59,15 @@ jobs:
       - name: Assemble and verify the archive
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git archive --format=tar --prefix=Serenia-3.14.0/ "$GITHUB_SHA" | gzip -n -9 \
-            > delivery/linux/stage/Serenia-3.14.0-server-source.tar.gz
+          git archive --format=tar --prefix=Serenia-3.14.1/ "$GITHUB_SHA" | gzip -n -9 \
+            > delivery/linux/stage/Serenia-3.14.1-server-source.tar.gz
           cp delivery/linux/ПОЧАТОК.md delivery/linux/stage/
           bash delivery/linux/assemble.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Lemvori-Care-3.14.0-Ubuntu-24.04-amd64
+          name: Lemvori-Care-3.14.1-Ubuntu-24.04-amd64
           retention-days: 90
           if-no-files-found: error
           path: |
-            delivery/linux/Lemvori-Care-3.14.0-Linux-ubuntu24.04-amd64.zip
-            delivery/linux/Lemvori-Care-3.14.0-Linux-ubuntu24.04-amd64.zip.sha256
+            delivery/linux/Lemvori-Care-3.14.1-Linux-ubuntu24.04-amd64.zip
+            delivery/linux/Lemvori-Care-3.14.1-Linux-ubuntu24.04-amd64.zip.sha256

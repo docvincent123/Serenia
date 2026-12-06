@@ -254,8 +254,12 @@ int main(int argc,char **argv){
     clickObject("patient-open-active-course-plan");
     verify(waitFor([&]{return bridge.patientCoursePlan().value("orders").toMap().value("overdue").toInt()==1;}),
            "Course plan did not show overdue orders");
+    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))
+        window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/course-plan.png");
     click("Призначення курсу");
     verify(waitFor([&]{return lookup("text","Тестове призначення")!=nullptr;}),"Chart did not show the clinical order");
+    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))
+        window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/course-orders.png");
     click("Почати виконання");
     auto *orderNote=lookup("objectName","order-status-note");verify(orderNote,"Order status form missing");
     orderNote->setProperty("text",QStringLiteral("Розпочато у тесті"));
@@ -369,6 +373,25 @@ int main(int argc,char **argv){
     QMetaObject::invokeMethod(saveCenter,"clicked");
     verify(waitFor([&]{return !admin.working()&&!find(adminWindow->contentItem(),"objectName","admin-editor-scroll");}),"Facility profile did not save");
     select("license");
+    verify(!find(adminWindow->contentItem(),"objectName","license-publisher-key"),"File activation opened automatically");
+    if (qEnvironmentVariableIntValue("LEMVORI_TEST_ONLINE_SUBSCRIPTION")==1) {
+        verify(waitFor([&]{return find(adminWindow->contentItem(),"objectName","subscription-start-pairing")!=nullptr;}),
+               "Subscription code action missing");
+        QMetaObject::invokeMethod(find(adminWindow->contentItem(),"objectName","subscription-start-pairing"),"clicked");
+        verify(waitFor([&]{return find(adminWindow->contentItem(),"objectName","subscription-pairing-code")!=nullptr;}),
+               "First-time subscription did not display the code");
+        auto *code=find(adminWindow->contentItem(),"objectName","subscription-pairing-code");
+        verify(code->property("text").toString()=="01234567","Subscription code lost its leading zero");
+        verify(!find(adminWindow->contentItem(),"objectName","license-file-toggle"),"File activation visible for a paired center");
+        if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))
+            adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/subscription-code.png");
+        if(!warnings.isEmpty())qFatal("QML warnings: %s",qPrintable(warnings.join("\n")));
+        return 0;
+    }
+    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Потрібне оновлення сервера")!=nullptr;}),
+           "Old server did not show the upgrade diagnosis");
+    auto *fileToggle=find(adminWindow->contentItem(),"objectName","license-file-toggle");verify(fileToggle,"File activation toggle missing");
+    QMetaObject::invokeMethod(fileToggle,"clicked");pump();
     verify(find(adminWindow->contentItem(),"objectName","license-publisher-key"),"Publisher-key setup step missing");
     auto *setup=find(adminWindow->contentItem(),"objectName","publisher-key-setup");verify(setup,"Publisher setup view missing");
     auto *publicPicker=setup->findChild<QObject*>("publisher-public-key-picker");verify(publicPicker,"Public-key picker missing");

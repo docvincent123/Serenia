@@ -30,7 +30,7 @@ Item {
         {key:"overview",label:"Lemvori Control Center",detail:"Стан сервера, ліцензія, модулі та пристрої"},
         {label:"ЦЕНТР"},
         {key:"center",label:"Профіль закладу",detail:"Тип закладу, підрозділ, основний напрямок і реквізити"},
-        {key:"license",label:"Ліцензія",detail:"Активація, сервер та ліміти"},
+        {key:"license",label:"Підписка",detail:"Код підключення, план і строк дії"},
         {key:"modules",label:"Модулі",detail:"Функції в межах ліцензії"},
         {label:"ПЕРСОНАЛ"},
         {key:"team",label:"Працівники",detail:"Облікові записи, ролі та статус"},
@@ -333,10 +333,11 @@ Item {
                                     color: root.muted; font.pixelSize: 12
                                 }
                             }
-                            Label {
-                                visible: centerSummary.width >= 510
-                                text: "Ліцензія: " + centerSettings.licenseStateText
-                                color: root.muted; font.pixelSize: 12
+                            Action {
+                                visible: centerSummary.width >= 395
+                                text: root.bridge.licenseStatus.mode==="online" ? centerSettings.licenseStateText : "Код підключення"
+                                iconName: "shield"
+                                onClicked: root.select("license")
                             }
                         }
                     }
@@ -350,7 +351,7 @@ Item {
                                 {key:"load",title:"Навантаження",info:"Прийоми та години роботи психологів"},
                                 {key:"workflow",title:"Графік прийомів",info:"Розклад, зміни та доступ реєстратури"},
                                 {key:"forms",title:"Документи та шаблони",info:"PDF-бланки, згоди, виписки"},
-                                {key:"license",title:"Ліцензія",info:"Активація, сервер та строк"},
+                                {key:"license",title:"Підписка центру",info:"Код підключення, план і строк дії"},
                                 {key:"modules",title:"Модулі",info:"Набір функцій для центру"},
                                 {key:"shift-reports",title:"Звіти змін",info:"Підсумки роботи працівників"},
                                 {key:"database",title:"База й резервні копії",info:"PostgreSQL, створення та відновлення копій"},

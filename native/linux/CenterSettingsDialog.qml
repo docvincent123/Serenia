@@ -9,8 +9,9 @@ Dialog {
     property var selectedModules:[]
     property var policy:({})
     property bool dirty:false
+    property bool showFileActivation:false
     readonly property bool publisherMissing:["unmanaged","publisher_key_required"].includes(String(bridge.licenseStatus.status || ""))
-    readonly property string licenseStateText:({unmanaged:"Перевірку ще не налаштовано",publisher_key_required:"Потрібен ключ видавця",activation_required:"Очікує активації",active:"Активна",expired:"Строк дії завершився",invalid:"Ліцензія не пройшла перевірку"})[bridge.licenseStatus.status] || "Перевіряємо…"
+    readonly property string licenseStateText:({unmanaged:"Перевірку ще не налаштовано",publisher_key_required:"Очікує налаштування",activation_required:"Очікує активації",active:"Активна",subscription_grace:"Тимчасово офлайн",subscription_limited:"Базовий доступ",expired:"Строк дії завершився",invalid:"Ліцензія не пройшла перевірку"})[bridge.licenseStatus.status] || "Перевіряємо…"
     function resetForm(){selectedModules=bridge.centerModules.filter(m=>m.enabled).map(m=>m.id);policy=JSON.parse(JSON.stringify(bridge.consentPolicy));dirty=false}
     function enableModule(id, selected) {
         if (selected.includes(id)) return true
@@ -50,9 +51,9 @@ Dialog {
         dirty = true
     }
 
-    function show(next){bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();if(next==="license")bridge.loadSubscription();open()}
-    title:mode==="license"?"Ліцензія центру":mode==="modules"?"Модулі центру":"Обов’язкові згоди"
-    modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(730,Overlay.overlay.height-40)
+    function show(next){showFileActivation=false;bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();if(next==="license")bridge.loadSubscription();open()}
+    title:mode==="license"?"Підписка центру":mode==="modules"?"Модулі центру":"Обов’язкові згоди"
+    modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(Overlay.overlay.height-40,root.mode==="license"?Math.max(390,settingsContent.implicitHeight+155):730)
     onClosed: bridge.clearLicenseFeedback()
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
     background:Rectangle{radius:22;color:"#F4F6F9";border.color:"#D5DEE9"}
@@ -67,14 +68,21 @@ Dialog {
     contentItem:ScrollView {
         id:scroll;contentWidth:availableWidth;clip:true;leftPadding:24;rightPadding:24;topPadding:8;bottomPadding:12
         ColumnLayout {
+            id:settingsContent
             width:scroll.availableWidth;spacing:12
             ColumnLayout {
                 visible:root.mode==="license";Layout.fillWidth:true
                 OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true }
-                Label { textFormat:Text.PlainText;text:root.bridge.licenseError || root.bridge.licenseNotice;visible:!!text && !!root.bridge.subscription.configured;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#8C3632" }
+                Label { objectName:"license-feedback";textFormat:Text.PlainText;text:root.bridge.licenseError || root.bridge.licenseNotice;visible:!!text;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.bridge.licenseError?"#8D342C":"#155B49" }
+                CareButton {
+                    objectName:"license-file-toggle"
+                    visible:!root.bridge.subscription.configured && root.bridge.licenseStatus.mode!=="online"
+                    text:root.showFileActivation?"Згорнути файлову активацію":"У мене є файл ліцензії"
+                    onClicked:root.showFileActivation=!root.showFileActivation
+                }
                 ColumnLayout {
                 Layout.fillWidth:true
-                visible:!root.bridge.subscription.configured && root.bridge.licenseStatus.mode!=="online"
+                visible:root.showFileActivation && !root.bridge.subscription.configured && root.bridge.licenseStatus.mode!=="online"
                 Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WrapAnywhere;text:"ID сервера: "+(root.bridge.licenseStatus.server_id || "—");font.bold:true }
                 Action { text:"Скопіювати ID сервера"; enabled:!!root.bridge.licenseStatus.server_id; onClicked:root.bridge.copyLicenseServerId() }
                 Label { textFormat:Text.PlainText;text:"Центр: "+(root.bridge.licenseStatus.center || root.bridge.centerConfiguration.center_name || "—");Layout.fillWidth:true;wrapMode:Text.WordWrap }
@@ -82,9 +90,8 @@ Dialog {
                 Label { textFormat:Text.PlainText;text:"Ліцензія: "+(root.bridge.licenseStatus.perpetual?"Безстрокова":root.bridge.licenseStatus.expires_at?new Date((root.bridge.licenseStatus.expires_at-1)*1000).toLocaleDateString():"Ще не активована") }
                 Label { textFormat:Text.PlainText;text:"Працівники: "+(root.bridge.licenseStatus.max_users || "—")+" · Телефони: "+(root.bridge.licenseStatus.max_devices || "—") }
                 Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Файл ліцензії має бути підписаний Lemvori Control для цього сервера. Ключ видавця перевіряється сервером. Завершення ліцензії не видаляє картки й не закриває читання або експорт.";color:"#43536A" }
-                Label { objectName:"license-feedback";textFormat:Text.PlainText;text:root.bridge.licenseError || root.bridge.licenseNotice;visible:!!text;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.bridge.licenseError?"#8C3632":"#256540" }
                 PublisherKeySetup { bridge:root.bridge;Layout.fillWidth:true;visible:root.publisherMissing }
-                Label { text:"2. Активація ліцензії";font.bold:true;font.pixelSize:16;color:"#172437";Layout.topMargin:8 }
+                Label { text:"Файлова активація";font.bold:true;font.pixelSize:16;color:"#172437";Layout.topMargin:8 }
                 Label { text:"Файл .lemvori-license можна вибрати одразу. Для активації потрібен відкритий ключ видавця. Сервер перевіряє підпис, ID сервера, строк дії та дозволені модулі.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#43536A" }
                 Action { text:"Файл запиту для видавця";onClicked:requestPicker.open() }
                 Action { text:"Відкрити файл ліцензії";objectName:"license-import";enabled:!root.bridge.working;onClicked:licensePicker.open() }
@@ -137,6 +144,7 @@ Dialog {
         }
     }
     footer:DialogButtonBox {
+        alignment:Qt.AlignRight
         Action { objectName:"settings-close";text:"Закрити";enabled:!root.bridge.working;onClicked:root.close() }
         Action { text:"Зберегти";visible:root.mode!=="license";enabled:!root.bridge.working&&(root.mode==="modules"?root.bridge.centerModules.length>0:Number(root.policy.revision)>0);onClicked:{
             if(root.mode==="modules")root.bridge.saveCenterModules(root.selectedModules)

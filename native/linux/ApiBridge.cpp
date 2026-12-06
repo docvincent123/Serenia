@@ -185,6 +185,10 @@ void ApiBridge::request(const QByteArray &method, const QString &path,
                 completed(QJsonValue());
                 return;
             }
+            if (status == 404 && path == "/api/subscription" && !ownsWork) {
+                completed(QJsonObject{{"state", "unsupported"}});
+                return;
+            }
             QString why = document.isObject()
                 ? document.object().value("error").toString() : QString();
             if (why.isEmpty()) why = networkError == QNetworkReply::NoError
@@ -1706,13 +1710,65 @@ void ApiBridge::loadCenterConfiguration(){
 void ApiBridge::loadSubscription() {
     if (!adminEdition_ || role_ != "admin" || !authenticated() || working_) return;
     request("GET", "/api/subscription", {}, [this](const QJsonValue &value) {
+        const auto next = value.toObject().toVariantMap();
+        if (subscription_ == next) return;
         const auto previous = subscription_.value("access");
-        subscription_ = value.toObject().toVariantMap();
+        subscription_ = next;
         emit configurationChanged();
-        if (subscription_.value("access") != previous) {
-            loadCenterConfiguration();
+        if (subscription_.value("access") != previous) loadCenterConfiguration();
+    }, true, [this](const QString &why) {
+        if (subscription_.value("fetch_error").toString() == why) return;
+        subscription_.insert("fetch_error", why);
+        emit configurationChanged();
+    });
+}
+
+bool ApiBridge::localSubscriptionTools() const {
+    return localDatabaseTools() && QUrl(origin_).port()==8443 &&
+           QFileInfo("/usr/bin/pkexec").isExecutable();
+}
+
+void ApiBridge::configureSubscriptionHub(const QString &address) {
+    if (!adminEdition_ || role_ != "admin" || !authenticated() || working_) return;
+    if (!localSubscriptionTools())
+        return setLicenseFeedback("Налаштуйте адресу в Lemvori Care Admin на Linux-сервері.", true);
+    const QUrl url(address.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.scheme()!="https" || url.host().isEmpty() || !url.userInfo().isEmpty() ||
+        url.hasFragment() || url.hasQuery() || (!url.path().isEmpty() && url.path()!="/"))
+        return setLicenseFeedback("Вкажіть HTTPS-адресу Company Control без шляху, наприклад https://control.example.com.", true);
+    const QString origin = url.toString(QUrl::RemovePath | QUrl::FullyEncoded);
+    const auto generation = sessionGeneration_;
+    auto *process = new QProcess(this);
+    working_ = true;
+    clearLicenseFeedback();
+    emit stateChanged();
+    connect(process, &QProcess::errorOccurred, this, [this, process, generation](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        process->deleteLater();
+        if (generation != sessionGeneration_) return;
+        working_ = false;
+        setLicenseFeedback("Системне підтвердження не запустилося. Використайте команду на Linux-сервері.", true);
+        emit stateChanged();
+    });
+    connect(process, &QProcess::finished, this, [this, process, generation](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        if (generation != sessionGeneration_) return;
+        working_ = false;
+        emit stateChanged();
+        if (status != QProcess::NormalExit || code != 0) {
+            setLicenseFeedback(code==126 ? "Налаштування скасовано." : "Адресу не вдалося зберегти. Перевірте адресу і службу підписки.", true);
+            return;
         }
-    }, true);
+        startSubscription();
+    });
+    process->start("/usr/bin/pkexec", {"/usr/local/sbin/lemvori-carectl", "subscription-hub", origin});
+}
+
+void ApiBridge::copySubscriptionCode() {
+    const auto code = subscription_.value("code").toString();
+    if (role_ == "admin" && code.size() == 8 &&
+        subscription_.value("pair_expires").toLongLong() > QDateTime::currentSecsSinceEpoch())
+        QGuiApplication::clipboard()->setText(code);
 }
 
 void ApiBridge::startSubscription() {

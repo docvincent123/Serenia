@@ -6,20 +6,26 @@ trap 'echo "Lemvori Care install failed at line $LINENO. No databases were delet
 [[ $EUID == 0 ]] || { echo "Use sudo bash deploy/lemvori-care/install.sh" >&2; exit 1; }
 [[ $(uname -m) == x86_64 && -x /usr/bin/apt-get ]] || { echo "Requires Ubuntu/Linux Mint x86_64" >&2; exit 1; }
 mode=interactive
+subscription_hub=
 case $# in
   0) ;;
   1) [[ $1 == --prepare-center ]] || exit 2; mode=prepare ;;
+  2) [[ $1 == --subscription-hub ]] || exit 2; subscription_hub=$2 ;;
   4)
     [[ $1 == --admin-setup && -s $2 && -f $2 && ! -L $2 && $(stat -c %s -- "$2") -le 32768 ]] || exit 2
     mode=signed; setup_file=$2; publisher_key=$3; publisher_fingerprint=$4
     [[ $publisher_fingerprint =~ ^[a-f0-9]{64}$ ]] || exit 2 ;;
-  *) echo 'Usage: install.sh [--prepare-center | --admin-setup FILE PUBLIC.pem SHA256]' >&2; exit 2 ;;
+  *) echo 'Usage: install.sh [--subscription-hub HTTPS_ORIGIN | --prepare-center | --admin-setup FILE PUBLIC.pem SHA256]' >&2; exit 2 ;;
 esac
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 package=$source_dir/deploy/lemvori-care
 [[ -f $source_dir/CMakeLists.txt && -f $source_dir/src/server/schema.sql ]] || {
   echo "Use a complete source checkout (CMakeLists.txt and src/server/schema.sql required)." >&2; exit 1;
 }
+if [[ $# -eq 2 ]]; then
+  command -v python3 >/dev/null && python3 "$package/subscription-sync.py" --validate-origin "$subscription_hub" ||
+    { echo 'An HTTPS Company Control origin is required, along with Python 3.' >&2; exit 2; }
+fi
 # Serialize installation with backup and restore before changing host state.
 install -d -m 0700 -o root -g root /run/lemvori-care
 exec 9>/run/lemvori-care/db-maintenance.lock
@@ -145,6 +151,9 @@ fi
 # nightly backups so a missed run can actually acquire the database lock.
 flock -u 9
 systemctl enable --now lemvori-care-backup.timer lemvori-care-subscription.timer
+if [[ -n $subscription_hub ]]; then
+  /usr/local/sbin/lemvori-carectl subscription-hub "$subscription_hub"
+fi
 echo 'Management: sudo lemvori-carectl {status|logs|health|network|restart}'
 echo 'Publisher public key: sudo lemvori-carectl publisher-key /path/to/ed25519-public.pem'
 echo 'Online subscription: sudo lemvori-carectl subscription-hub https://your-company-control-domain'

@@ -149,6 +149,9 @@ public:
     QVariantMap subscription() const { return subscription_; }
     Q_INVOKABLE void loadSubscription();
     Q_INVOKABLE void startSubscription();
+    Q_INVOKABLE bool localSubscriptionTools() const;
+    Q_INVOKABLE void configureSubscriptionHub(const QString &address);
+    Q_INVOKABLE void copySubscriptionCode();
     Q_INVOKABLE void exportCenterRequest(const QUrl &file);
     Q_INVOKABLE void importLicense(const QUrl &file);
     Q_INVOKABLE void activateLicenseText(const QString &signedJson);

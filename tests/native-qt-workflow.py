@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SERVER_ID = "b" * 64
@@ -81,6 +82,13 @@ class Center(BaseHTTPRequestHandler):
         if path == "/api/shift-completion":
             own = getattr(self.server,"shift_report",{}).get(role,{})
             return self.respond({"open":True,"shift_date":"2026-11-11","report_round":1,"own":own})
+        if path == "/api/subscription":
+            if "--online" not in sys.argv[2:]:
+                return self.respond({"error":"Route unavailable"},404)
+            if getattr(self.server,"pair_requested",False):
+                return self.respond({"state":"pairing","configured":True,"origin":"https://control.example.test",
+                                     "code":"01234567","pair_expires":int(time.time())+510})
+            return self.respond({"state":"unpaired","configured":True,"origin":"https://control.example.test"})
         responses = {
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
@@ -182,6 +190,9 @@ class Center(BaseHTTPRequestHandler):
         if self.path == "/api/login":
             return self.respond({"token": body["login"]})
         self.requests.append((self.path, body))
+        if self.path == "/api/subscription":
+            self.server.pair_requested = True
+            return self.respond({"state":"pairing","configured":True,"origin":"https://control.example.test"})
         if self.path == "/api/shift-completion":
             role = self.headers.get("Authorization", "").removeprefix("Bearer ")
             if body.get("report_round") != 1 or body.get("shift_date") != "2026-11-11" or not body.get("summary"):
@@ -256,7 +267,8 @@ with tempfile.TemporaryDirectory() as temporary:
         worker.start()
         try:
             subprocess.run([sys.argv[1], f"https://127.0.0.1:{server.server_port}", str(cert)],
-                           check=True, timeout=55, env={**os.environ,"XDG_DATA_HOME":str(tmp/"data"),"LEMVORI_TEST_PUBLIC_KEY":str(public_key),"LEMVORI_TEST_PRIVATE_KEY":str(private_key)})
+                           check=True, timeout=55, env={**os.environ,"XDG_DATA_HOME":str(tmp/"data"),"LEMVORI_TEST_PUBLIC_KEY":str(public_key),"LEMVORI_TEST_PRIVATE_KEY":str(private_key),
+                           "LEMVORI_TEST_ONLINE_SUBSCRIPTION":"1" if "--online" in sys.argv[2:] else ""})
         finally:
             server.shutdown()
             worker.join()
@@ -275,6 +287,8 @@ if "--ui" in sys.argv[2:]:
     assert created_goal["title"] == "Тестова ціль" and created_goal["client_key"]
     assert changed_goal["revision"] == 1 and changed_goal["client_key"]
     assert ("/api/patients/19/orders/1", {"status":"in_progress","note":"Розпочато у тесті"}) in Center.requests
+    if "--online" in sys.argv[2:]:
+        assert ("/api/subscription", {}) in Center.requests
     print("PASS: native role navigation, intake PDF, responsive layout, encrypted draft recovery, midnight duration, exact retry and waiting suggestions")
     sys.exit(0)
 

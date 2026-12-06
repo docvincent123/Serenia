@@ -6,148 +6,102 @@ import QtQuick.Layouts
 Item {
     id: root
     required property var bridge
+    property bool showFileActivation: false
     anchors.fill: parent
     z: 100
-    readonly property string status: String(bridge.licenseStatus.status || "")
-    readonly property bool publisherMissing: status === "publisher_key_required"
     onVisibleChanged: if (visible) {
+        showFileActivation = false
         bridge.clearLicenseFeedback()
         bridge.loadSubscription()
     }
-    readonly property color ink: "#0C1C34"
-    readonly property color muted: "#405C83"
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#E9EDEF"
-        opacity: .98
-    }
+    Rectangle { anchors.fill: parent; color: "#E8EFF8" }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     ScrollView {
+        id: scroll
         anchors.fill: parent
-        anchors.margins: 22
+        anchors.margins: 18
         contentWidth: availableWidth
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {
-            width: Math.min(690, parent.width)
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 16
-            Item { Layout.preferredHeight: 12 }
-            RowLayout {
+            width: Math.min(690, scroll.availableWidth)
+            x: Math.max(0, (scroll.availableWidth - width) / 2)
+            spacing: 12
+
+            Frame {
                 Layout.fillWidth: true
-                spacing: 12
-                Rectangle {
-                    width: 52; height: 52; radius: 18; color: "#1764EF"
-                    Label { anchors.centerIn: parent; text: "L"; font.pixelSize: 26; font.bold: true; color: "white" }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true; spacing: 2
-                    Label { text: "LEMVORI CARE"; font.pixelSize: 13; font.bold: true; color: root.ink }
-                    Label { text: "Налаштування першого запуску"; color: root.muted; font.pixelSize: 13 }
-                }
-                Label {
-                    text: "КРОК 1 ІЗ 2"
-                    font.bold: true; color: root.muted; font.pixelSize: 11
+                padding: 18
+                background: Rectangle { radius: 14; color: "#162C4A" }
+                contentItem: RowLayout {
+                    spacing: 12
+                    Image {
+                        source: "qrc:/brand.png"
+                        fillMode: Image.PreserveAspectFit
+                        Layout.preferredWidth: 44; Layout.preferredHeight: 44
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Label { text: "Lemvori Care Admin"; color: "#C1D2EA"; font.pixelSize: 12 }
+                        Label {
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Активація центру"
+                            font.pixelSize: 24; font.bold: true; color: "white"
+                        }
+                    }
+                    CareButton { text: "Вийти"; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
                 }
             }
-            Rectangle {
+
+            OnlineSubscriptionPanel { bridge: root.bridge; Layout.fillWidth: true }
+
+            Label {
                 Layout.fillWidth: true
-                radius: 24
-                implicitHeight: wizardContent.implicitHeight + 48
-                color: "white"
-                border.color: "#CFDDF0"
-                ColumnLayout {
-                    id: wizardContent
-                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                    anchors.margins: 24; spacing: 14
+                visible: !!text; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                text: root.bridge.licenseError || root.bridge.licenseNotice
+                color: root.bridge.licenseError ? "#8D342C" : "#155B49"
+            }
+
+            CareButton {
+                visible: !root.bridge.subscription.configured
+                text: root.showFileActivation ? "Згорнути файлову активацію" : "У мене є файл ліцензії"
+                onClicked: root.showFileActivation = !root.showFileActivation
+            }
+
+            Frame {
+                Layout.fillWidth: true
+                visible: root.showFileActivation && !root.bridge.subscription.configured
+                padding: 16
+                background: Rectangle { color: "white"; border.color: "#D8E3F1"; radius: 12 }
+                contentItem: ColumnLayout {
+                    spacing: 10
+                    Label { text: "Файлова активація"; color: "#172437"; font.pixelSize: 17; font.bold: true }
                     Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap
-                        text: "Активація центру"
-                        font.pixelSize: 29; font.bold: true; color: root.ink
+                        Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
+                        text: root.bridge.licenseStatus.server_id || "Очікуємо ідентифікатор сервера"
+                        font.family: "monospace"; color: "#43536A"
                     }
-                    OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true }
-                    ColumnLayout {
-                    Layout.fillWidth:true
-                    visible:!root.bridge.subscription.configured
-                    spacing:14
-                    Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
-                        text: "Один раз прив’яжіть підписану ліцензію Lemvori Control до цього сервера. Після підтвердження вона зберігається в PostgreSQL, тому під час наступних входів майстер не з’являтиметься."
+                    PublisherKeySetup {
+                        bridge: root.bridge; Layout.fillWidth: true
+                        visible: root.bridge.licenseStatus.status === "publisher_key_required"
                     }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#E1E6E7" }
-                    Label { text: "Сервер центру"; font.bold: true; color: root.ink }
-                    CareTextArea {
-                        Layout.fillWidth: true; readOnly: true; selectByMouse: true
-                        text: root.bridge.licenseStatus.server_id || "Очікуємо ідентифікатор"
-                        font.family: "monospace"; font.pixelSize: 13; color: root.ink
-                        wrapMode: TextEdit.WrapAnywhere; implicitHeight: 56
-                        background: Rectangle { radius: 12; color: "#F3F5F5"; border.color: "#D4E0F1" }
+                    Flow {
+                        Layout.fillWidth: true; spacing: 8
+                        CareButton { text: "Експортувати запит центру"; enabled: !root.bridge.working; onClicked: requestFile.open() }
+                        CareButton { text: "Вибрати файл ліцензії"; enabled: !root.bridge.working; primary: true; onClicked: licenseFile.open() }
                     }
-                    PublisherKeySetup { bridge:root.bridge;visible:root.publisherMissing;Layout.fillWidth:true }
-                    Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap
-                        color: root.publisherMissing ? "#925B24" : root.muted
-                        text: root.publisherMissing
-                            ? "Сервер ще не має відкритого ключа видавця. Встановіть публічний Ed25519 PEM із Lemvori Control через sudo lemvori-carectl publisher-key /шлях/до/public.pem — приватний ключ не копіюйте на сервер."
-                            : "Видайте ліцензію в Lemvori Control на цей 64-символьний ID. Приймається підписаний JSON-файл (.lemvori-license або .json)."
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 10
-                        Button {
-                            text: "Експортувати запит центру"
-                            enabled: !root.bridge.working
-                            onClicked: requestFile.open()
-                        }
-                        Button {
-                            text: "Вибрати файл ліцензії"
-                            highlighted: true
-                            enabled: !root.bridge.working
-                            onClicked: licenseFile.open()
-                        }
-                    }
-                    Label { text: "АБО ВСТАВТЕ ПІДПИСАНИЙ JSON"; color: root.muted; font.pixelSize: 11; font.bold: true }
                     CareTextArea {
                         id: licenseText
-                        Layout.fillWidth: true; implicitHeight: 112
+                        Layout.fillWidth: true; implicitHeight: 92
                         selectByMouse: true; wrapMode: TextEdit.WrapAnywhere
-                        placeholderText: "Вставте повний вміст .lemvori-license: format, payload і signature"
-                        color: root.ink; font.family: "monospace"; font.pixelSize: 12
-                        background: Rectangle { radius: 13; color: "#F8FBFF"; border.color: licenseText.activeFocus ? "#1764EF" : "#CFDDF0" }
+                        placeholderText: "Або вставте вміст підписаного файла"
+                        font.family: "monospace"
                     }
-                    Button {
-                        Layout.fillWidth: true
-                        text: root.bridge.working ? "Перевіряємо цифровий підпис…" : "Активувати підписану ліцензію"
+                    CareButton {
+                        text: "Активувати підписаний файл"
                         enabled: !root.bridge.working && licenseText.text.trim().length > 20
                         onClicked: root.bridge.activateLicenseText(licenseText.text)
                     }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        visible: !!root.bridge.licenseError || !!root.bridge.licenseNotice
-                        color: root.bridge.licenseError ? "#943B35" : "#256540"
-                        wrapMode: Text.WordWrap
-                        text: root.bridge.licenseError || root.bridge.licenseNotice
-                    }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#E1E6E7" }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: root.muted; font.pixelSize: 12
-                            visible: !root.bridge.subscription.configured
-                            text: "Не маєте ліцензії? Скопіюйте ID та передайте його адміністратору Lemvori Control."
-                        }
-                        Button { text: "Вийти"; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
-                    }
                 }
-            }
-            Label {
-                Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                visible: !root.bridge.subscription.configured
-                text: "Підписи перевіряються на сервері. Помилковий ключ не активує систему."
-                color: root.muted; font.pixelSize: 11; wrapMode: Text.WordWrap
             }
         }
     }

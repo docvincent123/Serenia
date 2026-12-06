@@ -1,147 +1,249 @@
-const q=id=>document.getElementById(id);
-let csrf='';
-let subscriptionCenter='';
-const notice=(message,error=false)=>{q('notice').textContent=message;q('notice').className=error?'error':'';};
-async function api(path,method='GET',body){
- const response=await fetch(path,{method,credentials:'same-origin',headers:{...(body?{'Content-Type':'application/json'}:{}),...(csrf?{'X-CSRF':csrf}:{})},...(body?{body:JSON.stringify(body)}:{})});
- const data=await response.json();
- if(!response.ok)throw new Error(data.error||'Запит не виконано');
+const q = id => document.getElementById(id);
+const statuses = {
+ unpaired: 'Без підписки', pending: 'Очікує плану', active: 'Активна',
+ paused: 'Призупинена', expired: 'Строк завершився'
+};
+let csrf = '';
+let centers = [];
+let subscriptionCenter = '';
+
+function notice(message, error = false) {
+ const target = document.querySelector('dialog[open] .dialog-feedback') || q('notice');
+ target.textContent = message;
+ target.classList.toggle('error', error);
+}
+
+async function api(path, method = 'GET', body) {
+ const headers = {};
+ if (body) headers['Content-Type'] = 'application/json';
+ if (csrf) headers['X-CSRF'] = csrf;
+ const response = await fetch(path, {method, credentials:'same-origin', headers, body:body ? JSON.stringify(body) : undefined});
+ const data = await response.json();
+ if (!response.ok) throw new Error(data.error || 'Запит не виконано');
  return data;
 }
-function renderSession(user){
- q('login-panel').hidden=Boolean(user);q('dashboard').hidden=!user;
- q('operator-label').textContent=user||'Оператор';q('logout').hidden=!user;
+
+function openDialog(id) {
+ const dialog = q(id);
+ const feedback = dialog.querySelector('.dialog-feedback');
+ feedback.textContent = '';
+ feedback.classList.remove('error');
+ dialog.showModal();
 }
-function badge(label,ok=false,warn=false){const e=document.createElement('span');e.className='chip'+(ok?' ok':warn?' warn':'');e.textContent=label;return e;}
-function cell(row,text,sub){
- const td=document.createElement('td');
- const strong=document.createElement('strong');strong.textContent=text;td.append(strong);
- if(sub){const small=document.createElement('small');small.textContent=sub;td.append(small);}
- row.append(td);return td;
+
+function renderSession(user) {
+ q('login-panel').hidden = Boolean(user);
+ q('dashboard').hidden = !user;
+ q('operator-nav').hidden = !user;
+ q('operator-label').hidden = !user;
+ q('operator-label').textContent = user || '';
+ q('logout').hidden = !user;
 }
-function closeSubscription(){
- subscriptionCenter='';
- q('subscription-form').reset();
- q('subscription-panel').hidden=true;
+
+function badge(label, tone) {
+ const node = document.createElement('span');
+ node.className = 'chip' + (tone ? ' ' + tone : '');
+ node.textContent = label;
+ return node;
 }
-function editSubscription(item){
- const form=q('subscription-form');
- subscriptionCenter=item.id;
- q('subscription-center').textContent=item.name;
- form.elements.plan.value=item.subscription_plan||'';
- form.elements.day.value=item.subscription_expires_at?new Date(item.subscription_expires_at*1000-1).toISOString().slice(0,10):'';
- form.elements.seat_limit.value=item.seat_limit||'';
- form.elements.reports.checked=item.subscription_modules.includes('reports');
- form.elements.messages.checked=item.subscription_modules.includes('messages');
- form.elements.state.value=item.subscription_state==='paused'?'paused':'active';
- q('subscription-panel').hidden=false;
- form.elements.plan.focus();
+function cell(row) {
+ const td = document.createElement('td');
+ row.append(td);
+ return td;
 }
-function online(item){return item.last_seen&&Date.now()-Date.parse(item.last_seen)<15*60*1000;}
-async function reload(){
- const data=await api('/api/centers');const items=data.centers||[];
- q('center-count').textContent=items.length;
- q('online-count').textContent=items.filter(online).length;
- q('backup-count').textContent=items.filter(x=>x.backup_status!=='ok').length;
- q('empty').hidden=items.length>0;
- const body=q('centers');body.replaceChildren();
- for(const item of items){
-  const tr=document.createElement('tr');
-  cell(tr,item.name,item.city||item.id);
-  cell(tr,item.version||'—',item.server_id.slice(0,12)+'…');
-  const status=document.createElement('td');status.append(badge(online(item)?'На зв’язку':'Не в мережі',Boolean(online(item))));tr.append(status);
-  const copy=document.createElement('td');copy.append(badge(item.backup_status==='ok'?'Копія передана':item.backup_status==='failed'?'Помилка копії':'Немає підтвердження',item.backup_status==='ok',item.backup_status==='failed'));
-  if(item.last_backup_at){const when=document.createElement('small');when.textContent=item.last_backup_at;copy.append(when);}
-  tr.append(copy);
-  const control=document.createElement('td');const controls=document.createElement('div');controls.className='controls';
-  const button=document.createElement('button');button.className='secondary';button.textContent=item.status==='active'?'Призупинити облік':'Активувати облік';
-  button.onclick=async()=>{
-   if(!confirm('Змінити статус у реєстрі компанії? Це не зупиняє медичний сервер.'))return;
-   try{await api('/api/centers/'+item.id,'PATCH',{status:item.status==='active'?'paused':'active'});await reload();notice('Статус обліку змінено. Робота медичного сервера не зачеплена.');}catch(e){notice(e.message,true);}
-  };
-  controls.append(button);
-  const rotate=document.createElement('button');rotate.className='secondary';rotate.textContent='Новий ключ';
-  rotate.title='Скинути ключ технічного стану. Попередній перестане працювати.';
-  rotate.onclick=async()=>{
-    if(!confirm('Змінити ключ підключення '+item.name+'? Старий ключ перестане працювати, доки його не замінять на сервері центру.'))return;
-    try{
-      const data=await api('/api/centers/'+item.id+'/rotate-token','POST',{});
-      q('token-box').hidden=false;q('new-token').textContent=data.center_token;
-      notice('Створено новий ключ. Замініть його в /etc/solvia/operator-heartbeat-token центру.');
-    }catch(e){notice(e.message,true);}
-  };
-  controls.append(rotate);control.append(controls);tr.append(control);
-  const subscription=document.createElement('td');
-  if(item.subscription_state){
-   const expired=item.subscription_state==='active' && item.subscription_expires_at*1000<=Date.now();
-   const label=expired?'Строк завершився':({pending:'Очікує плану',active:'Активна',paused:'Призупинена'})[item.subscription_state];
-   subscription.append(badge(label,item.subscription_state==='active'&&!expired,expired));
-   if(item.subscription_plan){
-    const summary=document.createElement('small');
-    summary.textContent=item.subscription_plan+' · '+item.seat_limit+' працівників';
-    subscription.append(summary);
-   }
-   if(item.last_checked_at){
-    const check=document.createElement('small');
-    check.textContent='Перевірено '+new Date(item.last_checked_at).toLocaleString();
-    subscription.append(check);
-   }
-   const edit=document.createElement('button');
-   edit.className='secondary';edit.textContent='Змінити підписку';
-   edit.onclick=()=>editSubscription(item);
-   subscription.append(edit);
-  }else subscription.textContent='Не підключено';
-  tr.append(subscription);body.append(tr);
- }
- return items;
+function textLine(cell, tag, value) {
+ if (!value) return;
+ const line = document.createElement(tag);
+ line.textContent = value;
+ cell.append(line);
 }
-q('login-form').onsubmit=async event=>{
- event.preventDefault();try{
-  const data=await api('/api/login','POST',{username:q('username').value,password:q('password').value});
-  csrf=data.csrf;renderSession(q('username').value);q('password').value='';await reload();notice('Вхід виконано.');
- }catch(e){notice(e.message,true);}
-};
-q('pair-form').onsubmit=async event=>{
+function button(label, click) {
+ const result = document.createElement('button');
+ result.className = 'secondary';
+ result.type = 'button';
+ result.textContent = label;
+ result.onclick = click;
+ return result;
+}
+
+function online(item) { return item.last_seen && Date.now() - Date.parse(item.last_seen) < 900000; }
+function subscriptionStatus(item) {
+ if (item.subscription_state === 'active' && item.subscription_expires_at * 1000 <= Date.now()) return 'expired';
+ return item.subscription_state || 'unpaired';
+}
+
+function renderCenters() {
+ const needle = q('center-search').value.trim().toLocaleLowerCase('uk');
+ const filter = q('subscription-filter').value;
+ const visible = centers.filter(item =>
+  (filter === 'all' || subscriptionStatus(item) === filter) &&
+  [item.name, item.city, item.server_id].some(term => String(term || '').toLocaleLowerCase('uk').includes(needle)));
+ q('empty').hidden = visible.length > 0;
+ q('empty').textContent = centers.length ? 'За цими умовами збігів немає.' : 'Підключіть перший сервер центру.';
+ const rows = visible.map(item => {
+  const row = document.createElement('tr');
+  const identity = cell(row);
+  textLine(identity, 'strong', item.name);
+  textLine(identity, 'small', item.city);
+  const subscription = cell(row);
+  const state = subscriptionStatus(item);
+  subscription.append(badge(statuses[state], state === 'active' ? 'ok' : ['paused','expired','pending'].includes(state) ? 'warn' : ''));
+  if (state !== 'unpaired') {
+   textLine(subscription, 'small', item.subscription_plan);
+   if (item.subscription_expires_at) textLine(subscription, 'small',
+    'Діє до ' + new Date(item.subscription_expires_at * 1000).toLocaleDateString('uk-UA'));
+   subscription.append(button('Змінити підписку', () => editSubscription(item)));
+  }
+  const version = cell(row);
+  textLine(version, 'strong', item.version || '—');
+  textLine(version, 'small', item.server_id.slice(0, 12) + '…');
+  const link = cell(row);
+  link.append(badge(online(item) ? 'На зв’язку' : 'Немає зв’язку', online(item) ? 'ok' : ''));
+  const backup = cell(row);
+  backup.append(badge(item.backup_status === 'ok' ? 'Копія передана' : item.backup_status === 'failed' ? 'Помилка копії' : 'Без підтвердження',
+   item.backup_status === 'ok' ? 'ok' : item.backup_status === 'failed' ? 'warn' : ''));
+  if (item.last_backup_at) textLine(backup, 'small', new Date(item.last_backup_at).toLocaleString('uk-UA'));
+  const control = cell(row);
+  const operations = document.createElement('div');
+  operations.className = 'controls';
+  operations.append(
+   button(item.status === 'active' ? 'Призупинити' : 'Активувати', async () => {
+    if (!confirm('Змінити стан технічного обліку центру?')) return;
+    try {
+     await api('/api/centers/' + item.id, 'PATCH', {status:item.status === 'active' ? 'paused' : 'active'});
+     await reload();
+     notice('Стан технічного обліку змінено.');
+    } catch (e) { notice(e.message, true); }
+   }),
+   button('Новий ключ', async () => {
+    if (!confirm('Замінити ключ технічного обліку центру «' + item.name + '»?')) return;
+    try {
+     const data = await api('/api/centers/' + item.id + '/rotate-token', 'POST', {});
+     showToken(data.center_token);
+     notice('Замініть ключ у /etc/solvia/operator-heartbeat-token.');
+    } catch (e) { notice(e.message, true); }
+   })
+  );
+  control.append(operations);
+  return row;
+ });
+ q('centers').replaceChildren(...rows);
+}
+
+async function reload() {
+ centers = (await api('/api/centers')).centers || [];
+ q('center-count').textContent = centers.length;
+ q('online-count').textContent = centers.filter(online).length;
+ q('backup-count').textContent = centers.filter(item => item.backup_status !== 'ok').length;
+ renderCenters();
+}
+
+function editSubscription(item) {
+ const form = q('subscription-form');
+ subscriptionCenter = item.id;
+ q('subscription-center').textContent = item.name;
+ form.elements.plan.value = item.subscription_plan || '';
+ form.elements.day.value = item.subscription_expires_at ?
+  new Date(item.subscription_expires_at * 1000 - 1).toISOString().slice(0, 10) : '';
+ form.elements.seat_limit.value = item.seat_limit || '';
+ form.elements.reports.checked = item.subscription_modules.includes('reports');
+ form.elements.messages.checked = item.subscription_modules.includes('messages');
+ form.elements.state.value = item.subscription_state === 'paused' ? 'paused' : 'active';
+ openDialog('subscription-panel');
+}
+
+function showToken(token) {
+ q('new-token').textContent = token;
+ openDialog('token-panel');
+}
+
+q('login-form').onsubmit = async event => {
  event.preventDefault();
- const form=event.currentTarget;
- try{
-  const ready=await api('/api/subscription/approve','POST',Object.fromEntries(new FormData(form)));
-  form.reset();
-  const items=await reload();
-  const item=items.find(center=>center.id===ready.id);
-  if(item)editSubscription(item);
-  notice('Сервер підключено. Укажіть план, строк і доступні модулі.');
- }catch(e){notice(e.message,true);}
-};
-q('subscription-form').onsubmit=async event=>{
- event.preventDefault();
- const fields=new FormData(event.currentTarget);
- const button=event.submitter;
- button.disabled=true;
- try{
-  await api('/api/centers/'+subscriptionCenter+'/subscription','PATCH',{
-   plan:fields.get('plan'),state:fields.get('state'),
-   expires_at:Math.floor(Date.parse(fields.get('day')+'T00:00:00Z')/1000)+86400,
-   seat_limit:Number(fields.get('seat_limit')),
-   modules:['reports','messages'].filter(module=>fields.has(module))
-  });
-  closeSubscription();
+ try {
+  const data = await api('/api/login', 'POST', {username:q('username').value,password:q('password').value});
+  csrf = data.csrf;
+  renderSession(q('username').value);
+  q('password').value = '';
   await reload();
-  notice('Підписку збережено. Сервер центру отримає її під час наступної перевірки.');
- }catch(e){notice(e.message,true);}
- finally{button.disabled=false;}
+  notice('');
+ } catch (e) { notice(e.message, true); }
 };
-q('subscription-cancel').onclick=closeSubscription;
-q('center-form').onsubmit=async event=>{
+
+q('pair-form').onsubmit = async event => {
  event.preventDefault();
- const fields=new FormData(event.target);
- try{
-  const data=await api('/api/centers','POST',{name:String(fields.get('name')),city:String(fields.get('city')),server_id:String(fields.get('server_id'))});
-  q('token-box').hidden=false;q('new-token').textContent=data.center_token;event.target.reset();
-  await reload();notice('Центр зареєстровано. Збережіть одноразовий ключ.');
- }catch(e){notice(e.message,true);}
+ const form = event.currentTarget;
+ const submit = event.submitter;
+ submit.disabled = true;
+ try {
+  const ready = await api('/api/subscription/approve', 'POST', Object.fromEntries(new FormData(form)));
+  form.reset();
+  q('pair-panel').close();
+  await reload();
+  const item = centers.find(center => center.id === ready.id);
+  if (item) editSubscription(item);
+  notice('Сервер підключено. Тепер установіть умови підписки.');
+ } catch (e) { notice(e.message, true); }
+ finally { submit.disabled = false; }
 };
-q('copy-token').onclick=async()=>{try{await navigator.clipboard.writeText(q('new-token').textContent);notice('Ключ скопійовано. Зберігайте його лише в захищеній конфігурації центру.');}catch{notice('Не вдалося скопіювати автоматично — виділіть текст вручну.',true);}};
-q('reload').onclick=()=>reload().catch(e=>notice(e.message,true));
-q('logout').onclick=async()=>{try{await api('/api/logout','POST',{});}catch{}csrf='';closeSubscription();q('token-box').hidden=true;q('new-token').textContent='';renderSession('');notice('Ви вийшли з кабінету.');};
-(async()=>{try{const s=await api('/api/session');csrf=s.csrf||'';renderSession(s.authenticated?s.operator:'');if(s.authenticated)await reload();}catch(e){notice(e.message,true);}})();
+
+q('subscription-form').onsubmit = async event => {
+ event.preventDefault();
+ const fields = new FormData(event.currentTarget);
+ const submit = event.submitter;
+ submit.disabled = true;
+ try {
+  await api('/api/centers/' + subscriptionCenter + '/subscription', 'PATCH', {
+   plan:fields.get('plan'), state:fields.get('state'),
+   expires_at:Math.floor(Date.parse(fields.get('day') + 'T00:00:00Z') / 1000) + 86400,
+   seat_limit:Number(fields.get('seat_limit')),
+   modules:['reports','messages'].filter(module => fields.has(module))
+  });
+  q('subscription-panel').close();
+  await reload();
+  notice('Підписку збережено. Сервер отримає план під час наступної перевірки.');
+ } catch (e) { notice(e.message, true); }
+ finally { submit.disabled = false; }
+};
+
+q('center-form').onsubmit = async event => {
+ event.preventDefault();
+ const form = event.currentTarget;
+ try {
+  const data = await api('/api/centers', 'POST', Object.fromEntries(new FormData(form)));
+  form.reset();
+  q('register-panel').close();
+  showToken(data.center_token);
+  await reload();
+ } catch (e) { notice(e.message, true); }
+};
+
+q('pair-open').onclick = q('pair-action').onclick = () => openDialog('pair-panel');
+q('register-open').onclick = () => openDialog('register-panel');
+for (const modal of ['pair','subscription','register','token']) q(modal + '-cancel').onclick = () => q(modal + '-panel').close();
+q('token-panel').onclose = () => { q('new-token').textContent = ''; };
+q('copy-token').onclick = async () => {
+ try {
+  await navigator.clipboard.writeText(q('new-token').textContent);
+  notice('Ключ скопійовано.');
+ } catch { notice('Виділіть і скопіюйте ключ вручну.', true); }
+};
+q('center-search').oninput = q('subscription-filter').onchange = renderCenters;
+q('reload').onclick = () => reload().catch(e => notice(e.message, true));
+q('logout').onclick = async () => {
+ try { await api('/api/logout', 'POST', {}); }
+ catch (e) { notice(e.message, true); return; }
+ csrf = '';
+ centers = [];
+ q('centers').replaceChildren();
+ renderSession('');
+ notice('');
+};
+
+(async () => {
+ try {
+  const session = await api('/api/session');
+  csrf = session.csrf || '';
+  renderSession(session.authenticated ? session.operator : '');
+  if (session.authenticated) await reload();
+ } catch (e) { notice(e.message, true); }
+})();
