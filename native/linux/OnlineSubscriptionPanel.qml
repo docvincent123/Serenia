@@ -157,6 +157,7 @@ ColumnLayout {
             onClicked: panel.bridge.loadSubscription()
         }
         CareButton {
+            objectName: "subscription-open-portal"
             visible: panel.configured
             text: "Відкрити Company Control"
             onRail: true

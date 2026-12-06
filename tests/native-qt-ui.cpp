@@ -382,6 +382,12 @@ int main(int argc,char **argv){
                "First-time subscription did not display the code");
         auto *code=find(adminWindow->contentItem(),"objectName","subscription-pairing-code");
         verify(code->property("text").toString()=="01234567","Subscription code lost its leading zero");
+        auto *portal=find(adminWindow->contentItem(),"objectName","subscription-open-portal");
+        auto *settings=find(adminWindow->contentItem(),"objectName","center-settings-scroll");
+        verify(portal && settings &&
+            settings->mapRectToScene(settings->boundingRect()).adjusted(-1,-1,1,1)
+                .contains(portal->mapRectToScene(portal->boundingRect())),
+            "Company Control action is clipped in the subscription dialog");
         verify(!find(adminWindow->contentItem(),"objectName","license-file-toggle"),"File activation visible for a paired center");
         if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))
             adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/subscription-code.png");

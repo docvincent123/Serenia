@@ -53,7 +53,7 @@ Dialog {
 
     function show(next){showFileActivation=false;bridge.clearLicenseFeedback();mode=next;resetForm();bridge.loadCenterConfiguration();if(next==="license")bridge.loadSubscription();open()}
     title:mode==="license"?"Підписка центру":mode==="modules"?"Модулі центру":"Обов’язкові згоди"
-    modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(Overlay.overlay.height-40,root.mode==="license"?Math.max(265,settingsContent.implicitHeight+136):730)
+    modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(Overlay.overlay.height-40,root.mode==="license"?Math.max(335,settingsContent.implicitHeight+175):730)
     onClosed: bridge.clearLicenseFeedback()
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
     background:Rectangle{radius:10;color:"#FFFFFF";border.color:"#DDE3EA"}
@@ -63,7 +63,7 @@ Dialog {
     }
     component Action:CareButton {}
     contentItem:ScrollView {
-        id:scroll;contentWidth:availableWidth;clip:true;leftPadding:24;rightPadding:24;topPadding:8;bottomPadding:12
+        id:scroll;objectName:"center-settings-scroll";contentWidth:availableWidth;clip:true;leftPadding:24;rightPadding:24;topPadding:8;bottomPadding:12
         ColumnLayout {
             id:settingsContent
             width:scroll.availableWidth;spacing:12

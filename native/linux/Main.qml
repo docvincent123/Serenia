@@ -632,7 +632,9 @@ ApplicationWindow {
                                 required property string modelData
                                 Layout.fillWidth: true
                                 text: modelData === "Головна" ? (api.role === "reception" ? "Реєстратура" :
-                                      root.clinician ? "Мої прийоми" : modelData) : modelData
+                                      root.clinician ? "Мої прийоми" : modelData) :
+                                      modelData === "Електронна черга" && root.width < 1100 ? "Черга" : modelData
+                                Accessible.name: modelData === "Електронна черга" ? modelData : text
                                 iconName: root.corePages.includes(modelData) ? root.pageIcon(modelData) : ""
                                 onRail: true; primary: root.page === modelData; enabled: !api.working
                                 leftPadding: 9; rightPadding: 6
