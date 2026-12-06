@@ -45,6 +45,9 @@ class ApiBridge final : public QObject {
     Q_PROPERTY(QVariantList workspaceRows READ workspaceRows NOTIFY workspaceChanged)
     Q_PROPERTY(QVariantMap workspaceDetails READ workspaceDetails NOTIFY workspaceChanged)
     Q_PROPERTY(QVariantMap patientRecord READ patientRecord NOTIFY patientRecordChanged)
+    Q_PROPERTY(QVariantMap patientNextVisit READ patientNextVisit NOTIFY patientRecordChanged)
+    Q_PROPERTY(bool patientNextVisitKnown READ patientNextVisitKnown NOTIFY patientRecordChanged)
+    Q_PROPERTY(QVariantMap patientTimeline READ patientTimeline NOTIFY patientRecordChanged)
     Q_PROPERTY(QVariantList patientOrders READ patientOrders NOTIFY patientRecordChanged)
     Q_PROPERTY(bool orderAttachmentsAllowed READ orderAttachmentsAllowed NOTIFY patientRecordChanged)
     Q_PROPERTY(bool patientOrdersMore READ patientOrdersMore NOTIFY patientRecordChanged)
@@ -162,6 +165,12 @@ public:
     QVariantList workspaceRows() const { return workspaceRows_; }
     QVariantMap workspaceDetails() const { return workspaceDetails_; }
     QVariantMap patientRecord() const { return patientRecord_; }
+    QVariantMap patientNextVisit() const { return patientNextVisit_; }
+    bool patientNextVisitKnown() const { return patientNextVisitKnown_; }
+    QVariantMap patientTimeline() const { return patientTimeline_; }
+    Q_INVOKABLE void loadPatientTimeline(const QString &filter, int page = 1);
+    Q_INVOKABLE void loadPatientRehabilitation();
+    Q_INVOKABLE void savePatientRehabilitation(int goalId, const QVariantMap &fields);
     QVariantList patientOrders() const { return patientOrders_; }
     bool orderAttachmentsAllowed() const { return orderAttachmentsAllowed_; }
     bool patientOrdersMore() const { return patientOrdersMore_; }
@@ -339,6 +348,9 @@ private:
     bool workspaceLoading_ = false;
     QString workspaceSection_, workspaceQuery_, workspaceFrom_, workspaceTo_, workspaceError_;
     int workspaceGeneration_ = 0, recordGeneration_ = 0, patientVisitGeneration_ = 0;
+    int timelineGeneration_ = 0, rehabGeneration_ = 0, nextVisitGeneration_ = 0;
+    QVariantMap patientNextVisit_, patientTimeline_;
+    bool patientNextVisitKnown_ = false;
     int patientVisitsTotal_ = 0, patientVisitsPage_ = 1;
     QString patientVisitsPeriod_ = "upcoming", patientVisitsError_;
     bool patientVisitsLoading_ = false;

@@ -129,6 +129,20 @@ class Center(BaseHTTPRequestHandler):
                 "api_url": f"https://127.0.0.1:{self.server.server_port}",
             },
         }
+        if path == "/api/patients/19/timeline":
+            from urllib.parse import parse_qs, urlsplit
+
+            selected = parse_qs(urlsplit(self.path).query).get("filter", ["all"])[0]
+            events = {
+                "all": [{"at":"2026-11-12T10:00","kind":"registration","id":19}],
+                "documents": [{"at":"2026-11-13","kind":"document","id":1,"title":"Підписана згода для тесту","status":"signed"}],
+            }
+            return self.respond({"items":events.get(selected, []), "page":1, "has_more":False,
+                                 "filters":["all","documents","care"]})
+        if path == "/api/patients/19/rehab-goals":
+            if role == "reception":
+                return self.respond({"error":"Forbidden"},403)
+            return self.respond(getattr(self.server, "rehab_goals", []))
         if path == "/api/patients/19/appointments":
             from urllib.parse import parse_qs, urlsplit
             params = parse_qs(urlsplit(self.path).query)
@@ -182,6 +196,10 @@ class Center(BaseHTTPRequestHandler):
             if receipt != body:
                 return self.respond({"error":"Retry changed the submitted consultation"},409)
             return self.respond({"id":71,"already_saved":True})
+        if self.path == "/api/patients/19/rehab-goals":
+            self.server.rehab_goals = [dict(body,id=84,course_no=1,course_status="active",revision=1,
+                                          state="planned",progress_value="",updates=[])]
+            return self.respond({"id":84,"revision":1})
         if self.path == "/api/patients/19/requests":
             return self.respond({"id":26,"number":"LC-ZV-2026-000026","created":"2026-11-13T08:30:00",
                                  "patient_no":"0019","patient_name":"Synthetic patient","dob":"1992-03-04",
@@ -195,7 +213,16 @@ class Center(BaseHTTPRequestHandler):
         self.respond({"ok": True, "id": 21})
 
     def do_PATCH(self):
-        self.requests.append((self.path, self.body()))
+        body = self.body()
+        self.requests.append((self.path, body))
+        if self.path == "/api/rehab-goals/84":
+            goal = self.server.rehab_goals[0]
+            if goal["revision"] != body.get("revision"):
+                return self.respond({"error":"Ціль змінено на іншому пристрої"},409)
+            goal.update(progress_value=body["progress_value"],state=body["state"],revision=2,
+                        updates=[{"created":"2026-11-13T11:30","author_name":"Тестовий психолог",
+                                  "state":body["state"],"progress_value":body["progress_value"],"note":body["note"]}])
+            return self.respond({"ok":True,"revision":2})
         self.respond({"ok": True})
 
     def do_DELETE(self):
@@ -236,6 +263,10 @@ if "--ui" in sys.argv[2:]:
     assert len(consultations)==2 and consultations[0]==consultations[1], consultations
     assert consultations[0]["duration_minutes"]==35 and consultations[0]["client_key"]
     assert ("/api/appointments/44", {"status":"cancelled","cancellation_reason":"Тестове перенесення"}) in Center.requests
+    created_goal = next(body for path,body in Center.requests if path == "/api/patients/19/rehab-goals")
+    changed_goal = next(body for path,body in Center.requests if path == "/api/rehab-goals/84")
+    assert created_goal["title"] == "Тестова ціль" and created_goal["client_key"]
+    assert changed_goal["revision"] == 1 and changed_goal["client_key"]
     print("PASS: native role navigation, intake PDF, responsive layout, encrypted draft recovery, midnight duration, exact retry and waiting suggestions")
     sys.exit(0)
 

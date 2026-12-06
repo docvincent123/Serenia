@@ -67,7 +67,7 @@ int main(int argc,char **argv){
     bridge.configureServer(argv[1]);verify(waitFor([&]{return bridge.connected();}),"Fixture connection failed");
     bridge.login("reception","test");verify(waitFor([&]{return bridge.role()=="reception";}),"Reception login failed");pump();
     auto page=[&](const QString &name){verify(QMetaObject::invokeMethod(window,"showPage",Q_ARG(QVariant,QVariant(name))),"Navigation method failed");pump();verify(waitFor([&]{return !bridge.workspaceLoading();}),"Workspace stuck loading");
-        verify((lookup("objectName","homepage-welcome")!=nullptr)==(name=="Головна"),"Greeting visible outside home page");};
+        verify((lookup("objectName","homepage-welcome")!=nullptr)==(name=="Головна"&&bridge.role()!="psychologist"),"Greeting displayed for the wrong page or role");};
     verify(lookup("objectName","homepage-welcome"),"Homepage greeting missing");
     verify(bridge.notice().isEmpty(),"Greeting leaked into global status");
     auto *workday = lookup("objectName","dashboard-day");
@@ -146,6 +146,18 @@ int main(int argc,char **argv){
     clickObject("patient-visits-history");
     verify(waitFor([&]{return !bridge.patientVisitsLoading() && bridge.patientVisitsPeriod()=="history" && bridge.patientVisitsTotal()==1;}),"Visit history did not load");
     verify(bridge.patientVisits().first().toMap().value("status").toString()=="completed","Past visit projection invalid");
+
+    clickObject("patient-tab-overview");
+    verify(lookup("objectName","patient-next-visit") && bridge.patientNextVisit().value("id").toInt()==401,
+           "Browsing history removed the next appointment from the overview");
+    clickObject("patient-tab-timeline");
+    verify(waitFor([&]{return lookup("text","Картку створено")!=nullptr;}),"Patient timeline did not load");
+    clickObject("timeline-filter-documents");
+    verify(waitFor([&]{return bridge.patientTimeline().value("filter")=="documents" &&
+                              lookup("text","Підписана згода для тесту · Підписано")!=nullptr;}),
+           "Patient timeline did not apply the document filter");
+    clickObject("patient-tab-visits");
+
     clickObject("patient-visits-upcoming");
     verify(waitFor([&]{return !bridge.patientVisitsLoading() && bridge.patientVisitsPeriod()=="upcoming" && bridge.patientVisitsTotal()==11;}),"Upcoming visits reload failed");
     clickObject("patient-tab-referrals");
@@ -156,7 +168,10 @@ int main(int argc,char **argv){
     pump();click("Зберегти статус");
     verify(waitFor([&]{return !bridge.working();}),"Referral status update failed");
     clickObject("patient-tab-overview");
-    verify(lookup("text","Телефон: —"),"Patient overview registration field missing");
+    verify(lookup("text","Телефон"),"Patient overview registration field missing");
+    if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))
+        window->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/patient-overview.png");
+    clickObject("patient-tab-documents");
         verify(lookup("text","Новий документ")==nullptr,"Document dialog unexpectedly open");click("Додати документ");verify(lookup("placeholderText","Назва документа"),"Document form missing");clickObject("document-close");
     click("Переглянути документи");verify(waitFor([&]{return lookup("text","Текст згоди")!=nullptr;}),"Document text missing");clickObject("document-close");
     click("Заяви");
@@ -170,6 +185,7 @@ int main(int argc,char **argv){
     QObject *intakeDialog=engine.rootObjects().first()->findChild<QObject*>("patient-requests-dialog");
     verify(intakeDialog&&QMetaObject::invokeMethod(intakeDialog,"close"),"Intake dialog cannot close");
     pump();
+    clickObject("patient-tab-visits");
     click("У лист очікування");verify(lookup("objectName","date_from"),"Waiting request editor missing");click("Скасувати");clickObject("patient-close");
     verify(waitFor([&]{return !bridge.centerConfiguration().isEmpty()&&!bridge.consentPolicy().isEmpty();}),"Consent rules did not load");
     QVariantMap registration{{"name","Synthetic consent patient"},{"dob","2000-01-02"},{"phone","+380990000111"},{"category","Інше"},{"psychologist_id",7}};
@@ -215,11 +231,29 @@ int main(int argc,char **argv){
     bridge.logout();
     bridge.login("psychologist","test");
     verify(waitFor([&]{return bridge.clinicalDraftReady() && !bridge.visits().isEmpty();}),"Clinician drafts or visits unavailable");
+    page("Пацієнти");
+    verify(waitFor([&]{return !bridge.patients().isEmpty();}),"Clinician patient directory missing");
+    verify(!lookup("text","+ Новий пацієнт") && !lookup("text","Записати на прийом"),
+           "Clinician directory exposes reception actions");
     click("Картка");
+    clickObject("patient-tab-rehab");
+    click("Додати ціль");
+    auto *goalTitle=lookup("objectName","rehab-goal-title");verify(goalTitle,"Goal creation form missing");
+    goalTitle->setProperty("text",QStringLiteral("Тестова ціль"));
+    clickObject("save-rehab-goal");
+    verify(waitFor([&]{return bridge.rehabilitationGoals().size()==1 && lookup("text","Тестова ціль")!=nullptr;}),
+           "Native goal creation did not refresh the plan");
+    click("Оновити прогрес");
+    auto *goalNote=lookup("objectName","rehab-goal-progress-note");verify(goalNote,"Goal update form missing");
+    goalNote->setProperty("text",QStringLiteral("Завершено тестовий етап"));
+    clickObject("save-rehab-goal");
+    verify(waitFor([&]{return bridge.rehabilitationGoals().first().toMap().value("revision").toInt()==2;}),
+           "Native goal update did not receive the new revision");
     verify(waitFor([&]{return lookup("objectName","patient-tab-orders")!=nullptr;}),"Clinical orders tab missing");
     clickObject("patient-tab-orders");
     verify(waitFor([&]{return lookup("text","Тестове призначення")!=nullptr;}),"Chart did not show the clinical order");
-    click("Закрити");
+    clickObject("patient-close");
+    page("Головна");
     click("Запис консультації");
     auto *note=lookup("objectName","clinical-visit-note");
     auto *duration=lookup("objectName","clinical-visit-duration");

@@ -20,7 +20,7 @@ if(WIN32)
 endif()
 set_source_files_properties("${brand_png}" PROPERTIES QT_RESOURCE_ALIAS "brand.png")
 qt_add_resources(solvia-native "solvia_qml" PREFIX "/"
-    FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml ClinicianWorkspace.qml "${brand_png}"
+    FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml PatientTimeline.qml PatientRehabDialog.qml ClinicianWorkspace.qml "${brand_png}"
 )
 target_link_libraries(solvia-native PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::PrintSupport OpenSSL::Crypto
@@ -42,5 +42,5 @@ if(BUILD_TESTING)
     qt_add_executable(lemvori-native-ui-check ../../tests/native-qt-ui.cpp ApiBridge.cpp ApiBridge.h ${draft_sources})
     target_include_directories(lemvori-native-ui-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(lemvori-native-ui-check PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::PrintSupport OpenSSL::Crypto)
-    qt_add_resources(lemvori-native-ui-check "native_ui_test" PREFIX "/" FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml ClinicianWorkspace.qml "${brand_png}")
+    qt_add_resources(lemvori-native-ui-check "native_ui_test" PREFIX "/" FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml PrintableFormsDialog.qml PatientRequestsDialog.qml PatientTimeline.qml PatientRehabDialog.qml ClinicianWorkspace.qml "${brand_png}")
 endif()

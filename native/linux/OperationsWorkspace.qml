@@ -409,23 +409,51 @@ Item {
             function onStateChanged() {if(!root.bridge.authenticated)referralStatusDialog.close()}
         }
     }
+    PatientRehabDialog { id: rehabEditor; bridge: root.bridge }
     Dialog {
         id: patientDialog
         property string activeTab: "overview"
         readonly property var patient: root.bridge.patientRecord
         readonly property var lastConsultation: (patient.consultations || [])[0] || ({})
-        readonly property var nextVisit: root.bridge.patientVisitsPeriod === "upcoming" && root.bridge.patientVisitsPage === 1 ?
-                                               (root.bridge.patientVisits[0] || ({})) : ({})
+        readonly property var nextVisit: root.bridge.patientNextVisit
+        readonly property var activeCourse: (patient.courses || []).find(course => course.status === "active") || ({})
         readonly property var tabs: {
-            const items = [{key:"overview",label:"Огляд"}, {key:"courses",label:"Курси"},
-                           {key:"visits",label:"Прийоми"}]
+            const items = [{key:"overview",label:"Огляд"}, {key:"timeline",label:"Історія"}, {key:"courses",label:"Курси"}]
+            if (root.bridge.moduleEnabled("appointments")) items.push({key:"visits",label:"Прийоми"})
             if (root.bridge.moduleEnabled("documents")) items.push({key:"documents",label:"Документи"})
-            items.push({key:"referrals",label:"Направлення"})
+            if (root.bridge.moduleEnabled("rehabilitation")) items.push({key:"referrals",label:"Направлення"})
             if (["admin","psychologist"].includes(root.bridge.role) && root.bridge.moduleEnabled("rehabilitation"))
-                items.push({key:"rehab",label:"План реабілітації"})
+                items.push({key:"rehab",label:"Реабілітація"})
             if (["admin","psychologist"].includes(root.bridge.role) && root.bridge.moduleEnabled("clinical"))
                 items.push({key:"clinical",label:"Консультації"}, {key:"orders",label:"Призначення"})
             return items
+        }
+
+        function selectTab(key) {
+            if (!tabs.some(tab => tab.key === key)) return
+            activeTab = key
+            if (recordScroll.contentItem) recordScroll.contentItem.contentY = 0
+            if (key === "orders") root.bridge.loadPatientOrders()
+            if (key === "visits") root.bridge.loadPatientVisits("upcoming", 1)
+            if (key === "rehab") root.bridge.loadPatientRehabilitation()
+            if (key === "timeline") root.bridge.loadPatientTimeline("all", 1)
+        }
+
+        function chartDate(value) {
+            const stamp = String(value || "")
+            const day = stamp.slice(0, 10)
+            if (day.length !== 10) return stamp
+            return root.bridge.localizedDay(day) + " " + day.slice(0, 4) + (stamp.length >= 16 ? " · " + stamp.slice(11, 16) : "")
+        }
+
+        function bookVisit() {
+            const selected = Object.assign({}, patient)
+            close()
+            root.bookPatient(selected)
+        }
+
+        onTabsChanged: {
+            if (!tabs.some(tab => tab.key === activeTab)) activeTab = "overview"
         }
         title: patient.name || "Картка пацієнта"
         modal: true
@@ -434,25 +462,40 @@ Item {
         height: Math.min(770, Overlay.overlay.height-36)
         padding: 0
         background: Rectangle { radius: 22; color:"#F4F6F6"; border.color:"#D5DEE9" }
-        onOpened: activeTab="overview"
+        onOpened: selectTab("overview")
         onClosed: root.bridge.closePatient()
 
         header: Rectangle {
-            color: "#FFFFFF"; implicitHeight: 107; radius: 22
-            Rectangle { anchors.bottom:parent.bottom; width:parent.width; height:20; color:parent.color }
+            color: "white"; implicitHeight: chartHeader.implicitHeight + 25; radius: 22
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#D5DEE9" }
             ColumnLayout {
-                anchors.fill: parent; anchors.leftMargin:24; anchors.rightMargin:24; spacing:5
-                Label { text:"LEMVORI CARE · КАРТКА ПАЦІЄНТА"; font.pixelSize:11; font.bold:true; color:"#64747E" }
+                id: chartHeader
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                anchors.leftMargin: 22; anchors.rightMargin: 22; anchors.topMargin: 13
+                spacing: 7
                 Label {
-                    Layout.fillWidth:true; textFormat:Text.PlainText; font.pixelSize:23; font.bold:true
-                    color:root.ink; text:patientDialog.patient.name || "Завантаження картки…"; elide:Text.ElideRight
+                    Layout.fillWidth: true; textFormat: Text.PlainText; font.pixelSize: 23; font.bold: true
+                    color: root.ink; text: patientDialog.patient.name || "Картка пацієнта"; elide: Text.ElideRight
                 }
                 Label {
-                    textFormat:Text.PlainText; Layout.fillWidth:true; color:root.muted; font.pixelSize:12
-                    text:["№ "+(patientDialog.patient.patient_no || "—"),
-                          root.label(patientDialog.patient.status),
-                          patientDialog.patient.psychologist || ""].filter(Boolean).join(" · ")
-                    elide:Text.ElideRight
+                    visible: !!patientDialog.patient.id
+                    textFormat: Text.PlainText; Layout.fillWidth: true; color: root.muted
+                    text: ["№ " + (patientDialog.patient.patient_no || "—"), root.label(patientDialog.patient.status),
+                           patientDialog.patient.psychologist].filter(Boolean).join(" · ")
+                    elide: Text.ElideRight
+                }
+                Flow {
+                    Layout.fillWidth: true; spacing: 7; visible: !!patientDialog.patient.id
+                    Repeater {
+                        model: patientDialog.tabs
+                        delegate: Action {
+                            required property var modelData
+                            objectName: "patient-tab-" + modelData.key
+                            text: modelData.label
+                            primary: patientDialog.activeTab === modelData.key
+                            onClicked: patientDialog.selectTab(modelData.key)
+                        }
+                    }
                 }
             }
         }
@@ -473,132 +516,195 @@ Item {
                     textFormat:Text.PlainText; text:root.bridge.error; color:"#8C3632"
                     Layout.fillWidth:true; wrapMode:Text.WordWrap
                 }
-                Flow {
-                    Layout.fillWidth:true; spacing:8; visible:!!patientDialog.patient.id
-                    Action { text:"Реєстраційні дані"; visible:root.canRegister; onClicked:root.edit("patient","edit",patientDialog.patient,"Реєстраційні дані") }
-                    Action {
-                        text:"Записати повторно"; primary:true
-                        visible:root.canRegister && patientDialog.patient.status==="active"
-                        onClicked:{
-                            const patient = Object.assign({}, patientDialog.patient)
-                            patient.last_visit_kind = patientDialog.patient.last_visit_kind || ""
-                            patientDialog.close()
-                            root.bookPatient(patient)
-                        }
-                    }
-                    Action { text:"У лист очікування"; visible:root.canRegister && patientDialog.patient.status==="active"; onClicked:root.edit("waiting","create",{patient_id:patientDialog.patient.id,psychologist_id:patientDialog.patient.psychologist_id},"Побажання пацієнта") }
-                    Action { text:"Новий курс"; visible:root.canRegister && patientDialog.patient.status!=="active"; onClicked:root.edit("courseOpen","course-open",patientDialog.patient,"Новий курс супроводу") }
-                    Action { text:"Друк карти"; onClicked:{cardPicker.clinical=false;cardPicker.open()} }
-                    Action { text:"Історія PDF"; visible:root.bridge.role==="admin"&&root.bridge.moduleEnabled("clinical"); onClicked:{cardPicker.clinical=true;cardPicker.open()} }
-                    Action { text:"Додати документ"; visible:root.canRegister && root.bridge.moduleEnabled("documents"); onClicked:documents.create() }
-                    Action { text:"Заяви"; visible:root.bridge.moduleEnabled("documents"); onClicked:intake.open() }
-                    Action { text:"Переглянути документи"; visible:root.bridge.moduleEnabled("documents"); onClicked:documents.showDocuments() }
-                    Action { text:"Направлення"; visible:root.canRegister; onClicked:root.edit("referral","referral",patientDialog.patient,"Нове направлення") }
-                    Action { text:"Створити виписку"; visible:root.bridge.role==="admin"&&root.bridge.moduleEnabled("documents"); onClicked:root.edit("discharge","discharge",patientDialog.patient,"Період виписки") }
-                    Action { text:"Нотатка адміна"; visible:root.bridge.role==="admin"; onClicked:root.edit("note","note",patientDialog.patient,"Нотатка адміністратора") }
-                }
-                GridLayout {
-                    visible:!!patientDialog.patient.id
-                    Layout.fillWidth:true; columns:width>680?3:1;columnSpacing:10;rowSpacing:10
-                    Repeater {
-                        model: [
-                            {caption:"Курс супроводу",value:patientDialog.patient.status==="active"?"Активний":root.label(patientDialog.patient.status)},
-                            {caption:"Згоди пацієнта",value:patientDialog.patient.consent_status ?
-                                (patientDialog.patient.consent_status.complete?"Оформлено":"Потрібно перевірити"):"Перевіряємо…"},
-                            {caption:"Документи",value:String((patientDialog.patient.documents||[]).length)}
-                        ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            Layout.fillWidth:true;implicitHeight:76;radius:15;color:"#FFFFFF";border.color:"#D7DEDF"
-                            ColumnLayout {anchors.fill:parent;anchors.margins:14;spacing:4
-                                Label{text:modelData.caption;color:root.muted;font.pixelSize:11}
-                                Label{text:modelData.value;color:root.ink;font.pixelSize:17;font.bold:true;elide:Text.ElideRight;Layout.fillWidth:true}
-                            }
-                        }
-                    }
-                }
-                Rectangle {
-                    visible:!!patientDialog.patient.consent_status && !patientDialog.patient.consent_status.complete
-                    Layout.fillWidth:true;implicitHeight:consentWarning.implicitHeight+28
-                    radius:13;color:"#FFF3E4";border.color:"#E6CFAC"
-                    Label {id:consentWarning;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:14
-                        color:"#795126";wrapMode:Text.WordWrap;textFormat:Text.PlainText
-                        text:"Потрібні підписані згоди: "+((patientDialog.patient.consent_status||{}).missing||[]).map(root.label).join(", ")
-                    }
-                }
-                Flow {
-                    Layout.fillWidth:true;spacing:7;visible:!!patientDialog.patient.id
-                    Repeater {
-                        model:patientDialog.tabs
-                        delegate: Action {
-                            required property var modelData
-                            objectName:"patient-tab-"+modelData.key
-                            text:modelData.label
-                            primary:patientDialog.activeTab===modelData.key
-                            onClicked:{
-                                patientDialog.activeTab=modelData.key
-                                if (modelData.key==="orders") root.bridge.loadPatientOrders()
-                                if(modelData.key==="visits")
-                                    root.bridge.loadPatientVisits(root.bridge.patientVisitsPeriod,1)
-                            }
-                        }
-                    }
-                }
-                // Patient registration and non-clinical records remain visible to reception;
-                // clinical text remains guarded by role and server-side RBAC.
                 ColumnLayout {
-                    visible:patientDialog.activeTab==="overview"
-                    Layout.fillWidth:true;spacing:12
-                    Rectangle {
-                        Layout.fillWidth:true;radius:16;implicitHeight:identityBlock.implicitHeight+36
-                        color:"white";border.color:"#D5DEE9"
-                        ColumnLayout {id:identityBlock;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:18;spacing:9
-                            Label {text:"РЕЄСТРАЦІЙНІ ДАНІ";font.pixelSize:11;font.bold:true;color:root.muted}
-                            Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
-                                text:"Телефон: "+(patientDialog.patient.phone||"—")}
-                            Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
-                                text:"Дата народження: "+(patientDialog.patient.dob||"—")}
-                            Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
-                                text:"Категорія: "+(patientDialog.patient.category||"—")}
-                            Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.ink
-                                text:"Адреса: "+(patientDialog.patient.address||"—")}
-                            Label {textFormat:Text.PlainText;text:"Стать: "+(patientDialog.patient.sex||"—")}
-                            Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
-                                text:"Джерело звернення: "+(patientDialog.patient.referral_source||"—")}
-                        }
-                    }
-                    Label {
-                        visible: !!patientDialog.nextVisit.id
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                        color: root.ink
-                        text: "Наступний прийом · " + [patientDialog.nextVisit.start, patientDialog.nextVisit.psychologist, patientDialog.nextVisit.room].filter(Boolean).join(" · ")
-                    }
-                    ColumnLayout {
+                    visible: patientDialog.activeTab === "overview" && !!patientDialog.patient.id
+                    Layout.fillWidth: true
+                    spacing: 12
+                    GridLayout {
                         Layout.fillWidth: true
-                        visible: root.bridge.role !== "reception" && !!patientDialog.lastConsultation.id && root.bridge.moduleEnabled("clinical")
-                        Label { text: "Остання консультація"; font.bold: true; font.pixelSize: 17 }
-                        Label {
-                            Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                            text: [patientDialog.lastConsultation.created, patientDialog.lastConsultation.result_text,
-                                   patientDialog.lastConsultation.recommendations].filter(Boolean).join("\n")
+                        columns: width >= 640 ? 2 : 1
+                        columnSpacing: 12
+                        rowSpacing: 12
+                        Frame {
+                            visible: root.bridge.moduleEnabled("appointments")
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            padding: 16
+                            background: Rectangle { radius: 13; color: "#EAF1F9"; border.color: "#CDDAE9" }
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 8
+                                Label { text: "Наступний прийом"; color: root.ink; font.bold: true; font.pixelSize: 17 }
+                                Label {
+                                    objectName: "patient-next-visit"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    font.bold: true
+                                    color: root.ink
+                                    text: {
+                                        if (patientDialog.nextVisit.id) return patientDialog.chartDate(patientDialog.nextVisit.start)
+                                        if (root.bridge.patientNextVisitKnown) return "Прийом не заплановано"
+                                        return root.bridge.patientVisitsLoading ? "Перевіряємо записи…" : "Дані про прийоми недоступні"
+                                    }
+                                }
+                                Label {
+                                    visible: !!patientDialog.nextVisit.id
+                                    text: [patientDialog.nextVisit.psychologist, patientDialog.nextVisit.room,
+                                           patientDialog.nextVisit.arrived_at ? "Пацієнт прибув" : root.label(patientDialog.nextVisit.status)].filter(Boolean).join(" · ")
+                                    Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: root.muted
+                                }
+                                Action {
+                                    readonly property bool schedule: root.canRegister && patientDialog.patient.status === "active" &&
+                                                                     root.bridge.patientNextVisitKnown && !patientDialog.nextVisit.id
+                                    text: schedule ? "Записати на прийом" : "Переглянути прийоми"
+                                    primary: schedule
+                                    onClicked: schedule ? patientDialog.bookVisit() : patientDialog.selectTab("visits")
+                                }
+                            }
                         }
-                        Action { text: "Історія консультацій"; onClicked: patientDialog.activeTab = "clinical" }
+                        Frame {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            padding: 16
+                            background: Rectangle { radius: 13; color: "white"; border.color: "#D5DEE9" }
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 8
+                                Label { text: "Супровід і згоди"; color: root.ink; font.bold: true; font.pixelSize: 17 }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    color: root.ink
+                                    text: patientDialog.activeCourse.id ?
+                                        "Курс № " + patientDialog.activeCourse.course_no + " · з " + patientDialog.chartDate(patientDialog.activeCourse.started_at) :
+                                        "Активного курсу немає"
+                                }
+                                Label {
+                                    readonly property var consent: patientDialog.patient.consent_status
+                                    visible: !!consent
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    color: consent && consent.enforced !== false && !consent.complete ? "#795126" : root.muted
+                                    text: {
+                                        if (!consent) return ""
+                                        if (consent.enforced === false) return "Підписи за політикою центру необов’язкові"
+                                        if (consent.complete) return "Підписані згоди оформлено"
+                                        const missing = (consent.missing || []).map(root.label)
+                                        return missing.length ? "Потрібні підписи · " + missing.join(", ") : "Потрібно оформити підписані згоди"
+                                    }
+                                }
+                                Action {
+                                    text: "Відкрити документи"
+                                    visible: root.bridge.moduleEnabled("documents")
+                                    onClicked: patientDialog.selectTab("documents")
+                                }
+                            }
+                        }
+                    }
+                    Frame {
+                        Layout.fillWidth: true
+                        padding: 16
+                        background: Rectangle { radius: 13; color: "white"; border.color: "#D5DEE9" }
+                        ColumnLayout {
+                            width: parent.width
+                            spacing: 9
+                            Label { text: "Реєстраційні дані"; color: root.ink; font.bold: true; font.pixelSize: 17 }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: width >= 580 ? 2 : 1
+                                columnSpacing: 14
+                                rowSpacing: 10
+                                Repeater {
+                                    model: [
+                                        {label:"Телефон", value:patientDialog.patient.phone},
+                                        {label:"Дата народження", value:patientDialog.chartDate(patientDialog.patient.dob)},
+                                        {label:"Відповідальний психолог", value:patientDialog.patient.psychologist},
+                                        {label:"Категорія", value:patientDialog.patient.category},
+                                        {label:"Адреса", value:patientDialog.patient.address},
+                                        {label:"Стать", value:patientDialog.patient.sex},
+                                        {label:"Сім’я", value:[patientDialog.patient.family, patientDialog.patient.family_role].filter(Boolean).join(" · ")},
+                                        {label:"Джерело звернення", value:patientDialog.patient.referral_source}
+                                    ]
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        spacing: 2
+                                        Label { text: modelData.label; color: root.muted; font.pixelSize: 12 }
+                                        Label {
+                                            text: modelData.value || "—"
+                                            Layout.fillWidth: true
+                                            color: root.ink
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                        }
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 7
+                                Action {
+                                    text: "Редагувати дані"
+                                    visible: root.canRegister
+                                    onClicked: root.edit("patient", "edit", patientDialog.patient, "Реєстраційні дані")
+                                }
+                                Action { text: "Картка PDF"; onClicked: { cardPicker.clinical = false; cardPicker.open() } }
+                            }
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 7
+                        visible: !!patientDialog.lastConsultation.id || root.bridge.role === "admin"
+                        Action {
+                            text: "Консультації"
+                            visible: !!patientDialog.lastConsultation.id && root.bridge.moduleEnabled("clinical")
+                            onClicked: patientDialog.selectTab("clinical")
+                        }
+                        Action {
+                            text: "Нотатка адміністратора"
+                            visible: root.bridge.role === "admin"
+                            onClicked: root.edit("note", "note", patientDialog.patient, "Нотатка адміністратора")
+                        }
                     }
                     Repeater {
-                        model:root.bridge.role==="admin"&&patientDialog.activeTab==="overview"?(patientDialog.patient.admin_notes||[]):[]
-                        delegate: Rectangle {
-                            required property var modelData;Layout.fillWidth:true;radius:14
-                            implicitHeight:adminNote.implicitHeight+28;color:"white";border.color:"#D7DEDF"
-                            Label {id:adminNote;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:14
-                                textFormat:Text.PlainText;wrapMode:Text.WordWrap;color:root.ink
-                                text:[modelData.author,modelData.created,modelData.note].filter(Boolean).join("\n")}
+                        model: root.bridge.role === "admin" && patientDialog.activeTab === "overview" ? patientDialog.patient.admin_notes || [] : []
+                        delegate: Frame {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            padding: 14
+                            background: Rectangle { radius: 12; color: "white"; border.color: "#D5DEE9" }
+                            Label {
+                                width: parent.width
+                                text: [modelData.author, patientDialog.chartDate(modelData.created), modelData.note].filter(Boolean).join("\n")
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                color: root.ink
+                            }
                         }
                     }
+                }
+                PatientTimeline {
+                    visible: patientDialog.activeTab === "timeline"
+                    Layout.fillWidth: true
+                    bridge: root.bridge
+                    statusLabel: root.label
+                    onOpenSection: function(section) { patientDialog.selectTab(section) }
                 }
                 ColumnLayout {
                     visible:patientDialog.activeTab==="courses"
                     Layout.fillWidth:true;spacing:10
                     Label {text:"Курси супроводу";color:root.ink;font.bold:true;font.pixelSize:18}
+                    Action {
+                        text:"Новий курс"; visible:root.canRegister && root.bridge.moduleEnabled("rehabilitation") && !patientDialog.activeCourse.id
+                        onClicked:root.edit("courseOpen","course-open",patientDialog.patient,"Новий курс супроводу")
+                    }
                     Repeater {
                         model:patientDialog.activeTab==="courses"?(patientDialog.patient.courses||[]):[]
                         delegate: Rectangle {
@@ -608,8 +714,11 @@ Item {
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;font.bold:true;color:root.ink
                                     text:"Курс № "+modelData.course_no+" · "+root.label(modelData.status)}
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
-                                    text:[modelData.started_at,modelData.psychologist,modelData.reason,modelData.outcome].filter(Boolean).join(" · ")}
-                                Action {text:"Завершити курс";visible:modelData.status==="active";onClicked:root.edit("courseClose","course-close",modelData,"Завершення курсу")}
+                                    text:[patientDialog.chartDate(modelData.started_at), modelData.ended_at ? "до " + patientDialog.chartDate(modelData.ended_at) : "",
+                                          modelData.psychologist].filter(Boolean).join(" · ")}
+                                Label {textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.Wrap; color:root.ink
+                                    visible:!!text; text:[modelData.reason,modelData.outcome].filter(Boolean).join("\n")}
+                                Action {text:"Завершити курс";visible:root.canRegister && root.bridge.moduleEnabled("rehabilitation") && modelData.status==="active";onClicked:root.edit("courseClose","course-close",modelData,"Завершення курсу")}
                             }
                         }
                     }
@@ -619,6 +728,16 @@ Item {
                     visible:patientDialog.activeTab==="visits"
                     Layout.fillWidth:true;spacing:10
                     Label {text:"Історія та майбутні прийоми";color:root.ink;font.bold:true;font.pixelSize:18}
+                    Flow {
+                        Layout.fillWidth:true; spacing:7
+                        visible:root.canRegister && patientDialog.patient.status==="active"
+                        Action {text:"Записати повторно"; onClicked:patientDialog.bookVisit()}
+                        Action {
+                            text:"У лист очікування"
+                            onClicked:root.edit("waiting","create",{patient_id:patientDialog.patient.id,
+                                psychologist_id:patientDialog.patient.psychologist_id},"Побажання пацієнта")
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth:true
                         Action {objectName:"patient-visits-upcoming";text:"Майбутні";primary:root.bridge.patientVisitsPeriod==="upcoming";onClicked:root.bridge.loadPatientVisits("upcoming",1)}
@@ -667,6 +786,16 @@ Item {
                     visible:patientDialog.activeTab==="documents"
                     Layout.fillWidth:true;spacing:10
                     Label {text:"Документи та підписи";font.bold:true;font.pixelSize:18;color:root.ink}
+                    Flow {
+                        Layout.fillWidth:true; spacing:7
+                        Action {text:"Додати документ"; visible:root.canRegister; onClicked:documents.create()}
+                        Action {text:"Заяви"; onClicked:intake.open()}
+                        Action {text:"Переглянути документи"; onClicked:documents.showDocuments()}
+                        Action {
+                            text:"Створити виписку"; visible:root.bridge.role==="admin"
+                            onClicked:root.edit("discharge","discharge",patientDialog.patient,"Період виписки")
+                        }
+                    }
                     Repeater {
                         model:patientDialog.activeTab==="documents"?(patientDialog.patient.documents||[]):[]
                         delegate: Rectangle {
@@ -681,12 +810,15 @@ Item {
                         }
                     }
                     Label {visible:!(patientDialog.patient.documents||[]).length;text:"Документів немає.";color:root.muted}
-                    Action {text:"Переглянути оригінали й скани";onClicked:documents.showDocuments()}
                 }
                 ColumnLayout {
                     visible:patientDialog.activeTab==="referrals"
                     Layout.fillWidth:true;spacing:10
                     Label {text:"Направлення";font.bold:true;font.pixelSize:18;color:root.ink}
+                    Action {
+                        text:"Нове направлення"; visible:root.canRegister
+                        onClicked:root.edit("referral","referral",patientDialog.patient,"Нове направлення")
+                    }
                     Repeater {
                         model:patientDialog.activeTab==="referrals"?(patientDialog.patient.referrals||[]):[]
                         delegate: Rectangle {
@@ -697,7 +829,7 @@ Item {
                                     text:[modelData.destination_type,modelData.destination_name].filter(Boolean).join(" · ");color:root.ink;font.bold:true}
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap
                                     text:[root.label(modelData.status),modelData.reason].filter(Boolean).join(" · ");color:root.muted}
-                                Action {objectName:"referral-edit-"+modelData.id;text:"Оновити статус"
+                                Action {objectName:"referral-edit-"+modelData.id;text:"Оновити статус";visible:root.canRegister
                                     enabled:!root.bridge.working
                                     onClicked:{referralStatusDialog.referral=Object.assign({},modelData);referralStatusDialog.open()}}
                             }
@@ -709,7 +841,15 @@ Item {
                     visible:patientDialog.activeTab==="rehab"
                     Layout.fillWidth:true;spacing:10
                     Label {text:"План реабілітації";font.bold:true;font.pixelSize:18;color:root.ink}
-                    Label {Layout.fillWidth:true;text:"Історія вимірювань, станів і нотаток за кожною ціллю.";color:root.muted;wrapMode:Text.WordWrap}
+                    Flow {
+                        Layout.fillWidth:true; spacing:7
+                        Action {
+                            text:"Додати ціль"; primary:true; enabled:!root.bridge.working
+                            visible:root.bridge.role==="psychologist" && !!patientDialog.activeCourse.id
+                            onClicked:rehabEditor.edit({})
+                        }
+                        Action {text:"Оновити план"; enabled:!root.bridge.working; onClicked:root.bridge.loadPatientRehabilitation()}
+                    }
                     Repeater {
                         model:patientDialog.activeTab==="rehab"?root.bridge.rehabilitationGoals:[]
                         delegate: Rectangle {
@@ -719,7 +859,15 @@ Item {
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:modelData.title;color:root.ink}
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
                                     text:[modelData.measurement,"Було: "+(modelData.baseline||"—"),"Мета: "+(modelData.target_value||"—"),"Прогрес: "+(modelData.progress_value||"—"),modelData.target_date].filter(Boolean).join(" · ")}
-                                Label {textFormat:Text.PlainText;color:root.ink;text:"Стан: "+root.label(modelData.state)+" · Редакція "+modelData.revision}
+                                Label {
+                                    textFormat:Text.PlainText; color:root.ink
+                                    text:[root.label(modelData.state), "Курс № " + modelData.course_no].join(" · ")
+                                }
+                                Action {
+                                    text:"Оновити прогрес"; enabled:!root.bridge.working
+                                    visible:root.bridge.role==="psychologist" && modelData.course_status==="active"
+                                    onClicked:rehabEditor.edit(modelData)
+                                }
                                 Repeater {
                                     model:modelData.updates || []
                                     delegate:Label {required property var modelData;Layout.fillWidth:true;textFormat:Text.PlainText;wrapMode:Text.WordWrap;color:root.muted
@@ -781,16 +929,69 @@ Item {
                     visible:patientDialog.activeTab==="clinical"&&["admin","psychologist"].includes(root.bridge.role)
                     Layout.fillWidth:true;spacing:10
                     Label {text:"Консультації";font.bold:true;font.pixelSize:18;color:root.ink}
+                    Action {
+                        text:"Історія PDF"; visible:root.bridge.role==="admin"
+                        onClicked:{ cardPicker.clinical = true; cardPicker.open() }
+                    }
                     Repeater {
-                        model:patientDialog.activeTab==="clinical"&&["admin","psychologist"].includes(root.bridge.role)?(patientDialog.patient.consultations||[]):[]
-                        delegate: Rectangle {
-                            required property var modelData;Layout.fillWidth:true;radius:15
-                            implicitHeight:clinicalLine.implicitHeight+28;color:"white";border.color:"#D4DDDF"
-                            Label {id:clinicalLine;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:14
-                                textFormat:Text.PlainText;wrapMode:Text.WordWrap;color:root.ink
-                                text:[modelData.created,modelData.psychologist,modelData.request_text,modelData.state_text,
-                                    modelData.work_done,modelData.goals,modelData.note,modelData.result_text,
-                                    modelData.recommendations,modelData.next_plan].filter(Boolean).join("\n\n")}
+                        model:patientDialog.activeTab==="clinical" ? patientDialog.patient.consultations || [] : []
+                        delegate: Frame {
+                            id: consultation
+                            required property var modelData
+                            property bool expanded: false
+                            Layout.fillWidth:true
+                            padding:14
+                            background:Rectangle {radius:12;color:"white";border.color:"#D5DEE9"}
+                            ColumnLayout {
+                                width:parent.width; spacing:8
+                                Label {
+                                    text:patientDialog.chartDate(consultation.modelData.created)
+                                    textFormat:Text.PlainText; font.bold:true; color:root.ink; Layout.fillWidth:true
+                                }
+                                Label {
+                                    text:[consultation.modelData.psychologist,
+                                          consultation.modelData.duration_minutes ? consultation.modelData.duration_minutes + " хв" : ""].filter(Boolean).join(" · ")
+                                    textFormat:Text.PlainText; color:root.muted; Layout.fillWidth:true; wrapMode:Text.Wrap
+                                }
+                                Action {
+                                    text:consultation.expanded ? "Згорнути деталі" : "Деталі консультації"
+                                    onClicked:consultation.expanded = !consultation.expanded
+                                }
+                                Repeater {
+                                    model: consultation.expanded ? [
+                                        {name:"Запит", value:consultation.modelData.request_text},
+                                        {name:"Стан", value:consultation.modelData.state_text},
+                                        {name:"Цілі", value:consultation.modelData.goals},
+                                        {name:"Виконана робота", value:consultation.modelData.work_done},
+                                        {name:"Запис фахівця", value:consultation.modelData.note},
+                                        {name:"Результат", value:consultation.modelData.result_text},
+                                        {name:"Рекомендації", value:consultation.modelData.recommendations},
+                                        {name:"Домашнє завдання", value:consultation.modelData.homework},
+                                        {name:"Подальший план", value:consultation.modelData.next_plan}
+                                    ].filter(field => !!field.value) : []
+                                    delegate:ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth:true; spacing:3
+                                        Label {text:modelData.name; font.bold:true; color:root.ink}
+                                        Label {text:modelData.value; textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.Wrap; color:root.ink}
+                                    }
+                                }
+                                Repeater {
+                                    model:consultation.expanded ? consultation.modelData.addenda || [] : []
+                                    delegate:ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth:true; spacing:3
+                                        Label {
+                                            text:["Доповнення", patientDialog.chartDate(modelData.created), modelData.author].filter(Boolean).join(" · ")
+                                            textFormat:Text.PlainText; font.bold:true; color:root.ink; Layout.fillWidth:true; wrapMode:Text.Wrap
+                                        }
+                                        Label {
+                                            text:[modelData.reason, modelData.content].filter(Boolean).join("\n")
+                                            textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.Wrap; color:root.ink
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     Label {visible:!(patientDialog.patient.consultations||[]).length;text:"Консультацій поки немає.";color:root.muted}

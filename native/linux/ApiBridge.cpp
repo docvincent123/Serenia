@@ -1,5 +1,6 @@
 #include "ApiBridge.h"
 #include "CarePdf.h"
+#include <algorithm>
 #include <stdexcept>
 #include <memory>
 #include <QBuffer>
@@ -94,6 +95,7 @@ void ApiBridge::clearSession() {
     detailRecord_.clear(); emit detailChanged();
     visitsInitialized_ = false;
     clearPatientOrders(); kioskCredential_.clear(); staffChoices_.clear();
+    patientTimeline_.clear(); patientNextVisit_.clear(); patientNextVisitKnown_ = false;
     workspaceRows_.clear(); familyOptions_.clear(); documentTemplates_.clear(); rehabilitationGoals_.clear(); workspaceDetails_.clear(); patientRecord_.clear();
     workspaceSection_.clear(); workspaceError_.clear(); workspaceLoading_ = false;
     mutationBody_ = {}; mutationKey_.clear();
@@ -569,7 +571,7 @@ void ApiBridge::loadWaitingSuggestions(int appointment) {
 }
 
 void ApiBridge::searchPatients(const QString &text) {
-    if (!authenticated() || !canWrite()) return;
+    if (!workspaceAllowed("patient")) return;
     patientQuery_ = text.trimmed();
     patientPage_ = 1;
     patientTotal_ = 0;
@@ -577,7 +579,7 @@ void ApiBridge::searchPatients(const QString &text) {
 }
 
 void ApiBridge::loadPatientPage(int page) {
-    if (!authenticated() || !canWrite() || page < 1 ||
+    if (!workspaceAllowed("patient") || page < 1 ||
         (patientTotal_ > 0 && page > 1 && (page - 1) * 25 >= patientTotal_)) return;
     const int generation = ++patientGeneration_;
     patientsLoading_ = true;
@@ -1168,26 +1170,23 @@ void ApiBridge::openPatient(int id) {
     intakeRequests_.clear(); intakeServices_.clear(); intakeKey_.clear(); intakeService_.clear();
     const int generation = ++recordGeneration_;
     patientRecord_.clear(); familyOptions_.clear(); rehabilitationGoals_.clear(); clearPatientOrders();
-    ++patientVisitGeneration_; patientVisits_.clear(); patientVisitsTotal_=0;
-    patientVisitsPage_=1; patientVisitsPeriod_="upcoming"; patientVisitsError_.clear(); patientVisitsLoading_=false;
+    patientTimeline_.clear(); patientNextVisit_.clear(); patientNextVisitKnown_ = false;
+    ++patientVisitGeneration_; patientVisits_.clear(); patientVisitsTotal_ = 0;
+    patientVisitsPage_ = 1; patientVisitsPeriod_ = "upcoming"; patientVisitsError_.clear(); patientVisitsLoading_ = false;
     emit patientRecordChanged();
-    rehabilitationGoals_.clear();
-    if ((role_ == "admin" || role_ == "psychologist") && moduleEnabled("rehabilitation")) request("GET", "/api/patients/" + QString::number(id) + "/rehab-goals", {}, [this, generation](const QJsonValue &value) {
-        if (generation != recordGeneration_) return;
-        rehabilitationGoals_ = value.toArray().toVariantList(); emit patientRecordChanged();
-    });
     if (moduleEnabled("documents")) request("GET", "/api/document-templates", {}, [this, generation](const QJsonValue &value) {
         if (generation != recordGeneration_) return;
         documentTemplates_ = value.toArray().toVariantList(); emit patientRecordChanged();
     });
-    request("GET", "/api/families", {}, [this, generation](const QJsonValue &value) {
+    if (canWrite()) request("GET", "/api/families", {}, [this, generation](const QJsonValue &value) {
         if (generation != recordGeneration_) return;
         familyOptions_ = value.toArray().toVariantList(); emit patientRecordChanged();
     });
     request("GET", "/api/patients/" + QString::number(id), {}, [this, generation](const QJsonValue &value) {
         if (generation != recordGeneration_) return;
         patientRecord_ = value.toObject().toVariantMap(); emit patientRecordChanged();
-        loadPatientVisits("upcoming", 1);
+        if (moduleEnabled("appointments")) loadPatientVisits("upcoming", 1);
+        loadPatientRehabilitation();
     });
 }
 void ApiBridge::loadPatientVisits(const QString &period, int page) {
@@ -1197,6 +1196,7 @@ void ApiBridge::loadPatientVisits(const QString &period, int page) {
     const int id=patientRecord_.value("id").toInt();
     const int generation=recordGeneration_;
     const int visitGeneration=++patientVisitGeneration_;
+    if (period == "upcoming" && page == 1) nextVisitGeneration_ = visitGeneration;
     patientVisitsPeriod_=period; patientVisitsPage_=page; patientVisits_.clear();
     patientVisitsTotal_=0; patientVisitsError_.clear(); patientVisitsLoading_=true;
     emit patientRecordChanged();
@@ -1205,9 +1205,15 @@ void ApiBridge::loadPatientVisits(const QString &period, int page) {
     query.addQueryItem("page", QString::number(page));
     const QString path="/api/patients/"+QString::number(id)+"/appointments?"+query.toString(QUrl::FullyEncoded);
     request("GET", path, {}, [this,generation,visitGeneration,id,page](const QJsonValue&value){
-        if (generation!=recordGeneration_ || visitGeneration!=patientVisitGeneration_ ||
-            patientRecord_.value("id").toInt()!=id) return;
+        if (generation!=recordGeneration_ || patientRecord_.value("id").toInt()!=id) return;
         const auto response=value.toObject();
+        if (visitGeneration == nextVisitGeneration_) {
+            // The overview keeps the nearest appointment while staff browse other pages.
+            const auto items = response.value("items").toArray();
+            patientNextVisit_ = items.isEmpty() ? QVariantMap{} : items.first().toObject().toVariantMap();
+            patientNextVisitKnown_ = true;
+        }
+        if (visitGeneration!=patientVisitGeneration_) { emit patientRecordChanged(); return; }
         patientVisits_=response.value("items").toArray().toVariantList();
         patientVisitsTotal_=response.value("total").toInt();
         patientVisitsPage_=response.value("page").toInt(page);
@@ -1216,6 +1222,80 @@ void ApiBridge::loadPatientVisits(const QString &period, int page) {
         if (generation!=recordGeneration_ || visitGeneration!=patientVisitGeneration_)return;
         patientVisitsLoading_=false; patientVisitsError_=error; patientVisits_.clear();
         emit patientRecordChanged();
+    });
+}
+
+void ApiBridge::loadPatientTimeline(const QString &filter, int page) {
+    const int id = patientRecord_.value("id").toInt();
+    const QStringList filters{"all", "visits", "documents", "care"};
+    if (!workspaceAllowed("patient") || id <= 0 || !filters.contains(filter) || page < 1 || page > 99999) return;
+    const int record = recordGeneration_;
+    const int generation = ++timelineGeneration_;
+    patientTimeline_.insert("loading", true);
+    patientTimeline_.insert("error", QString());
+    patientTimeline_.insert("items", QVariantList());
+    patientTimeline_.insert("filter", filter);
+    patientTimeline_.insert("page", page);
+    patientTimeline_.insert("has_more", false);
+    emit patientRecordChanged();
+    const QString path = QString("/api/patients/%1/timeline?filter=%2&page=%3").arg(id).arg(filter).arg(page);
+    request("GET", path, {}, [this, record, generation, filter](const QJsonValue &result) {
+        if (record != recordGeneration_ || generation != timelineGeneration_) return;
+        patientTimeline_ = result.toObject().toVariantMap();
+        patientTimeline_.insert("filter", filter);
+        patientTimeline_.insert("loading", false);
+        emit patientRecordChanged();
+    }, true, [this, record, generation](const QString &reason) {
+        if (record != recordGeneration_ || generation != timelineGeneration_) return;
+        patientTimeline_.insert("loading", false);
+        patientTimeline_.insert("error", reason);
+        emit patientRecordChanged();
+    });
+}
+
+void ApiBridge::loadPatientRehabilitation() {
+    const int patient = patientRecord_.value("id").toInt();
+    if (patient <= 0 || !workspaceAllowed("patient") || !moduleEnabled("rehabilitation") ||
+        (role_ != "admin" && role_ != "psychologist")) return;
+    const int record = recordGeneration_;
+    const int generation = ++rehabGeneration_;
+    request("GET", "/api/patients/" + QString::number(patient) + "/rehab-goals", {},
+            [this, record, generation](const QJsonValue &value) {
+        if (record != recordGeneration_ || generation != rehabGeneration_) return;
+        rehabilitationGoals_ = value.toArray().toVariantList();
+        emit patientRecordChanged();
+    });
+}
+
+void ApiBridge::savePatientRehabilitation(int goalId, const QVariantMap &fields) {
+    const int patient = patientRecord_.value("id").toInt();
+    if (working_ || role_ != "psychologist" || !workspaceAllowed("patient") ||
+        !moduleEnabled("rehabilitation") || patient <= 0 || goalId < 0) return;
+    auto body = QJsonObject::fromVariantMap(fields);
+    QString path = "/api/patients/" + QString::number(patient) + "/rehab-goals";
+    if (goalId > 0) {
+        const auto goal = std::find_if(rehabilitationGoals_.cbegin(), rehabilitationGoals_.cend(),
+                                      [goalId](const QVariant &row) { return row.toMap().value("id").toInt() == goalId; });
+        if (goal == rehabilitationGoals_.cend() || goal->toMap().value("course_status").toString() != "active")
+            return issue("Ця ціль уже недоступна для змін. Оновіть план.");
+        path = "/api/rehab-goals/" + QString::number(goalId);
+    }
+
+    QJsonObject fingerprint = body;
+    fingerprint.insert("_path", path);
+    if (fingerprint != mutationBody_) {
+        mutationBody_ = fingerprint;
+        mutationKey_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    }
+    body.insert("client_key", mutationKey_);
+    const int record = recordGeneration_;
+    working_ = true; error_.clear(); emit stateChanged();
+    request(goalId > 0 ? "PATCH" : "POST", path, body, [this, record](const QJsonValue &) {
+        working_ = false; mutationBody_ = {}; mutationKey_.clear();
+        notify("План реабілітації оновлено.");
+        if (record != recordGeneration_) return;
+        emit operationCompleted("patientRehabilitation");
+        loadPatientRehabilitation();
     });
 }
 
@@ -1410,6 +1490,7 @@ void ApiBridge::closePatient() {
     intakeRequests_.clear(); intakeServices_.clear(); intakeKey_.clear(); intakeService_.clear();
     ++recordGeneration_; ++detailGeneration_; ++patientVisitGeneration_;
     patientRecord_.clear(); patientVisits_.clear(); patientVisitsTotal_=0; clearPatientOrders();
+    patientTimeline_.clear(); patientNextVisit_.clear(); patientNextVisitKnown_ = false;
     patientVisitsPage_=1; patientVisitsError_.clear(); patientVisitsLoading_=false;
     familyOptions_.clear(); rehabilitationGoals_.clear(); detailRecord_.clear();
     emit patientRecordChanged(); emit detailChanged();

@@ -234,7 +234,7 @@ std::string moduleForApi(const std::string&path){
 }
 void allow(const J&u,std::initializer_list<std::string> roles){check(std::find(roles.begin(),roles.end(),u.at("role").get<std::string>())!=roles.end(),"Недостатньо прав",403);}
 void audit(DB&d,const J&u,const std::string&event,const std::string&entity,int id){d.query("INSERT INTO audit(user_id,event,entity,entity_id,created) VALUES(?,?,?,?,?)",{u.at("id"),event,entity,id,now()});}
-J getPatient(DB&d,const J&u,int id){allow(u,{"admin","reception","psychologist"});auto rows=d.query("SELECT p.*,f.name family FROM patients p LEFT JOIN families f ON f.id=p.family_id WHERE p.id=?",{id});check(!rows.empty(),"Пацієнта не знайдено",404);auto p=rows[0];check(u["role"]!="psychologist"||p["psychologist_id"]==u["id"],"Недостатньо прав",403);
+J getPatient(DB&d,const J&u,int id){allow(u,{"admin","reception","psychologist"});auto rows=d.query("SELECT p.*,f.name family,u.name psychologist FROM patients p LEFT JOIN families f ON f.id=p.family_id JOIN users u ON u.id=p.psychologist_id WHERE p.id=?",{id});check(!rows.empty(),"Пацієнта не знайдено",404);auto p=rows[0];check(u["role"]!="psychologist"||p["psychologist_id"]==u["id"],"Недостатньо прав",403);
 check(u["role"]!="reception"||p["status"]!="archived","Архівна картка доступна в кабінеті адміністратора",403);if(u["role"]!="admin")p.erase("admin_note");return p;}
 J workflow(DB&d){return d.query("SELECT * FROM workflow_settings WHERE id=1")[0];}
 int timeMinutes(const std::string&s){return std::stoi(s.substr(0,2))*60+std::stoi(s.substr(3,2));}
@@ -285,6 +285,7 @@ J saveConsultation(DB&db,const J&u,const J&b,const J*actor=nullptr){allow(u,{"ps
 #include "service_state.h"
 #include "shift_handover.h"
 #include "patient_orders.h"
+#include "patient_timeline.h"
 #include "kiosk.h"
 
 std::string staffNumber(DB&db,const J&id){
@@ -634,6 +635,11 @@ if(std::regex_match(path,std::regex("/api/users/[0-9]+/sessions"))&&method=="DEL
 if(path=="/api/rooms"){allow(u,{"admin"});if(method=="GET")return db.query("SELECT * FROM rooms ORDER BY active DESC,name");check(method=="POST","Метод не дозволений",405);auto name=str(b,"name",100);auto code=str(b,"code",30,false),type=str(b,"type",40,false),description=str(b,"description",1000,false);int capacity=b.value("capacity",1);check(capacity>=1&&capacity<=100,"Місткість: 1–100");db.query("INSERT INTO rooms(name,code,type,capacity,description,active) VALUES(?,?,?,?,?,TRUE)",{name,code,type.empty()?"individual":type,capacity,description});auto id=db.id();audit(db,u,"create","room",id);return {{"id",id}};}
 if(std::regex_match(path,std::regex("/api/rooms/[0-9]+"))){allow(u,{"admin"});int id=std::stoi(path.substr(11));auto rows=db.query("SELECT * FROM rooms WHERE id=?",{id});check(!rows.empty(),"Кабінет не знайдено",404);if(method=="PATCH"){auto cur=rows[0];auto name=b.contains("name")?str(b,"name",100):cur["name"].get<std::string>();auto code=b.contains("code")?str(b,"code",30,false):cur["code"].get<std::string>();auto type=b.contains("type")?str(b,"type",40,false):cur["type"].get<std::string>();auto description=b.contains("description")?str(b,"description",1000,false):cur["description"].get<std::string>();int capacity=b.value("capacity",cur["capacity"].get<int>());bool active=b.value("active",cur["active"].get<bool>());check(capacity>=1&&capacity<=100,"Місткість: 1–100");db.query("UPDATE rooms SET name=?,code=?,type=?,capacity=?,description=?,active=? WHERE id=?",{name,code,type,capacity,description,active,id});audit(db,u,"update","room",id);return {{"ok",true}};}if(method=="DELETE"){check(db.query("SELECT id FROM appointments WHERE room_id=? AND status NOT IN ('cancelled','completed') LIMIT 1",{id}).empty(),"Кабінет має активні записи. Спочатку перенесіть або скасуйте їх.",409);db.query("DELETE FROM rooms WHERE id=?",{id});audit(db,u,"delete","room",id);return {{"ok",true}};}throw Error(405,"Метод не дозволений");}
 if(path=="/api/families"){allow(u,{"admin","reception"});if(method=="GET")return db.query("SELECT f.*, (SELECT count(*) FROM patients p WHERE p.family_id=f.id) member_count FROM families f ORDER BY f.name");check(method=="POST","Метод не дозволений",405);db.query("INSERT INTO families(name) VALUES(?)",{str(b,"name",150)});auto id=db.id();audit(db,u,"create","family",id);return {{"id",id}};}
+static const std::regex patientTimelineRoute("/api/patients/[0-9]+/timeline");
+if(std::regex_match(path,patientTimelineRoute)){
+    check(method=="GET","Метод не дозволений",405);
+    return patientTimeline(db,u,r,std::stoi(path.substr(14)));
+}
 if(std::regex_match(path,std::regex("/api/patients/[0-9]+/appointments"))){check(method=="GET","Метод не дозволений",405);return patientVisits(db,u,r,std::stoi(path.substr(14)));}
 if(std::regex_match(path,std::regex("/api/patients/[0-9]+/requests"))){
     check(centerModuleEnabled(db,"documents",centerAccess(db)),"Модуль документів недоступний",403);

@@ -134,6 +134,18 @@ class Scenario(unittest.TestCase):
             self.assertEqual(order_row['status'], 'completed')
             self.assertNotIn('contents', order_row['attachments'][0])
 
+            chart = f'/api/patients/{patient}/timeline'
+            reception_history = self.api('reception', 'GET', chart)
+            self.assertEqual({row['kind'] for row in reception_history['items']}, {'registration', 'course_opened'})
+            clinical_history = self.api('psychologist', 'GET', chart + '?filter=care')
+            self.assertIn('order', {row['kind'] for row in clinical_history['items']})
+            self.assertNotIn('Закритий тестовий текст', json.dumps(clinical_history, ensure_ascii=False))
+            self.assertNotIn('synthetic.pdf', json.dumps(clinical_history))
+            self.api('director', 'GET', chart, status=403)
+            for query in ('filter=unknown', 'page=0', 'page=100000'):
+                self.api('admin', 'GET', chart + '?' + query, status=400)
+
+
             minute = min(1428, dt.datetime.now().hour * 60 + dt.datetime.now().minute)
             clock = lambda value: f'{value // 60:02d}:{value % 60:02d}'
             appointment = ids['appointment'] = self.api('admin', 'POST', '/api/appointments', dict(
@@ -1689,6 +1701,26 @@ class Scenario(unittest.TestCase):
             self.assertFalse(next(x for x in history['items'] if x['id']==apps[12])['can_reschedule'])
             self.api('psychologist','GET',f'/api/patients/{ids[2]}/appointments',status=403)
             self.api('director','GET',endpoint,status=403)
+
+            timeline = f'/api/patients/{ids[0]}/timeline'
+            self.assertEqual([row['id'] for row in self.api('reception','GET',timeline+'?filter=visits')['items']], [apps[13]])
+            for role in ('reception', 'psychologist'):
+                entries = self.api(role, 'GET', timeline)['items']
+                self.assertEqual([row['at'] for row in entries], sorted((row['at'] for row in entries), reverse=True))
+                self.assertNotIn('PRIVATE_', json.dumps(entries))
+                self.assertNotIn('OtherGroupPrivatePerson', json.dumps(entries))
+            self.assertNotIn('consultation', {row['kind'] for row in self.api('reception','GET',timeline)['items']})
+            self.assertIn('consultation', {row['kind'] for row in self.api('psychologist','GET',timeline)['items']})
+            self.api('psychologist','GET',f'/api/patients/{ids[2]}/timeline',status=403)
+            sql(f"INSERT INTO patient_referrals(patient_id,destination_type,created_by,created) "
+                f"SELECT {ids[0]},'Тестове направлення',{admin},'2026-01-02T08:00:00' FROM generate_series(1,23)")
+            page_one = self.api('reception','GET',timeline+'?filter=care')
+            page_two = self.api('reception','GET',timeline+'?filter=care&page=2')
+            self.assertEqual((len(page_one['items']),len(page_two['items'])),(20,3))
+            self.assertTrue(page_one['has_more'])
+            self.assertFalse(page_two['has_more'])
+            self.assertFalse({row['id'] for row in page_one['items']} & {row['id'] for row in page_two['items']})
+
             self.api('admin','GET','/api/patients/99999999/appointments',status=404)
             self.api('admin','POST',endpoint,{},status=405)
             for query in ('period=bad','page=0','page=-1','page=100001','page=999999999999999'):

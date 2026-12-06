@@ -108,7 +108,7 @@ ApplicationWindow {
             : api.role === "reception"
             ? ["Головна","Календар","Електронна черга","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
             : api.role === "psychologist"
-            ? ["Головна","Архів зміни","Звіти змін"]
+            ? ["Головна","Пацієнти","Архів зміни","Звіти змін"]
             : ["Головна","Адміністрування","Прийоми","Календар","Електронна черга","Лист очікування","Передача зміни","Пацієнти","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
         const filtered = pages.filter(function(page){ return root.pageAllowed(page) })
         const groups = []
@@ -226,7 +226,7 @@ ApplicationWindow {
         if (next === "Звіти змін") return api.workspaceAllowed("shiftReports")
         if (next === "Архів зміни") return api.workspaceAllowed("shiftArchive")
         if (next === "Адміністрування") return api.adminEdition && api.role === "admin"
-        if (root.clinician) return next === "Головна"
+        if (root.clinician) return next === "Головна" || (next === "Пацієнти" && api.workspaceAllowed("patient"))
         const lookup = {
             "Прийоми":"appointments", "Пацієнти":"patients",
             "Психологи":"roster", "Календар":"appointments",
@@ -871,7 +871,7 @@ ApplicationWindow {
                                 color: root.muted; font.pixelSize: 13
                             }
                         }
-                        SolviaButton { text:"+ Новий пацієнт"; visible:api.role!=="director"&&root.page==="Пацієнти";
+                        SolviaButton { text:"+ Новий пацієнт"; visible:root.registeringStaff&&root.page==="Пацієнти";
                             primary:true; onClicked:newPatientDialog.open() }
                     }
                     Rectangle {
@@ -1249,7 +1249,7 @@ ApplicationWindow {
                                 color: root.muted; font.pixelSize: 12
                             }
                             Item { Layout.fillWidth: true }
-                            SolviaButton { text: "+ Новий пацієнт"; primary: true; onClicked: newPatientDialog.open() }
+                            SolviaButton { text: "+ Новий пацієнт"; visible:root.registeringStaff; primary: true; onClicked: newPatientDialog.open() }
                         }
                         Repeater {
                             model: api.patients
@@ -1268,7 +1268,7 @@ ApplicationWindow {
                                                    color:root.muted; font.pixelSize:12 }
                                         }
                                         SolviaButton { text:"Картка"; visible:api.workspaceAllowed("patient"); onClicked:operations.openPatient(modelData.id) }
-                                        SolviaButton { text:"Записати на прийом"; onClicked:root.beginBooking(modelData) }
+                                        SolviaButton { text:"Записати на прийом"; visible:root.registeringStaff; onClicked:root.beginBooking(modelData) }
                                     }
                                 ]
                             }
