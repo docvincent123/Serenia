@@ -58,7 +58,7 @@ int main(int argc,char **argv){
     window->resize(920,640);pump();
     auto lookup=[&](const char *prop,const QString &value){return find(window->contentItem(),prop,value);};
     auto click=[&](const QString &text){auto *item=lookup("text",text);if(!item)qFatal("Requested action not found: %s",qPrintable(text));verify(QMetaObject::invokeMethod(item,"clicked"),"Action is not clickable");pump();};
-    auto clickObject=[&](const QString &name){auto *item=lookup("objectName",name);verify(item,"Named action missing");verify(QMetaObject::invokeMethod(item,"clicked"),"Named action not clickable");pump();};
+    auto clickObject=[&](const QString &name){auto *item=lookup("objectName",name);if(!item)qFatal("Named action missing: %s",qPrintable(name));verify(QMetaObject::invokeMethod(item,"clicked"),"Named action not clickable");pump();};
     verify(lookup("placeholderText","Введіть логін")&&!lookup("placeholderText","https://server.center:8443"),"Login exposes server form");
     auto *login=lookup("placeholderText","Введіть логін");auto bounds=login->mapRectToScene(login->boundingRect());
     verify(bounds.left()>=0&&bounds.right()<=window->width()&&bounds.bottom()<=window->height(),"Login does not fit small window");
@@ -250,6 +250,7 @@ int main(int argc,char **argv){
     verify(waitFor([&]{return bridge.rehabilitationGoals().first().toMap().value("revision").toInt()==2;}),
            "Native goal update did not receive the new revision");
     verify(waitFor([&]{return lookup("objectName","patient-tab-orders")!=nullptr;}),"Clinical orders tab missing");
+    clickObject("patient-tab-overview");
     clickObject("patient-open-active-course-plan");
     verify(waitFor([&]{return bridge.patientCoursePlan().value("orders").toMap().value("overdue").toInt()==1;}),
            "Course plan did not show overdue orders");

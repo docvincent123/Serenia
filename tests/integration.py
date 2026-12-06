@@ -2162,11 +2162,13 @@ class Scenario(unittest.TestCase):
                 finally:
                     conn.close()
 
-            def sync(force=False):
+            def sync(force=False, trusted=True):
                 if force:
                     sql('UPDATE online_subscription SET last_attempt=0')
+                ca_file = cert if trusted else root/'missing.crt'
                 subprocess.run([sys.executable,source/'deploy/lemvori-care/subscription-sync.py'],check=True,
-                               env=dict(os.environ,LEMVORI_DATABASE_URL=self.database,SSL_CERT_FILE=str(cert)))
+                               env=dict(os.environ,LEMVORI_DATABASE_URL=self.database,
+                                        SSL_CERT_FILE=str(ca_file),SSL_CERT_DIR=str(root)))
 
             try:
                 cls.start()
@@ -2200,7 +2202,10 @@ class Scenario(unittest.TestCase):
                 self.assertNotIn('messages',access['modules'])
                 self.assertNotIn(token,hub.DB_PATH.read_bytes().decode('latin-1'))
                 self.api('admin','GET','/api/stats')
-                sql("UPDATE online_subscription SET checked_at=checked_at-3600,last_error='hub_unreachable'")
+                previous_check = sql('SELECT checked_at FROM online_subscription')
+                sync(force=True,trusted=False)
+                self.assertEqual(self.api('admin','GET','/api/subscription')['last_error'],'hub_unreachable')
+                self.assertEqual(sql('SELECT checked_at FROM online_subscription'),previous_check)
                 self.assertEqual(self.api('admin','GET','/api/license')['status'],'subscription_grace')
                 sql('UPDATE online_subscription SET checked_at=checked_at-259200')
                 self.assertEqual(self.api('admin','GET','/api/license')['status'],'subscription_limited')
@@ -2211,6 +2216,12 @@ class Scenario(unittest.TestCase):
                 sync(force=True)
                 self.assertEqual(self.api('admin','GET','/api/subscription')['subscription_state'],'paused')
                 self.assertIn('clinical',self.api('admin','GET','/api/license')['modules'])
+                with hub.connect() as registry:
+                    registry.execute("UPDATE subscriptions SET state='active',expires_at=? WHERE center_id=?",
+                                     (int(time.time())-1,approved['id']))
+                sync(force=True)
+                self.assertEqual(self.api('admin','GET','/api/subscription')['subscription_state'],'expired')
+                self.assertEqual(self.api('admin','GET','/api/license')['status'],'subscription_limited')
                 operator('PATCH',target,plan)
                 sync(force=True)
                 self.assertEqual(self.api('admin','GET','/api/license')['status'],'active')

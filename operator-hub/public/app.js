@@ -93,6 +93,7 @@ async function reload(){
   }else subscription.textContent='Не підключено';
   tr.append(subscription);body.append(tr);
  }
+ return items;
 }
 q('login-form').onsubmit=async event=>{
  event.preventDefault();try{
@@ -106,9 +107,8 @@ q('pair-form').onsubmit=async event=>{
  try{
   const ready=await api('/api/subscription/approve','POST',Object.fromEntries(new FormData(form)));
   form.reset();
-  await reload();
-  const data=await api('/api/centers');
-  const item=data.centers.find(center=>center.id===ready.id);
+  const items=await reload();
+  const item=items.find(center=>center.id===ready.id);
   if(item)editSubscription(item);
   notice('Сервер підключено. Укажіть план, строк і доступні модулі.');
  }catch(e){notice(e.message,true);}

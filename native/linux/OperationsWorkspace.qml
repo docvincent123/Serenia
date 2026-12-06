@@ -454,6 +454,10 @@ Item {
         property string activeTab: "overview"
         property int expandedCourse:0
         property var orderCourse:({})
+        property var goalCourse:({})
+        readonly property var displayedGoals: goalCourse.id
+            ? root.bridge.rehabilitationGoals.filter(goal => goal.course_id === goalCourse.id)
+            : root.bridge.rehabilitationGoals
         readonly property bool canSeeCoursePlan: ["admin","psychologist"].includes(root.bridge.role) &&
             root.bridge.moduleEnabled("rehabilitation") && root.bridge.moduleEnabled("clinical")
         readonly property var patient: root.bridge.patientRecord
@@ -475,6 +479,7 @@ Item {
         function selectTab(key, course) {
             if (!tabs.some(tab => tab.key === key)) return
             if (key === "orders") orderCourse = course || ({})
+            if (key === "rehab") goalCourse = course || ({})
             activeTab = key
             if (recordScroll.contentItem) recordScroll.contentItem.contentY = 0
             if (key === "orders") root.bridge.filterPatientOrders(Number(orderCourse.id || 0))
@@ -507,7 +512,7 @@ Item {
         height: Math.min(770, Overlay.overlay.height-36)
         padding: 0
         background: Rectangle { radius: 22; color:"#F4F6F6"; border.color:"#D5DEE9" }
-        onOpened: {expandedCourse=0;orderCourse=({});selectTab("overview")}
+        onOpened: {expandedCourse=0;orderCourse=({});goalCourse=({});selectTab("overview")}
         onClosed: root.bridge.closePatient()
 
         header: Rectangle {
@@ -826,7 +831,7 @@ Item {
                                         }
                                         Flow {
                                             Layout.fillWidth:true;spacing:8
-                                            Action {text:"Переглянути цілі";onClicked:patientDialog.selectTab("rehab")}
+                                            Action {text:"Переглянути цілі";onClicked:patientDialog.selectTab("rehab",modelData)}
                                             Action {text:"Додати ціль";visible:modelData.status==="active" && root.bridge.role==="psychologist";onClicked:rehabEditor.edit({})}
                                             Action {text:"Додати призначення";visible:modelData.status==="active";enabled:!root.bridge.working
                                                 onClicked:{patientDialog.selectTab("orders",modelData);orderForm.open()}}
@@ -957,18 +962,23 @@ Item {
                 ColumnLayout {
                     visible:patientDialog.activeTab==="rehab"
                     Layout.fillWidth:true;spacing:10
-                    Label {text:"План реабілітації";font.bold:true;font.pixelSize:18;color:root.ink}
+                    Label {
+                        text:patientDialog.goalCourse.id ? "Цілі курсу № " + patientDialog.goalCourse.course_no : "План реабілітації"
+                        font.bold:true;font.pixelSize:18;color:root.ink
+                    }
                     Flow {
                         Layout.fillWidth:true; spacing:7
                         Action {
                             text:"Додати ціль"; primary:true; enabled:!root.bridge.working
-                            visible:root.bridge.role==="psychologist" && !!patientDialog.activeCourse.id
+                            visible:root.bridge.role==="psychologist" && !!patientDialog.activeCourse.id &&
+                                    (!patientDialog.goalCourse.id || patientDialog.goalCourse.status==="active")
                             onClicked:rehabEditor.edit({})
                         }
+                        Action {text:"Усі цілі";visible:!!patientDialog.goalCourse.id;onClicked:patientDialog.selectTab("rehab")}
                         Action {text:"Оновити план"; enabled:!root.bridge.working; onClicked:root.bridge.loadPatientRehabilitation()}
                     }
                     Repeater {
-                        model:patientDialog.activeTab==="rehab"?root.bridge.rehabilitationGoals:[]
+                        model:patientDialog.activeTab==="rehab"?patientDialog.displayedGoals:[]
                         delegate: Rectangle {
                             required property var modelData;Layout.fillWidth:true;radius:15
                             implicitHeight:rehabLine.implicitHeight+30;color:"white";border.color:"#D4DDDF"
@@ -993,7 +1003,7 @@ Item {
                             }
                         }
                     }
-                    Label {visible:!root.bridge.rehabilitationGoals.length;text:"Клінічних цілей поки немає.";color:root.muted}
+                    Label {visible:!patientDialog.displayedGoals.length;text:"Клінічних цілей поки немає.";color:root.muted}
                 }
                 ColumnLayout {
                     visible:patientDialog.activeTab==="orders"

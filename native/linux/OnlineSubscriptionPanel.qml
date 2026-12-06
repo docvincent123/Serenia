@@ -30,6 +30,8 @@ ColumnLayout {
             ? "Підключення відкликано. Створіть новий код."
             : panel.phase === "pairing_expired"
             ? "Строк коду завершився. Створіть новий код, якщо підключення ще не підтвердили."
+            : panel.paired && panel.access.status === "subscription_limited" && panel.grantState === "active"
+            ? "Потрібне підтвердження чинної підписки."
             : panel.paired
             ? ({active:"Підписка активна", pending:"Сервер підключено. Оператор має призначити план і строк.", paused:"Оператор призупинив підписку.", expired:"Строк підписки завершився."})[panel.grantState] || "Сервер підключено."
             : panel.phase === "pairing"

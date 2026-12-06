@@ -70,7 +70,7 @@ Dialog {
             width:scroll.availableWidth;spacing:12
             ColumnLayout {
                 visible:root.mode==="license";Layout.fillWidth:true
-                OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true;visible:!!root.bridge.subscription.configured || root.bridge.licenseStatus.mode==="online" }
+                OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true }
                 Label { textFormat:Text.PlainText;text:root.bridge.licenseError || root.bridge.licenseNotice;visible:!!text && !!root.bridge.subscription.configured;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#8C3632" }
                 ColumnLayout {
                 Layout.fillWidth:true

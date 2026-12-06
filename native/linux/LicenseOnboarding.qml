@@ -66,7 +66,7 @@ Item {
                         text: "Активація центру"
                         font.pixelSize: 29; font.bold: true; color: root.ink
                     }
-                    OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true;visible:!!root.bridge.subscription.configured }
+                    OnlineSubscriptionPanel { bridge:root.bridge;Layout.fillWidth:true }
                     ColumnLayout {
                     Layout.fillWidth:true
                     visible:!root.bridge.subscription.configured
