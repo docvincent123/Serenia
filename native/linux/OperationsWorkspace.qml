@@ -272,11 +272,11 @@ Item {
         property string nextStatus:""
         property string orderTitle:""
         function edit(order, status) {
-            orderId=Number(order.id)
-            orderTitle=order.title
-            nextStatus=status
+            orderStatus.orderId=Number(order.id)
+            orderStatus.orderTitle=order.title
+            orderStatus.nextStatus=status
             orderStatusNote.clear()
-            open()
+            orderStatus.open()
         }
         anchors.centerIn:Overlay.overlay
         width:Math.min(540,Overlay.overlay.width-32)
