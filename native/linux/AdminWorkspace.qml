@@ -26,35 +26,31 @@ Item {
     readonly property color muted: "#43536A"
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var sections: [
-        {label:"ОГЛЯД"},
-        {key:"overview",label:"Lemvori Control Center",detail:"Стан сервера, ліцензія, модулі та пристрої"},
-        {label:"ЦЕНТР"},
+        {key:"overview",label:"Огляд"},
         {key:"center",label:"Профіль закладу",detail:"Тип закладу, підрозділ, основний напрямок і реквізити"},
         {key:"license",label:"Підписка",detail:"Код підключення, план і строк дії"},
         {key:"modules",label:"Модулі",detail:"Функції в межах ліцензії"},
-        {label:"ПЕРСОНАЛ"},
         {key:"team",label:"Працівники",detail:"Облікові записи, ролі та статус"},
         {key:"staff-availability",label:"Графіки й відпустки",detail:"Робочі години та періоди відсутності"},
         {key:"shift-reports",label:"Звіти змін",detail:"Подані звіти працівників"},
         {key:"permissions",label:"Права доступу",detail:"Обмеження модулів у межах ролей"},
         {key:"services",label:"Напрямки роботи",detail:"Спеціалізації та послуги"},
         {key:"rooms",label:"Кабінети",detail:"Типи та місткість кабінетів"},
-        {label:"РОБОЧІ ПРОЦЕСИ"},
         {key:"workflow",label:"Графік і записи",detail:"Робочі дні й правила запису"},
         {key:"access",label:"Доступ реєстратури",detail:"Дозвіл на робочу зміну"},
         {key:"kiosks",label:"Lemvori Kiosk",detail:"Реєстрація й відкликання терміналів"},
         {key:"tv-displays",label:"Електронне табло",detail:"Телевізори та виклики"},
-        {label:"ДОКУМЕНТИ"},
         {key:"forms",label:"Бланки й підписи",detail:"PDF-форми з полями для підписів"},
         {key:"consent-policy",label:"Згоди пацієнтів",detail:"Затверджені тексти та версії"},
         {key:"templates",label:"Шаблони документів",detail:"Редаговані тексти для співробітників"},
-        {label:"БЕЗПЕКА І СИСТЕМА"},
         {key:"updates",label:"Оновлення пристроїв",detail:"Пакети Android, Windows і Linux та стан телефонів"},
         {key:"sessions",label:"Підключені пристрої",detail:"Сеанси робочих ПК і телефонів"},
         {key:"service-state",label:"Режим сервера",detail:"Робочий режим і технічне обслуговування"},
         {key:"audit",label:"Журнал дій",detail:"Події та контроль змін"},
         {key:"database",label:"База й копії",detail:"PostgreSQL і резервні копії"}
     ]
+    readonly property var sectionOptions: [{key:"",label:"Усі налаштування"}]
+        .concat(sections.filter(item => item.key !== "overview"))
     readonly property var serviceOptions: {
         const items = [{key: "", label: "Без прив’язки до напрямку"}]
         const services = bridge.serviceChoices || []
@@ -237,54 +233,59 @@ Item {
         }
     }
 
-    RowLayout {
-        anchors.fill: parent; anchors.margins: 18; spacing: 18
-        Rectangle {
-            Layout.fillHeight:true; Layout.preferredWidth:root.width<940?202:224
-            color:"transparent"
-            Rectangle { anchors.right:parent.right; width:1; height:parent.height; color:"#E3E7EB" }
-            ScrollView {
-                id: adminRail
-                anchors.fill: parent; anchors.margins: 8; clip: true
-                contentWidth: availableWidth
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ColumnLayout {
-                    width: adminRail.availableWidth; spacing: 2
-                    Repeater {
-                        model: root.sections
-                        delegate: ColumnLayout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Label { textFormat:Text.PlainText;
-                                visible: !modelData.key; text: modelData.label; color: root.muted
-                                font.pixelSize: 10; font.weight: Font.DemiBold
-                                Layout.topMargin: 9; Layout.bottomMargin: 3; Layout.leftMargin: 12
-                            }
-                            Action {
-                                visible: !!modelData.key; text:modelData.label; implicitHeight:32
-                                Layout.fillWidth: true
-                                onRail: true; primary: root.section === modelData.key
-                                enabled: !root.bridge.working
-                                onClicked: root.select(modelData.key)
-                            }
-                        }
-                    }
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 14
+        RowLayout {
+            Layout.fillWidth: true
+            Action {
+                objectName: "admin-back-overview"
+                visible: root.section !== "overview"
+                text: "‹  Огляд"
+                onRail: true
+                enabled: !root.bridge.working
+                onClicked: root.select("overview")
+            }
+            Item { Layout.fillWidth: true }
+            CareComboBox {
+                objectName: "admin-section-picker"
+                Layout.preferredWidth: 215
+                implicitHeight: 36
+                model: root.sectionOptions
+                textRole: "label"
+                valueRole: "key"
+                enabled: !root.bridge.working
+                Accessible.name: "Усі налаштування закладу"
+                onActivated: function(index) {
+                    const key = root.sectionOptions[index].key
+                    currentIndex = 0
+                    if (key) root.select(key)
                 }
             }
         }
         ScrollView {
             id: adminContent
-            Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+            Layout.fillWidth: true; Layout.fillHeight: true
+            clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 width: adminContent.availableWidth; spacing: 14
                 RowLayout {
+                    visible: root.section !== "overview"
                     Layout.fillWidth: true
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 4
-                        Label { textFormat:Text.PlainText; text: root.currentSection.label; color: root.ink; font.pixelSize:root.width>940?30:26; font.bold:true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                        Label { visible:root.section!=="overview";textFormat:Text.PlainText; text: root.currentSection.detail; color: root.muted; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Label {
+                            Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                            text: root.currentSection.label; color: root.ink; font.pixelSize: 23; font.bold: true
+                        }
+                        Label {
+                            Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                            text: root.currentSection.detail || ""; color: root.muted
+                            visible: !!text
+                        }
                     }
                     Action {
                         text: root.section === "kiosks" ? "Підключити кіоск" : "+ Додати"
@@ -295,53 +296,47 @@ Item {
                     }
                     Action {
                         text: "Редагувати"; primary: true; visible: root.detailsEditable
-                        enabled: !root.bridge.working && Object.keys(root.bridge.adminDetails).length > 0
-                                 && (root.section !== "center" || root.bridge.serviceChoices.length > 0)
+                        enabled: !root.bridge.working && Object.keys(root.bridge.adminDetails).length > 0 &&
+                            (root.section !== "center" || root.bridge.serviceChoices.length > 0)
                         onClicked: root.edit(root.bridge.adminDetails)
                     }
                 }
                 ColumnLayout {
-                    Layout.fillWidth: true; spacing: 13
+                    Layout.fillWidth: true; spacing: 16
                     visible: root.section === "overview"
-                    Rectangle {
+                    RowLayout {
                         objectName: "admin-hero"
                         Layout.fillWidth: true
-                        implicitHeight: centerSummary.implicitHeight + 16
-                        color: "transparent"
-                        Rectangle { anchors.bottom:parent.bottom; width:parent.width; height:1; color:"#E3E7EB" }
-                        RowLayout {
-                            id: centerSummary
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                            spacing: 10
-                            ColumnLayout {
-                                Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 3
-                                Label {
-                                    Layout.fillWidth: true; textFormat: Text.PlainText; elide: Text.ElideRight
-                                    text: root.bridge.centerConfiguration.center_name || "Lemvori Care"
-                                    color: root.ink; font.pixelSize: 19; font.bold: true
-                                }
-                                Label {
-                                    Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                                    text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") +
-                                          " · " + (root.bridge.shift.open ? "Зміна відкрита" : "Зміна закрита") +
-                                          (root.bridge.licenseStatus.mode==="online" ? " · Підписка "+centerSettings.licenseStateText.toLowerCase() : "")
-                                    color: root.muted; font.pixelSize: 12
-                                }
+                        spacing: 12
+                        ColumnLayout {
+                            Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 4
+                            Label {
+                                Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                                text: root.bridge.centerConfiguration.center_name || "Lemvori Care"
+                                color: root.ink; font.pixelSize: 24; font.bold: true
                             }
-                            Action {
-                                text: root.bridge.licenseStatus.mode==="online" ? "Підписка" : "Код підключення"
-                                primary: root.bridge.licenseStatus.mode!=="online"
-                                onClicked: root.select("license")
+                            Label {
+                                Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                                text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") +
+                                      (root.bridge.licenseStatus.mode === "online" ? " · Підписка "+centerSettings.licenseStateText.toLowerCase() : "")
+                                color: root.bridge.online ? root.muted : "#8C3632"; font.pixelSize: 13
                             }
                         }
+                        Action {
+                            objectName: "admin-open-subscription"
+                            text: root.bridge.licenseStatus.mode === "online" ? "Підписка" : "Код підключення"
+                            primary: true
+                            onClicked: root.select("license")
+                        }
                     }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#E3E7EB" }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 7
-                        Action { text:"Працівники";onClicked:root.select("team") }
-                        Action { text:"Графіки й відпустки";onClicked:root.select("staff-availability") }
-                        Action { text:"База й копії";onClicked:root.select("database") }
-                        Action { text:"Lemvori Kiosk";onClicked:root.select("kiosks") }
+                        Action { text:"Працівники"; onRail:true; onClicked:root.select("team") }
+                        Action { text:"Графіки й відпустки"; onRail:true; onClicked:root.select("staff-availability") }
+                        Action { text:"Резервні копії"; onRail:true; onClicked:root.select("database") }
+                        Action { text:"Кіоск"; onRail:true; onClicked:root.select("kiosks") }
                     }
                 }
                 Label { textFormat:Text.PlainText;

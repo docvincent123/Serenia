@@ -26,7 +26,7 @@ ColumnLayout {
         if (access.status === "subscription_limited") return "Базовий доступ"
         if (paired && grantState === "active") return "Активна"
         if (paired) return "Очікує плану"
-        return "Готова до підключення"
+        return "Сервер готовий до підключення"
     }
 
     spacing: 11
@@ -49,18 +49,17 @@ ColumnLayout {
         visible: !!text
         text: {
             if (panel.phase === "unsupported")
-                return "Оновіть Lemvori Care на серверному ПК і натисніть «Перевірити сервер»."
+                return "Оновіть серверний пакет Lemvori Care на ПК закладу."
             if (!panel.phase) return panel.subscription.fetch_error || ""
             if (!panel.configured) return panel.localSetup ?
-                "Укажіть адресу вашого Company Control. Після системного підтвердження програма запросить одноразовий код." :
+                "Для отримання коду потрібна адреса Company Control." :
                 "Укажіть адресу Company Control у Lemvori Care Admin на серверному ПК, підключеному через https://localhost:8443."
             if (panel.phase === "pairing") return panel.subscription.code ?
-                "Передайте код оператору Company Control, щоб підтвердити цей сервер." :
+                "Введіть цей код у Company Control." :
                 "Запитуємо код у Company Control…"
             if (panel.paired && panel.grantState === "pending") return "Оператор може призначити цьому центру план і строк дії."
             if (panel.access.status === "subscription_limited") return "Картки, прийоми та клінічна робота доступні. Додаткові модулі потребують чинної підписки."
             if (panel.access.status === "subscription_grace") return "Центр працює зі збереженим планом до відновлення зв’язку."
-            if (panel.canPair) return "Створіть код для підтвердження в Company Control."
             return ""
         }
     }

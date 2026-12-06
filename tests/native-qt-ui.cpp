@@ -315,9 +315,27 @@ int main(int argc,char **argv){
     auto select=[&](const QString &section){verify(QMetaObject::invokeMethod(workspace,"select",Q_ARG(QVariant,QVariant(section))),"Admin section failed");pump();};
     select("overview");
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
-    auto *selectedSection=find(adminWindow->contentItem(),"text","Lemvori Control Center");verify(selectedSection,"Selected section missing");
-    auto *selectedBackground=selectedSection->property("background").value<QObject*>();verify(selectedBackground,"Selected section background missing");
-    verify(selectedBackground->property("color").value<QColor>()==QColor("#E9EDF4"),"Active navigation lost its highlight");
+    verify(!find(adminWindow->contentItem(),"text","Lemvori Control Center"),"Overview shows duplicate administration navigation");
+    auto *sectionPicker=find(adminWindow->contentItem(),"objectName","admin-section-picker");
+    verify(sectionPicker && find(adminWindow->contentItem(),"objectName","admin-open-subscription"),
+           "Administration actions are missing");
+    const int sectionCount=sectionPicker->property("count").toInt();
+    int staffIndex=0;
+    for(int i=1;i<sectionCount;++i) {
+        sectionPicker->setProperty("currentIndex",i);
+        if(sectionPicker->property("currentValue").toString()=="staff-availability") {
+            staffIndex=i;
+            break;
+        }
+    }
+    verify(staffIndex>0 && sectionCount>=20,"Administration picker is missing staff settings");
+    QMetaObject::invokeMethod(sectionPicker,"activated",Q_ARG(int,staffIndex));
+    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Синтетичний графік")!=nullptr;}),
+           "Administration picker did not navigate to staff schedules");
+    auto *overviewBack=find(adminWindow->contentItem(),"objectName","admin-back-overview");
+    verify(overviewBack && QMetaObject::invokeMethod(overviewBack,"clicked"),"Administration overview action missing");
+    verify(waitFor([&]{return find(adminWindow->contentItem(),"objectName","admin-hero")!=nullptr;}),
+           "Returning to the administration overview failed");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
         adminWindow->resize(1440,900);pump();
         adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/blue-admin-desktop.png");
@@ -372,7 +390,10 @@ int main(int argc,char **argv){
     auto *saveCenter=find(adminWindow->contentItem(),"text","Зберегти");verify(saveCenter,"Center save missing");
     QMetaObject::invokeMethod(saveCenter,"clicked");
     verify(waitFor([&]{return !admin.working()&&!find(adminWindow->contentItem(),"objectName","admin-editor-scroll");}),"Facility profile did not save");
-    select("license");
+    select("overview");
+    auto *subscriptionAction=find(adminWindow->contentItem(),"objectName","admin-open-subscription");
+    verify(subscriptionAction && QMetaObject::invokeMethod(subscriptionAction,"clicked"),"Subscription shortcut is missing");
+    pump();
     verify(!find(adminWindow->contentItem(),"objectName","license-publisher-key"),"File activation opened automatically");
     if (qEnvironmentVariableIntValue("LEMVORI_TEST_ONLINE_SUBSCRIPTION")==1) {
         verify(waitFor([&]{return find(adminWindow->contentItem(),"objectName","subscription-start-pairing")!=nullptr;}),
