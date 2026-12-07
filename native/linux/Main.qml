@@ -118,7 +118,6 @@ ApplicationWindow {
     font.pixelSize: 14
     property string page: "Головна"
     property bool homeOpened: false
-    readonly property bool receptionToday: api.role === "reception" && page === "Головна"
     readonly property bool todayWorkspace: registeringStaff && page === "Головна" && api.moduleEnabled("appointments")
     property var cancelledVisit: ({})
     property string suggestedSlot: ""
@@ -151,9 +150,8 @@ ApplicationWindow {
     }
     property var visitMenuRow: ({})
     readonly property string pageTitle: page === "Головна" ? (api.role === "reception" ? "Реєстратура" :
-        clinician ? "Мої прийоми" : api.role === "director" ? "Медичний нагляд" : "Огляд закладу") :
-        page === "Календар" && registeringStaff ? "Записи на прийом" :
-        page === "Психологи" && registeringStaff ? "Команда на зміні" : page
+        clinician ? "Мої прийоми" : api.role === "director" ? "Медичний нагляд" : todayWorkspace ? "Прийоми" : "Головна") :
+        page === "Психологи" && registeringStaff ? "На зміні" : page
     property int bookingPatientId: 0
     property int bookingAssignedPsychId: 0
     property string selectedSlot: ""
@@ -189,7 +187,6 @@ ApplicationWindow {
     readonly property var pageDescriptions: ({
         "Головна": "Стан роботи центру та швидкий доступ до щоденних дій",
         "Прийоми": "Прибуття пацієнтів і статус консультацій",
-        "Пацієнти": "Знайдіть картку за іменем, телефоном або номером",
         "Психологи": "Працівники на зміні та їхня доступність",
         "Календар": "Прийоми за обрану дату, перенесення та скасування",
         "Виписки": "Перегляд і погодження документів центру",
@@ -623,7 +620,7 @@ ApplicationWindow {
                                 required property string modelData
                                 Layout.fillWidth: true
                                 text: modelData === "Головна" ? (api.role === "reception" ? "Реєстратура" :
-                                      root.clinician ? "Мої прийоми" : root.registeringStaff ? "Прийоми" : modelData) :
+                                      root.clinician ? "Мої прийоми" : root.registeringStaff && api.moduleEnabled("appointments") ? "Прийоми" : modelData) :
                                       modelData === "Психологи" && root.registeringStaff ? "На зміні" : modelData
                                 iconName: root.corePages.includes(modelData) ? root.pageIcon(modelData) : ""
                                 onRail: true; primary: root.page === modelData; enabled: !api.working
@@ -676,7 +673,7 @@ ApplicationWindow {
                     CareField {
                         id: shellSearch
                         objectName: "care-global-search"
-                        visible: root.registeringStaff && root.page!=="Пацієнти" && root.pageAllowed("Пацієнти")
+                        visible: root.registeringStaff && !root.todayWorkspace && root.page !== "Пацієнти" && root.pageAllowed("Пацієнти")
                         Layout.minimumWidth: 142; Layout.preferredWidth: root.width >= 1100 ? 268 : 176
                         Layout.preferredHeight: 34
                         placeholderText: "Пошук пацієнта…"
@@ -1014,14 +1011,9 @@ ApplicationWindow {
                             onTextEdited: patientDebounce.restart()
                         }
                         Timer { id:patientDebounce; interval:350; onTriggered:api.searchPatients(patientSearch.text) }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { textFormat:Text.PlainText;
-                                text: api.patientsLoading ? "Завантажуємо картки…" : "Знайдено пацієнтів: " + api.patientTotal
-                                color: root.muted; font.pixelSize: 12
-                            }
-                            Item { Layout.fillWidth: true }
-                            SolviaButton { text: "+ Новий пацієнт"; visible:root.registeringStaff; primary: true; onClicked: newPatientDialog.open() }
+                        Label {
+                            text: api.patientsLoading ? "Завантажуємо картки…" : "Знайдено пацієнтів: " + api.patientTotal
+                            color: root.muted; font.pixelSize: 12
                         }
                         Repeater {
                             model: api.patients

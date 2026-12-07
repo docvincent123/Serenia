@@ -80,7 +80,7 @@ int main(int argc,char **argv){
         !calendarDate->mapRectToScene(calendarDate->boundingRect()).intersects(calendarList->mapRectToScene(calendarList->boundingRect())),
         "Calendar controls overlap");
     page("Головна");
-    verify(lookup("objectName","care-global-search") && lookup("objectName","quick-new-visit") &&
+    verify(!lookup("objectName","care-global-search") && lookup("placeholderText","Пошук у записах дня") && lookup("objectName","quick-new-visit") &&
            !lookup("objectName","quick-add-patient") && !lookup("text","Електронна черга"),
            "Reception has duplicate actions or a retired queue");
     verify(lookup("objectName","care-brand-mark"),"Care brand mark missing");
@@ -95,7 +95,9 @@ int main(int argc,char **argv){
     verify(!lookup("text","Прийом у реєстратурі"),"Previous day's appointments leaked into the selected date");
     click("Сьогодні");
     verify(waitFor([&]{return lookup("text","Прийом у реєстратурі")!=nullptr;}),"Returning to today left stale appointments");
+    page("Календар");
     auto *globalSearch=lookup("objectName","care-global-search");
+    verify(globalSearch,"Calendar patient search is missing");
     globalSearch->setProperty("text",QStringLiteral("Тест"));
     verify(QMetaObject::invokeMethod(globalSearch,"accepted"),"Global search action missing");
     verify(waitFor([&]{return window->property("page")=="Пацієнти"&&!bridge.patientsLoading();}),"Global search did not open the patient directory");
@@ -116,7 +118,8 @@ int main(int argc,char **argv){
     verify(lookup("placeholderText","Поточний пароль"),"Profile form missing");
     click("Закрити");
     page("Пацієнти");
-    verify(lookup("objectName","quick-add-patient") && !lookup("objectName","care-global-search"),
+    verify(lookup("objectName","quick-add-patient") == lookup("text","+ Новий пацієнт") &&
+           lookup("objectName","quick-add-patient") && !lookup("objectName","care-global-search"),
            "Patient directory has duplicate search or is missing registration");
     click("+ Новий пацієнт");
     auto *registrationName=lookup("placeholderText","Прізвище, ім’я та по батькові");
