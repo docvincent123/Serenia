@@ -384,11 +384,13 @@ class MainActivity : Activity() {
         if(token.isNotBlank() && workspaceReady) {
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(forest); setPadding(dp(12), dp(8), dp(16), dp(8))
+                setBackgroundColor(MobileUi.panel); setPadding(dp(12), dp(4), dp(16), dp(4))
             }
-            header.addView(Button(this).apply {
-                text = "☰"; textSize = 25f; contentDescription = "Відкрити меню психолога"
-                setTextColor(MobileUi.onAccent); background = rounded(forest, 8)
+            header.addView(android.widget.ImageButton(this).apply {
+                setImageResource(R.drawable.ic_menu)
+                imageTintList = android.content.res.ColorStateList.valueOf(ink)
+                contentDescription = "Відкрити меню психолога"
+                background = rounded(MobileUi.panel, 8)
                 setOnClickListener {
                     val child = if(content is ScrollView && content.childCount > 0) content.getChildAt(0) else content
                     if(child.tag == "unsaved_form") AlertDialog.Builder(this@MainActivity).setTitle("Залишити форму?")
@@ -399,18 +401,20 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
             header.addView(TextView(this).apply {
                 workspaceTitle = this
-                text = "Lemvori Care"; textSize = 18f; setTextColor(MobileUi.onAccent)
+                text = "Lemvori Care"; textSize = 17f; setTextColor(ink)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(12), 0, 0, 0); typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setPadding(dp(6), 0, 0, 0); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             statusView = TextView(this).apply {
                 textSize = 12f; gravity = Gravity.CENTER; maxLines = 1
                 minHeight = dp(40); setPadding(dp(8), dp(6), dp(8), dp(6))
-                background = rounded(MobileUi.background, 10)
+                background = rounded(MobileUi.soft, 8)
                 setOnClickListener { syncScreen() }
             }
             header.addView(statusView, LinearLayout.LayoutParams(dp(94), dp(40)).apply { marginStart = dp(8) })
-            shell.addView(header); updateConnectionStatus()
+            shell.addView(header)
+            shell.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+            updateConnectionStatus()
         }
         shell.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(shell)
@@ -480,13 +484,13 @@ class MainActivity : Activity() {
         sideMenu?.dismiss()
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(MobileUi.panel) }
         val heading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(forest); setPadding(dp(18), dp(18), dp(18), dp(18))
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(bg); setPadding(dp(16), dp(18), dp(16), dp(12))
         }
         val identity = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         identity.addView(logo(44).apply { contentDescription = "Емблема Lemvori Care" }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
-        identity.addView(title(userName, 20f).apply { setTextColor(MobileUi.onAccent) }, LinearLayout.LayoutParams(0, -2, 1f))
+        identity.addView(title(userName, 20f), LinearLayout.LayoutParams(0, -2, 1f))
         heading.addView(identity)
-        heading.addView(TextView(this).apply { text = "Психолог · Lemvori Care"; setTextColor(MobileUi.onAccent); textSize = 13f })
+        heading.addView(caption("Кабінет психолога"))
         panel.addView(heading)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(12)) }
         val popup = android.widget.PopupWindow(panel, (resources.displayMetrics.widthPixels * 0.86f).toInt(), -1, true).apply {
@@ -495,20 +499,20 @@ class MainActivity : Activity() {
         fun row(label: String, icon: Int, action: () -> Unit) {
             rows.addView(MobileUi.button(this, label) { popup.dismiss(); action() }.apply {
                 textSize = 15f; gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                background = rounded(MobileUi.panel, 18)
+                background = rounded(MobileUi.panel, 8)
                 val image = getDrawable(icon)?.mutate(); image?.setTint(MobileUi.ink)
                 image?.setBounds(0, 0, dp(24), dp(24)); setCompoundDrawables(image, null, null, null)
                 compoundDrawablePadding = dp(12); minHeight = dp(48); minimumHeight = dp(48)
             })
         }
         menuSections().forEach { (section, labels) ->
-            rows.addView(caption(section.uppercase()).apply { setTextColor(forest); setPadding(dp(14), dp(16), dp(14), dp(4)) })
+            rows.addView(caption(section).apply { setPadding(dp(14), dp(12), dp(14), dp(4)) })
             labels.forEach { label -> row(label, menuIcon(label)) { navigateMenu(label) } }
         }
         panel.addView(scroll(rows), LinearLayout.LayoutParams(-1, 0, 1f))
         panel.addView(TextView(this).apply {
-            text = "LemvoriLab\nЗверніться до адміністратора центру"; textSize = 13f; setTextColor(muted)
-            gravity = Gravity.CENTER; setPadding(dp(16), dp(14), dp(16), dp(24))
+            text = "Lemvori Care ${BuildConfig.VERSION_NAME}"; textSize = 12f; setTextColor(muted)
+            setPadding(dp(22), dp(12), dp(16), dp(18))
         }, LinearLayout.LayoutParams(-1, -2))
         sideMenu = popup
         popup.setOnDismissListener { if(sideMenu === popup) sideMenu = null }
@@ -712,7 +716,7 @@ class MainActivity : Activity() {
         textSize = size * MobileUi.textScale(this@MainActivity)
         setTextColor(ink)
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        setPadding(0, dp(8), 0, dp(10))
+        setPadding(0, dp(4), 0, dp(8))
     }
 
     private fun caption(value: String): TextView = TextView(this).apply {
@@ -720,7 +724,7 @@ class MainActivity : Activity() {
         textSize = 14f * MobileUi.textScale(this@MainActivity)
         typeface = Typeface.create("sans-serif",Typeface.NORMAL)
         setTextColor(muted)
-        setPadding(0, 0, 0, dp(12))
+        setPadding(0, 0, 0, dp(8))
     }
 
     private fun edit(hintText: String, password: Boolean = false): EditText = EditText(this).apply {
@@ -1147,17 +1151,20 @@ class MainActivity : Activity() {
     private fun loginScreen() {
         backAction = null
         val body = root().apply {
-            setPadding(dp(24), dp(36), dp(24), dp(24))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg, MobileUi.panel))
+            setPadding(dp(20), dp(28), dp(20), dp(20))
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        brand.addView(logo(64))
-        brand.addView(title("Lemvori Care", 29f).apply { gravity = Gravity.CENTER })
-        brand.addView(caption("Кабінет психолога").apply { gravity = Gravity.CENTER; textSize = 15f })
-        body.addView(brand); body.addView(spacer(22))
-        val form = card(); form.addView(title("Вхід до центру", 21f))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        brand.addView(logo(40), LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+        brand.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title("Lemvori Care", 25f).apply { setPadding(0, 0, 0, 0) })
+            addView(caption("Кабінет психолога").apply { setPadding(0, 0, 0, 0) })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(brand); body.addView(spacer(18))
+        val form = card()
         val login = android.widget.AutoCompleteTextView(this).apply {
-            setTextColor(ink); setHintTextColor(muted); background = rounded(MobileUi.panel, 12, line); setPadding(dp(14),dp(12),dp(14),dp(12)); hint = "Ваш логін"
+            hint = "Ваш логін"
+            MobileUi.input(this)
             inputType = InputType.TYPE_CLASS_TEXT; threshold = 0
             val history = runCatching { JSONArray(prefs.getString("login_history:$server", "[]")) }.getOrDefault(JSONArray())
             setAdapter(ArrayAdapter(this@MainActivity, android.R.layout.simple_dropdown_item_1line, (0 until history.length()).map { history.getString(it) }))
@@ -1321,10 +1328,8 @@ class MainActivity : Activity() {
                 val completedCount = visits.count { completed(it.first,it.second) }
                 listOf("active" to "Активні", "completed" to "Архів").forEach { (key,label) ->
                     tabs.addView(MobileUi.button(this,label,selected=tab==key) { render(key) }.apply {
-                        background = rounded(if(tab == key) forest else MobileUi.panel, 12)
-                        setTextColor(if(tab == key) MobileUi.onAccent else ink)
                         isSelected = tab == key
-                    }, LinearLayout.LayoutParams(0,dp(50),1f).apply { rightMargin=dp(6); bottomMargin=dp(12) })
+                    }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(6); bottomMargin=dp(10) })
                 }
                 if(tab=="completed") today.addView(caption("Проконсультовані за цю зміну. Значок збоку означає, що запис ще не передано."))
                 val visible = visits.filter { if(tab=="completed") completed(it.first,it.second) else active(it.first,it.second) }

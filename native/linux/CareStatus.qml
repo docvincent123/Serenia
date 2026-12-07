@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "CareTheme.js" as Theme
 
 Label {
     property string tone: "neutral"
@@ -7,7 +8,7 @@ Label {
     font.pixelSize: 12
     font.weight: Font.DemiBold
     color: ({
-        neutral: "#536174", info: "#315385", success: "#24614C",
+        neutral: Theme.muted, info: Theme.accent, success: "#24614C",
         attention: "#805022", danger: "#8D342C"
-    })[tone] || "#536174"
+    })[tone] || Theme.muted
 }

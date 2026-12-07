@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 ColumnLayout {
     id: root
@@ -13,8 +14,8 @@ ColumnLayout {
 
     component VisitRow: Frame {
         Layout.fillWidth: true
-        padding: 14
-        background: Rectangle { color: "white"; radius: 7; border.color: "#D9E0E9" }
+        padding: 12
+        background: Rectangle { color: Theme.surface; radius: 10; border.color: Theme.line }
     }
 
     Label { text: "Чернетки на цьому ПК"; visible: root.bridge.clinicalDrafts.length > 0; font.pixelSize: 18; font.bold: true }
@@ -35,7 +36,7 @@ ColumnLayout {
                     }
                     Label {
                         text: modelData.pending ? "Очікує підтвердження сервера" : "Чернетка збережена на ПК"
-                        color: modelData.pending ? "#8A5618" : "#43536A"
+                        color: modelData.pending ? "#8A5618" : Theme.muted
                     }
                 }
                 CareButton {
@@ -47,7 +48,7 @@ ColumnLayout {
         }
     }
 
-    Label { text: "Прийоми"; font.pixelSize: 18; font.bold: true }
+    Label { text: "Прийоми"; visible: root.bridge.clinicalDrafts.length > 0; font.pixelSize: 17; font.bold: true }
     RowLayout {
         Layout.fillWidth: true
         visible: root.bridge.moduleEnabled("clinical") && !root.bridge.clinicalDraftReady
@@ -58,7 +59,7 @@ ColumnLayout {
         }
         CareButton { text: "Перевірити"; onClicked: root.bridge.unlockClinicalDrafts() }
     }
-    Label { visible: !root.bridge.visits.length; text: "На сьогодні записів немає."; color: "#43536A" }
+    Label { visible: !root.bridge.visits.length; text: "На сьогодні записів немає."; color: Theme.muted }
     Repeater {
         model: root.bridge.visits
         delegate: VisitRow {
@@ -68,7 +69,7 @@ ColumnLayout {
                                                ["scheduled", "confirmed"].includes(modelData.status)
             RowLayout {
                 width: parent.width; spacing: 14
-                Label { text: String(modelData.start || "").slice(11,16); font.pixelSize: 18; font.bold: true; color: "#2454A6" }
+                Label { text: String(modelData.start || "").slice(11,16); font.pixelSize: 18; font.bold: true; color: Theme.accent }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: modelData.patient || "Пацієнт"; elide: Text.ElideRight; font.bold: true }
@@ -77,7 +78,7 @@ ColumnLayout {
                         text: (modelData.room || "Кабінет не вказано") + " · " +
                               (modelData.completed_at ? "Завершено" : modelData.visit_status ? "Закрито" :
                                modelData.started_at ? "Триває" : modelData.arrived_at ? "Пацієнт прибув" : "Заплановано")
-                        color: "#43536A"
+                        color: Theme.muted
                     }
                 }
                 CareButton { text: "Картка"; visible: root.bridge.workspaceAllowed("patient"); onClicked: root.openPatient(modelData.patient_id) }
@@ -191,7 +192,7 @@ ColumnLayout {
                 Label {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap
                     text: visit.localStatus || (root.bridge.clinicalDraftReady ? "" : "Сховище чернеток недоступне. Збережіть запис на сервері перед виходом.")
-                    color: visit.localStatus.includes("не вдалося") || visit.pending ? "#8A5618" : "#43536A"
+                    color: visit.localStatus.includes("не вдалося") || visit.pending ? "#8A5618" : Theme.muted
                 }
             }
             Label {

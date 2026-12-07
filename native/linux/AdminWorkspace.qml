@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Item {
     id: root
@@ -22,8 +23,8 @@ Item {
             })
         })
     }
-    readonly property color ink: "#172437"
-    readonly property color muted: "#43536A"
+    readonly property color ink: Theme.ink
+    readonly property color muted: Theme.muted
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var sections: [
         {key:"overview",label:"Огляд"},
@@ -47,8 +48,12 @@ Item {
         {key:"audit",label:"Журнал дій",detail:"Події та контроль змін"},
         {key:"database",label:"База й копії",detail:"PostgreSQL і резервні копії"}
     ]
-    readonly property var sectionOptions: [{key:"",label:"Усі налаштування"}]
-        .concat(sections.filter(item => item.key !== "overview" && item.key !== "license"))
+    readonly property var sectionGroups: [
+        {label:"Заклад", keys:["center", "services", "rooms", "workflow", "tv-displays"]},
+        {label:"Команда", keys:["team", "permissions", "access", "shift-reports"]},
+        {label:"Документи", keys:["forms", "templates", "consent-policy"]},
+        {label:"Система", keys:["modules", "sessions", "updates", "service-state", "audit", "database"]}
+    ]
     readonly property var serviceOptions: {
         const items = [{key: "", label: "Без прив’язки до напрямку"}]
         const services = bridge.serviceChoices || []
@@ -217,30 +222,14 @@ Item {
         anchors.margins: 20
         spacing: 14
         RowLayout {
+            visible: root.section !== "overview"
             Layout.fillWidth: true
             Action {
                 objectName: "admin-back-overview"
-                visible: root.section !== "overview"
-                text: "‹  Огляд"
+                text: "‹  Усі налаштування"
                 onRail: true
                 enabled: !root.bridge.working
                 onClicked: root.select("overview")
-            }
-            Item { Layout.fillWidth: true }
-            CareComboBox {
-                objectName: "admin-section-picker"
-                Layout.preferredWidth: 215
-                implicitHeight: 36
-                model: root.sectionOptions
-                textRole: "label"
-                valueRole: "key"
-                enabled: !root.bridge.working
-                Accessible.name: "Усі налаштування закладу"
-                onActivated: function(index) {
-                    const key = root.sectionOptions[index].key
-                    currentIndex = 0
-                    if (key) root.select(key)
-                }
             }
         }
         ScrollView {
@@ -284,8 +273,8 @@ Item {
                     visible: root.section === "overview"
                     Frame {
                         objectName: "admin-hero"
-                        Layout.fillWidth: true; padding: 20
-                        background: Rectangle { radius: 14; color: "white"; border.color: "#DEE3EA" }
+                        Layout.fillWidth: true; padding: 18
+                        background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.line }
                         contentItem: RowLayout {
                         spacing: 12
                         ColumnLayout {
@@ -313,6 +302,41 @@ Item {
                             primary: true
                             onClicked: root.select("license")
                         }
+                        }
+                    }
+                    GridLayout {
+                        objectName: "admin-section-list"
+                        Layout.fillWidth: true
+                        columns: width >= 640 ? 2 : 1
+                        columnSpacing: 18; rowSpacing: 14
+                        Repeater {
+                            model: root.sectionGroups
+                            delegate: Frame {
+                                id: groupTile
+                                required property var modelData
+                                Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                                padding: 12
+                                background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.line }
+                                contentItem: ColumnLayout {
+                                    spacing: 1
+                                    Label {
+                                        Layout.fillWidth: true; Layout.leftMargin: 10; Layout.bottomMargin: 4
+                                        text: groupTile.modelData.label; color: root.muted; font.pixelSize: 12; font.weight: Font.DemiBold
+                                    }
+                                    Repeater {
+                                        model: groupTile.modelData.keys.map(key => root.sections.find(item => item.key === key))
+                                        delegate: Action {
+                                            required property var modelData
+                                            objectName: "admin-section-" + modelData.key
+                                            Layout.fillWidth: true; implicitHeight: 32
+                                            leftPadding: 10; rightPadding: 10; onRail: true
+                                            text: modelData.label; enabled: !root.bridge.working
+                                            ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: modelData.detail
+                                            onClicked: root.select(modelData.key)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -360,7 +384,7 @@ Item {
                             color: root.ink
                             background: Rectangle {
                                 radius: 12; color: "#FFFFFF"
-                                border.color: adminSearch.activeFocus ? "#2454A6" : "#D5DEE9"
+                                border.color: adminSearch.activeFocus ? Theme.accent : Theme.line
                                 border.width: adminSearch.activeFocus ? 2 : 1
                             }
                         }
@@ -402,7 +426,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: row.implicitHeight + 22
-                        color: "#FFFFFF"; radius: 13; border.color: "#D5DEE9"
+                        color: "#FFFFFF"; radius: 13; border.color: Theme.line
                         GridLayout {
                             columns: width > 730 ? 5 : 1
                             id: row
@@ -496,8 +520,8 @@ Item {
         padding: 0
         closePolicy: root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
         background: Rectangle {
-            radius: 24; color: "#F8FAFC"
-            border.color: "#D5DEE9"; border.width: 1
+            radius: 24; color: Theme.canvas
+            border.color: Theme.line; border.width: 1
         }
         header: Rectangle {
             implicitHeight: 76
@@ -574,7 +598,7 @@ Item {
                                     }
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: selection.activeFocus ? "#2454A6" : "#C8D8ED"
+                                        border.color: selection.activeFocus ? Theme.accent : Theme.line
                                         border.width: selection.activeFocus ? 2 : 1
                                     }
 
@@ -599,7 +623,7 @@ Item {
                                     implicitHeight: 50
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: numeric.activeFocus ? "#2454A6" : "#C8D8ED"
+                                        border.color: numeric.activeFocus ? Theme.accent : Theme.line
                                     }
                                 }
                             }
@@ -616,12 +640,12 @@ Item {
                                     leftPadding: 16; rightPadding: 16
                                     background: Rectangle {
                                         radius: 15; color: "#FFFFFF"
-                                        border.color: input.activeFocus ? "#2454A6" : "#C8D8ED"
+                                        border.color: input.activeFocus ? Theme.accent : Theme.line
                                         border.width: input.activeFocus ? 2 : 1
                                     }
                                 }
                             }
-                            Component { id: areaEditor; CareTextArea { id:area; readonly property string fieldValue:text; text:String(original); selectByMouse:true; wrapMode:TextEdit.Wrap; implicitHeight:200; leftPadding:15; rightPadding:15; topPadding:12; background:Rectangle{radius:15;color:"white";border.color:area.activeFocus?"#2454A6":"#C8D8ED"} } }
+                            Component { id: areaEditor; CareTextArea { id:area; readonly property string fieldValue:text; text:String(original); selectByMouse:true; wrapMode:TextEdit.Wrap; implicitHeight:200; leftPadding:15; rightPadding:15; topPadding:12; background:Rectangle{radius:15;color:"white";border.color:area.activeFocus?Theme.accent:Theme.line} } }
                         }
                     }
                 }
@@ -668,7 +692,7 @@ Item {
         height: Math.min(630, Overlay.overlay.height - 32)
         padding: 0
         closePolicy: root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
-        background: Rectangle { radius: 24; color: "#F8FAFC"; border.color: "#D5DEE9" }
+        background: Rectangle { radius: 24; color: Theme.canvas; border.color: Theme.line }
         header: Rectangle {
             implicitHeight: 100; color: "transparent"
             ColumnLayout {
@@ -766,7 +790,7 @@ Item {
         modal: true; anchors.centerIn: Overlay.overlay
         width: Math.min(540, root.width - 32)
         padding: 20
-        background: Rectangle { radius: 22; color:"#F8FAFC"; border.color:"#D5DEE9" }
+        background: Rectangle { radius: 22; color:Theme.canvas; border.color:Theme.line }
         ColumnLayout {
             width: parent.width; spacing: 13
             Label {
@@ -784,7 +808,7 @@ Item {
                 id: restorePath; Layout.fillWidth:true; implicitHeight:46
                 placeholderText:"/var/backups/lemvori-care/lemvori-core-....dump.age"
                 selectByMouse:true; leftPadding:13
-                background:Rectangle{radius:12;color:"white";border.color:restorePath.activeFocus?"#2454A6":"#D5DEE9"}
+                background:Rectangle{radius:12;color:"white";border.color:restorePath.activeFocus?Theme.accent:Theme.line}
             }
             Label {
                 textFormat: Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap
@@ -795,7 +819,7 @@ Item {
             CareTextField {
                 id: restoreConfirmation; Layout.fillWidth:true; implicitHeight:46
                 placeholderText:"ВІДНОВИТИ"; selectByMouse:true; leftPadding:13
-                background:Rectangle{radius:12;color:"white";border.color:restoreConfirmation.activeFocus?"#2454A6":"#D5DEE9"}
+                background:Rectangle{radius:12;color:"white";border.color:restoreConfirmation.activeFocus?Theme.accent:Theme.line}
             }
             RowLayout {
                 Layout.fillWidth:true;spacing:12

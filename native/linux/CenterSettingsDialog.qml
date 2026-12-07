@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 Dialog {
     id:root
     required property var bridge
@@ -56,10 +57,10 @@ Dialog {
     modal:true;anchors.centerIn:Overlay.overlay;width:Math.min(780,Overlay.overlay.width-40);height:Math.min(Overlay.overlay.height-40,root.mode==="license"?Math.max(335,settingsContent.implicitHeight+175):730)
     onClosed: bridge.clearLicenseFeedback()
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-    background:Rectangle{radius:10;color:"#FFFFFF";border.color:"#DDE3EA"}
+    background:Rectangle{radius:10;color:"#FFFFFF";border.color:Theme.line}
     header:Label {
         leftPadding:24; topPadding:16; bottomPadding:12
-        text:root.title; font.pixelSize:22; font.bold:true; color:"#172437"
+        text:root.title; font.pixelSize:22; font.bold:true; color:Theme.ink
     }
     component Action:CareButton {}
     contentItem:ScrollView {
@@ -87,17 +88,17 @@ Dialog {
                 Label { textFormat:Text.PlainText;text:"Стан: "+root.licenseStateText }
                 Label { textFormat:Text.PlainText;text:"Ліцензія: "+(root.bridge.licenseStatus.perpetual?"Безстрокова":root.bridge.licenseStatus.expires_at?new Date((root.bridge.licenseStatus.expires_at-1)*1000).toLocaleDateString():"Ще не активована") }
                 Label { textFormat:Text.PlainText;text:"Працівники: "+(root.bridge.licenseStatus.max_users || "—")+" · Телефони: "+(root.bridge.licenseStatus.max_devices || "—") }
-                Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Файл ліцензії має бути підписаний Lemvori Control для цього сервера. Ключ видавця перевіряється сервером. Завершення ліцензії не видаляє картки й не закриває читання або експорт.";color:"#43536A" }
+                Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Файл ліцензії має бути підписаний Lemvori Control для цього сервера. Ключ видавця перевіряється сервером. Завершення ліцензії не видаляє картки й не закриває читання або експорт.";color:Theme.muted }
                 PublisherKeySetup { bridge:root.bridge;Layout.fillWidth:true;visible:root.publisherMissing }
-                Label { text:"Файлова активація";font.bold:true;font.pixelSize:16;color:"#172437";Layout.topMargin:8 }
-                Label { text:"Файл .lemvori-license можна вибрати одразу. Для активації потрібен відкритий ключ видавця. Сервер перевіряє підпис, ID сервера, строк дії та дозволені модулі.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#43536A" }
+                Label { text:"Файлова активація";font.bold:true;font.pixelSize:16;color:Theme.ink;Layout.topMargin:8 }
+                Label { text:"Файл .lemvori-license можна вибрати одразу. Для активації потрібен відкритий ключ видавця. Сервер перевіряє підпис, ID сервера, строк дії та дозволені модулі.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:Theme.muted }
                 Action { text:"Файл запиту для видавця";onClicked:requestPicker.open() }
                 Action { text:"Відкрити файл ліцензії";objectName:"license-import";enabled:!root.bridge.working;onClicked:licensePicker.open() }
                 }
             }
             ColumnLayout {
                 visible:root.mode==="modules";Layout.fillWidth:true
-                Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Модулі можна ввімкнути в межах ліцензії. Залежності мають бути ввімкнені. Вимкнення зберігає дані; сервер перевіряє право виконання кожної операції.";color:"#43536A" }
+                Label { textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;text:"Модулі можна ввімкнути в межах ліцензії. Залежності мають бути ввімкнені. Вимкнення зберігає дані; сервер перевіряє право виконання кожної операції.";color:Theme.muted }
                 Flow {
                     Layout.fillWidth:true
                     spacing:8
@@ -105,7 +106,7 @@ Dialog {
                     Action { text:"Консультації"; onClicked:root.applyPreset(["appointments","roster","clinical","reports","messages"]) }
                     Action { text:"Реабілітація"; onClicked:root.applyPreset(["appointments","roster","clinical","reports","messages","rehabilitation"]) }
                 }
-                Label { text:"Вибрано модулів: " + root.selectedModules.length; color:"#43536A" }
+                Label { text:"Вибрано модулів: " + root.selectedModules.length; color:Theme.muted }
                 Repeater {
                     model:root.bridge.centerModules
                     delegate:CheckBox {
@@ -119,7 +120,7 @@ Dialog {
             ColumnLayout {
                 visible:root.mode==="consent-policy";Layout.fillWidth:true;spacing:10
                 CheckBox { text:"Без підписаних сканів не завершувати реєстрацію";enabled:root.bridge.licenseStatus.version!==2;checked:root.policy.required!==false;onClicked:{root.policy=Object.assign({},root.policy,{required:checked});root.dirty=true} }
-                Label { textFormat:Text.PlainText;text:"Внесіть затверджені центром тексти. Зміна тексту створює нову версію; старі підписані документи зберігаються в історії.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#43536A" }
+                Label { textFormat:Text.PlainText;text:"Внесіть затверджені центром тексти. Зміна тексту створює нову версію; старі підписані документи зберігаються в історії.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:Theme.muted }
                 Repeater {
                     id:templates;model:root.policy.templates || []
                     delegate:ColumnLayout {
@@ -129,11 +130,11 @@ Dialog {
                         CheckBox { id:consentRequired;text:"Обов’язкова · версія "+modelData.version;checked:modelData.required;onClicked:root.dirty=true }
                         CareTextField { id:heading;Layout.fillWidth:true;text:modelData.title;onTextEdited:root.dirty=true
     implicitHeight:46;leftPadding:14;selectByMouse:true
-    background:Rectangle{radius:12;color:"white";border.color:heading.activeFocus?"#2454A6":"#D5DEE9"}
+    background:Rectangle{radius:12;color:"white";border.color:heading.activeFocus?Theme.accent:Theme.line}
 }
                         CareTextArea { id:body;Layout.fillWidth:true;implicitHeight:190;text:modelData.content;wrapMode:TextEdit.Wrap;selectByMouse:true;placeholderText:"Затверджений текст згоди";onTextChanged:{if(activeFocus)root.dirty=true}
     leftPadding:14;topPadding:12
-    background:Rectangle{radius:12;color:"white";border.color:body.activeFocus?"#2454A6":"#D5DEE9"}
+    background:Rectangle{radius:12;color:"white";border.color:body.activeFocus?Theme.accent:Theme.line}
 }
                     }
                 }

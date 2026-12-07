@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 ColumnLayout {
     id: root
@@ -33,7 +34,7 @@ ColumnLayout {
         return bridge.localizedDay(date) + " " + date.slice(0, 4) + (stamp.length >= 16 ? " · " + stamp.slice(11, 16) : "")
     }
 
-    Label { text: "Історія пацієнта"; font.bold: true; font.pixelSize: 19; color: "#172437" }
+    Label { text: "Історія пацієнта"; font.bold: true; font.pixelSize: 19; color: Theme.ink }
     Flow {
         Layout.fillWidth: true
         spacing: 7
@@ -53,7 +54,7 @@ ColumnLayout {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        color: root.timeline.error ? "#8C3632" : "#43536A"
+        color: root.timeline.error ? "#8C3632" : Theme.muted
         text: root.timeline.loading ? "Завантажуємо історію…" : root.timeline.error || "У цій категорії немає подій."
     }
     CareButton {
@@ -68,21 +69,21 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             padding: 14
-            background: Rectangle { radius: 7; color: "white"; border.color: "#D5DEE9" }
+            background: Rectangle { radius: 7; color: "white"; border.color: Theme.line }
             ColumnLayout {
                 width: parent.width
                 spacing: 5
                 Label {
                     text: root.displayDate(eventCard.modelData.at)
                     textFormat: Text.PlainText
-                    color: "#43536A"
+                    color: Theme.muted
                     Layout.fillWidth: true
                 }
                 Label {
                     text: root.eventNames[eventCard.modelData.kind] || "Подія"
                     textFormat: Text.PlainText
                     font.bold: true
-                    color: "#172437"
+                    color: Theme.ink
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                 }
@@ -91,7 +92,7 @@ ColumnLayout {
                     text: [entry.title, entry.detail, entry.status ? root.statusLabel(entry.status) : ""].filter(Boolean).join(" · ")
                     visible: !!text
                     textFormat: Text.PlainText
-                    color: "#43536A"
+                    color: Theme.muted
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                 }
@@ -112,7 +113,7 @@ ColumnLayout {
             enabled: root.page > 1 && !root.timeline.loading
             onClicked: root.bridge.loadPatientTimeline(root.filter, root.page - 1)
         }
-        Label { text: "Сторінка " + root.page; color: "#43536A"; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+        Label { text: "Сторінка " + root.page; color: Theme.muted; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
         CareButton {
             text: "Наступна"
             enabled: !!root.timeline.has_more && !root.timeline.loading

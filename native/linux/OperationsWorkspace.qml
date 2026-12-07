@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "CareTheme.js" as Theme
 
 Item {
     id: root
@@ -12,8 +13,8 @@ Item {
     onSectionChanged: archivePage = 1
     signal bookPatient(var patient)
     signal bookWaiting(var entry)
-    readonly property color ink: "#172437"
-    readonly property color muted: "#43536A"
+    readonly property color ink: Theme.ink
+    readonly property color muted: Theme.muted
     readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
     readonly property var titles: ({handover:"Передача зміни",waiting:"Лист очікування",families:"Сім’ї",archive:"Архів карток",shiftArchive:"Архів зміни",supervisions:"Супервізії",messages:"Повідомлення",workload:"Навантаження",reports:"Звіти психологів",shiftReports:"Звіти змін",tv:"Виклик на табло",devices:"Телефони психологів",recovery:"Проблеми синхронізації"})
     readonly property var descriptions: ({handover:"Завдання для наступної зміни без приватних консультаційних записів",waiting:"Побажання пацієнтів і запис у вільний час",families:"Об’єднуйте картки членів родини через поле «Сім’я» в картці пацієнта",archive:"Пошук архівних карток і повторне відкриття курсу",shiftArchive:"Пацієнти із завершеними консультаціями за вибрану зміну",supervisions:"Планування зустрічей, підсумки та рекомендації",messages:"Службові повідомлення на Android психолога. Статуси доставки та прочитання",workload:"Показники центру за вибраний період",reports:"Звіти, подані психологами за зміни",shiftReports:"Подані звіти працівників за обраний період",tv:"Виклик доступний після відмітки прибуття пацієнта",devices:"Зв’язок, версія програми та черга синхронізації з телефона",recovery:"Непроведені записи з Android. Обробка потребує звірки з оригіналом"})
@@ -76,12 +77,12 @@ Item {
         leftPadding: 0
         rightPadding: 0
         background: Item {
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#E3E7EB" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
         }
     }
     component Field: CareTextField {
         implicitHeight:42; leftPadding:12; rightPadding:12; selectByMouse:true; color:root.ink
-        background: Rectangle { radius:10; color:"white"; border.color:parent.activeFocus?root.muted:"#D5DEE9" }
+        background: Rectangle { radius:10; color:"white"; border.color:parent.activeFocus?root.muted:Theme.line }
     }
     Timer { interval:15000; repeat:true; running:root.visible && root.bridge.authenticated && root.section!=="shiftArchive"; onTriggered: { if (!form.opened && !patientDialog.opened && !root.bridge.workspaceLoading) root.load() } }
     ScrollView {
@@ -90,7 +91,6 @@ Item {
         contentWidth:availableWidth; ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
         ColumnLayout {
             width:scroll.availableWidth; spacing:16
-            Label { textFormat:Text.PlainText; text:root.titles[root.section] || ""; font.pixelSize:27; font.bold:true; color:root.ink; Layout.fillWidth:true }
             Label { textFormat:Text.PlainText; text:root.descriptions[root.section] || ""; color:root.muted; wrapMode:Text.WordWrap; Layout.fillWidth:true }
             Label { textFormat:Text.PlainText; visible:(!!root.bridge.error && root.bridge.error!==root.bridge.workspaceError) || (!root.bridge.error && !!root.bridge.notice); text:root.bridge.error || root.bridge.notice; color:root.bridge.error?"#8C3632":"#256540"; Layout.fillWidth:true; wrapMode:Text.WordWrap }
             RowLayout {
@@ -154,7 +154,7 @@ Item {
             }
             Rectangle {
                 visible:!root.bridge.workspaceLoading&&!root.bridge.workspaceError&&!root.bridge.workspaceRows.length
-                Layout.fillWidth:true; implicitHeight:116; radius:17;color:"#F7F9F9";border.color:"#DCE1E1"
+                Layout.fillWidth:true; implicitHeight:116; radius:17;color:Theme.canvas;border.color:"#DCE1E1"
                 ColumnLayout {anchors.centerIn:parent;spacing:8
                     Label {text:"Записів поки немає";color:root.ink;font.bold:true;font.pixelSize:16;horizontalAlignment:Text.AlignHCenter}
                     Label {text:root.section==="archive"?"Спробуйте інше ім’я або номер картки":"Нові записи з’являться тут";color:root.muted;font.pixelSize:12;horizontalAlignment:Text.AlignHCenter}
@@ -223,7 +223,7 @@ Item {
         width:Math.min(580,Overlay.overlay.width-32)
         modal:true; title:"Додати призначення"
         padding:16
-        background:Rectangle {radius:9;color:"#FFFFFF";border.color:"#DDE3EA"}
+        background:Rectangle {radius:9;color:"#FFFFFF";border.color:Theme.line}
         closePolicy:root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
         onOpened:{orderTitle.clear(); orderText.clear(); orderDate.clear(); orderTitle.forceActiveFocus()}
         onClosed:{orderTitle.clear(); orderText.clear(); orderDate.clear()}
@@ -277,7 +277,7 @@ Item {
         anchors.centerIn:Overlay.overlay
         width:Math.min(550,Overlay.overlay.width-32)
         modal:true; padding:16
-        background:Rectangle {radius:9;color:"#FFFFFF";border.color:"#DDE3EA"}
+        background:Rectangle {radius:9;color:"#FFFFFF";border.color:Theme.line}
         title: ({in_progress:"Почати виконання", completed:"Завершити призначення", cancelled:"Скасувати призначення"})[nextStatus] || ""
         closePolicy:root.bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
         contentItem:ColumnLayout {
@@ -324,7 +324,7 @@ Item {
         width:Math.min(760,Overlay.overlay.width-40); height:Math.min(700,Overlay.overlay.height-40)
         closePolicy:root.bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
         onOpened:validation=""
-        background:Rectangle{radius:21;color:"#F4F6F9";border.color:"#D5DEE9"}
+        background:Rectangle{radius:21;color:Theme.quiet;border.color:Theme.line}
         header:Rectangle {
             color:"transparent";implicitHeight:83
             ColumnLayout{anchors.fill:parent;anchors.leftMargin:22;anchors.rightMargin:22;spacing:4
@@ -359,13 +359,13 @@ Item {
                             Component {id:comboEditor;CareComboBox{
                                 objectName:modelData.key;implicitHeight:46;readonly property var fieldValue:currentValue
                                 model:modelData.options;textRole:"label";valueRole:"key"
-                                background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
+                                background:Rectangle{radius:12;color:"white";border.color:Theme.line}
                                 Component.onCompleted:{const index=indexOfValue(original);currentIndex=index>=0?index:0}
                             }}
                             Component {id:numberEditor;SpinBox{
                                 implicitHeight:46;readonly property int fieldValue:value
                                 from:modelData.from;to:modelData.to;value:Number(original);editable:true
-                                background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
+                                background:Rectangle{radius:12;color:"white";border.color:Theme.line}
                             }}
                             Component {id:textEditor;Field{
                                 objectName:modelData.key;implicitHeight:46
@@ -376,7 +376,7 @@ Item {
                                 id:area;objectName:modelData.key;readonly property string fieldValue:text
                                 text:String(original);selectByMouse:true;wrapMode:TextEdit.Wrap
                                 implicitHeight:120;color:root.ink;leftPadding:14;topPadding:12
-                                background:Rectangle{radius:12;color:"white";border.color:area.activeFocus?"#2454A6":"#D5DEE9"}
+                                background:Rectangle{radius:12;color:"white";border.color:area.activeFocus?Theme.accent:Theme.line}
                             }}
                         }
                     }
@@ -407,7 +407,7 @@ Item {
         modal: true; anchors.centerIn: Overlay.overlay
         width: Math.min(490, Overlay.overlay.width-36)
         closePolicy:root.bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-        background:Rectangle{radius:19;color:"#F4F6F9";border.color:"#D5DEE9"}
+        background:Rectangle{radius:19;color:Theme.quiet;border.color:Theme.line}
         onOpened:{
             const index=referralChoice.indexOfValue(referral.status || "recommended")
             referralChoice.currentIndex=index>=0?index:0
@@ -427,7 +427,7 @@ Item {
                     {value:"cancelled",label:"Скасовано"}
                 ]
                 textRole:"label";valueRole:"value"
-                background:Rectangle{radius:12;color:"white";border.color:"#D5DEE9"}
+                background:Rectangle{radius:12;color:"white";border.color:Theme.line}
             }
             Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted;font.pixelSize:12
                 text:"Оновлення збережеться в історії змін сервера. Не позначайте направлення виконаним без підтвердження."}
@@ -458,7 +458,6 @@ Item {
         readonly property bool canSeeCoursePlan: ["admin","psychologist"].includes(root.bridge.role) &&
             root.bridge.moduleEnabled("rehabilitation") && root.bridge.moduleEnabled("clinical")
         readonly property var patient: root.bridge.patientRecord
-        readonly property var lastConsultation: (patient.consultations || [])[0] || ({})
         readonly property var nextVisit: root.bridge.patientNextVisit
         readonly property var activeCourse: (patient.courses || []).find(course => course.status === "active") || ({})
         readonly property var tabs: {
@@ -508,7 +507,7 @@ Item {
         width: Math.min(1080, Overlay.overlay.width-28)
         height: Math.min(820, Overlay.overlay.height-28)
         padding: 0
-        background: Rectangle { radius: 10; color:"#FFFFFF"; border.color:"#DDE3EA" }
+        background: Rectangle { radius: 10; color:"#FFFFFF"; border.color:Theme.line }
         onOpened: {expandedCourse=0;orderCourse=({});goalCourse=({});selectTab("overview")}
         onClosed: root.bridge.closePatient()
 
@@ -517,7 +516,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 22; Layout.rightMargin: 22
-                Layout.topMargin: 18; Layout.bottomMargin: 8
+                Layout.topMargin: 18; Layout.bottomMargin: 12
                 spacing: 12
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -543,10 +542,10 @@ Item {
             Frame {
                 Layout.fillWidth: true
                 visible: !!patientDialog.patient.id
-                padding: 8; leftPadding: 14; rightPadding: 14
+                padding: 6; leftPadding: 16; rightPadding: 16
                 background: Rectangle {
                     color: "white"
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#E3E7EB" }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
                 }
                 contentItem: Flow {
                     spacing: 5
@@ -558,18 +557,9 @@ Item {
                             objectName: "patient-tab-" + modelData.key
                             text: modelData.label
                             implicitHeight: 33
-                            readonly property bool selected: patientDialog.activeTab === modelData.key
+                            primary: patientDialog.activeTab === modelData.key
                             onRail: true
-                            Accessible.name: selected ? text + ", поточна вкладка" : text
-                            background: Rectangle {
-                                color: chartTab.hovered ? "#F4F6F8" : "transparent"
-                                border.width: chartTab.visualFocus ? 1 : 0
-                                border.color: "#2759AF"
-                                Rectangle {
-                                    visible: chartTab.selected
-                                    anchors.bottom: parent.bottom; width: parent.width; height: 2; color: "#2759AF"
-                                }
-                            }
+                            Accessible.name: primary ? text + ", поточна вкладка" : text
                             onClicked: patientDialog.selectTab(modelData.key)
                         }
                     }
@@ -631,11 +621,11 @@ Item {
                                     Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: root.muted
                                 }
                                 Action {
-                                    readonly property bool schedule: root.canRegister && patientDialog.patient.status === "active" &&
-                                                                     root.bridge.patientNextVisitKnown && !patientDialog.nextVisit.id
-                                    text: schedule ? "Записати на прийом" : "Переглянути прийоми"
-                                    primary: schedule
-                                    onClicked: schedule ? patientDialog.bookVisit() : patientDialog.selectTab("visits")
+                                    visible: root.canRegister && patientDialog.patient.status === "active" &&
+                                             root.bridge.patientNextVisitKnown && !patientDialog.nextVisit.id
+                                    text: "Записати на прийом"
+                                    primary: true
+                                    onClicked: patientDialog.bookVisit()
                                 }
                             }
                         }
@@ -682,8 +672,11 @@ Item {
                                     }
                                 }
                                 Action {
-                                    text: "Відкрити документи"
-                                    visible: root.bridge.moduleEnabled("documents")
+                                    text: "Оформити згоди"
+                                    visible: root.bridge.moduleEnabled("documents") &&
+                                             !!patientDialog.patient.consent_status &&
+                                             patientDialog.patient.consent_status.enforced !== false &&
+                                             !patientDialog.patient.consent_status.complete
                                     onClicked: patientDialog.selectTab("documents")
                                 }
                             }
@@ -692,7 +685,7 @@ Item {
                     Frame {
                         Layout.fillWidth: true
                         padding: 16
-                        background: Rectangle { radius: 13; color: "white"; border.color: "#D5DEE9" }
+                        background: Rectangle { radius: 13; color: "white"; border.color: Theme.line }
                         ColumnLayout {
                             width: parent.width
                             spacing: 9
@@ -744,15 +737,9 @@ Item {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 7
-                        visible: !!patientDialog.lastConsultation.id || root.bridge.role === "admin"
-                        Action {
-                            text: "Консультації"
-                            visible: !!patientDialog.lastConsultation.id && root.bridge.moduleEnabled("clinical")
-                            onClicked: patientDialog.selectTab("clinical")
-                        }
+                        visible: root.bridge.role === "admin"
                         Action {
                             text: "Нотатка адміністратора"
-                            visible: root.bridge.role === "admin"
                             onClicked: root.edit("note", "note", patientDialog.patient, "Нотатка адміністратора")
                         }
                     }
@@ -762,7 +749,7 @@ Item {
                             required property var modelData
                             Layout.fillWidth: true
                             padding: 14
-                            background: Rectangle { radius: 12; color: "white"; border.color: "#D5DEE9" }
+                            background: Rectangle { radius: 12; color: "white"; border.color: Theme.line }
                             Label {
                                 width: parent.width
                                 text: [modelData.author, patientDialog.chartDate(modelData.created), modelData.note].filter(Boolean).join("\n")
@@ -952,7 +939,7 @@ Item {
                         model:patientDialog.activeTab==="documents"?(patientDialog.patient.documents||[]):[]
                         delegate: Rectangle {
                             required property var modelData;Layout.fillWidth:true;radius:15
-                            implicitHeight:docLine.implicitHeight+28;color:"white";border.color:"#D4DDDF"
+                            implicitHeight:docLine.implicitHeight+28;color:"white";border.color:Theme.line
                             ColumnLayout {id:docLine;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:14;spacing:5
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap
                                     text:modelData.title||"Документ";color:root.ink;font.bold:true}
@@ -975,7 +962,7 @@ Item {
                         model:patientDialog.activeTab==="referrals"?(patientDialog.patient.referrals||[]):[]
                         delegate: Rectangle {
                             required property var modelData;Layout.fillWidth:true;radius:15
-                            implicitHeight:refLine.implicitHeight+28;color:"white";border.color:"#D4DDDF"
+                            implicitHeight:refLine.implicitHeight+28;color:"white";border.color:Theme.line
                             ColumnLayout {id:refLine;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:14;spacing:5
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap
                                     text:[modelData.destination_type,modelData.destination_name].filter(Boolean).join(" · ");color:root.ink;font.bold:true}
@@ -1011,7 +998,7 @@ Item {
                         model:patientDialog.activeTab==="rehab"?patientDialog.displayedGoals:[]
                         delegate: Rectangle {
                             required property var modelData;Layout.fillWidth:true;radius:15
-                            implicitHeight:rehabLine.implicitHeight+30;color:"white";border.color:"#D4DDDF"
+                            implicitHeight:rehabLine.implicitHeight+30;color:"white";border.color:Theme.line
                             ColumnLayout {id:rehabLine;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:15;spacing:7
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;font.bold:true;wrapMode:Text.WordWrap;text:modelData.title;color:root.ink}
                                 Label {textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:root.muted
@@ -1152,7 +1139,7 @@ Item {
                             property bool expanded: false
                             Layout.fillWidth:true
                             padding:14
-                            background:Rectangle {radius:12;color:"white";border.color:"#D5DEE9"}
+                            background:Rectangle {radius:12;color:"white";border.color:Theme.line}
                             ColumnLayout {
                                 width:parent.width; spacing:8
                                 Label {

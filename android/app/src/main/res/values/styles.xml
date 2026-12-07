@@ -2,10 +2,10 @@
 <resources>
     <style name="SolviaBase" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#2454A6</item>
+        <item name="android:colorAccent">#19665D</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F2F6FC</item>
-        <item name="android:navigationBarColor">#F2F6FC</item>
+        <item name="android:statusBarColor">#F6F8F6</item>
+        <item name="android:navigationBarColor">#F6F8F6</item>
         <item name="android:windowActionModeOverlay">false</item>
     </style>
     <style name="SolviaTheme" parent="SolviaBase" />

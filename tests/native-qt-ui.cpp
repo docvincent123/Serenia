@@ -327,22 +327,20 @@ int main(int argc,char **argv){
     select("overview");
     verify(find(adminWindow->contentItem(),"objectName","admin-hero"),"Medical dashboard hero missing");
     verify(!find(adminWindow->contentItem(),"text","Lemvori Control Center"),"Overview shows duplicate administration navigation");
-    auto *sectionPicker=find(adminWindow->contentItem(),"objectName","admin-section-picker");
-    verify(sectionPicker && find(adminWindow->contentItem(),"objectName","admin-open-subscription"),
+    auto *sections=find(adminWindow->contentItem(),"objectName","admin-section-list");
+    verify(sections && find(adminWindow->contentItem(),"objectName","admin-open-subscription"),
            "Administration actions are missing");
-    const int sectionCount=sectionPicker->property("count").toInt();
-    int staffIndex=0;
-    for(int i=1;i<sectionCount;++i) {
-        sectionPicker->setProperty("currentIndex",i);
-        const auto key=sectionPicker->property("currentValue").toString();
-        verify(key!="staff-availability" && key!="kiosks","Retired admin section is available");
-        if(key=="team")staffIndex=i;
+    for (const auto &key : QStringList{"center","services","rooms","workflow","tv-displays","team",
+            "permissions","access","shift-reports","forms","templates","consent-policy","modules",
+            "sessions","updates","service-state","audit","database"}) {
+        verify(find(sections,"objectName","admin-section-"+key),"Administration section is missing from the overview");
     }
-    verify(staffIndex>0 && sectionCount>=17,"Administration picker is missing staff settings");
-    sectionPicker->setProperty("currentIndex",staffIndex);
-    QMetaObject::invokeMethod(sectionPicker,"activated",Q_ARG(int,staffIndex));
+    verify(!find(sections,"objectName","admin-section-staff-availability") &&
+           !find(sections,"objectName","admin-section-kiosks"),"Retired admin section is available");
+    auto *staff=find(sections,"objectName","admin-section-team");
+    verify(QMetaObject::invokeMethod(staff,"clicked"),"Employee section is not clickable");
     verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Synthetic staff")!=nullptr;}),
-           "Administration picker did not navigate to employees");
+           "Administration overview did not navigate to employees");
     auto *overviewBack=find(adminWindow->contentItem(),"objectName","admin-back-overview");
     verify(overviewBack && QMetaObject::invokeMethod(overviewBack,"clicked"),"Administration overview action missing");
     verify(waitFor([&]{return find(adminWindow->contentItem(),"objectName","admin-hero")!=nullptr;}),
@@ -375,10 +373,10 @@ int main(int argc,char **argv){
     auto *flick=centerScroll->property("contentItem").value<QObject*>();verify(flick,"Center viewport missing");
     flick->setProperty("contentY",std::max(0.0,flick->property("contentHeight").toDouble()-flick->property("height").toDouble()));pump();
     auto *headTitle=find(adminWindow->contentItem(),"objectName","admin-field-head_title");verify(headTitle,"Center text field missing");
-    verify(headTitle->property("color").value<QColor>()==QColor("#172437"),"Input inherits unreadable system text");
-    verify(headTitle->property("placeholderTextColor").value<QColor>()==QColor("#526A89"),"Placeholder contrast missing");
+    verify(headTitle->property("color").value<QColor>()==QColor("#192622"),"Input inherits unreadable system text");
+    verify(headTitle->property("placeholderTextColor").value<QColor>()==QColor("#5B6E66"),"Placeholder contrast missing");
     headTitle->setProperty("enabled",false);pump();
-    verify(headTitle->property("color").value<QColor>()==QColor("#52637D"),"Disabled input unreadable");
+    verify(headTitle->property("color").value<QColor>()==QColor("#51645D"),"Disabled input unreadable");
     headTitle->setProperty("enabled",true);pump();
     auto *connectionMode=find(adminWindow->contentItem(),"objectName","admin-field-connection_mode");verify(connectionMode,"Connection selector missing");
     auto *connectionPopup=connectionMode->property("popup").value<QObject*>();verify(connectionPopup,"Connection popup missing");
@@ -387,7 +385,7 @@ int main(int argc,char **argv){
         auto *option=find(adminWindow->contentItem(),"objectName","care-option-"+QString::number(i));verify(option,"Connection option not visible");
         auto *label=option->property("contentItem").value<QObject*>();verify(label,"Connection option label missing");
         verify(!label->property("text").toString().isEmpty(),"Connection option text empty");
-        verify(label->property("color").value<QColor>()==QColor("#172437"),"Popup option text lacks contrast");
+        verify(label->property("color").value<QColor>()==QColor("#192622"),"Popup option text lacks contrast");
     }
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS"))adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/connection-options.png");
     QMetaObject::invokeMethod(connectionPopup,"close");pump();

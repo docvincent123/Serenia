@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "CareTheme.js" as Theme
 
 ComboBox {
     id: control
@@ -10,7 +11,7 @@ ComboBox {
     contentItem: Text {
         text: control.displayText
         textFormat: Text.PlainText
-        color: control.enabled ? "#172437" : "#52637D"
+        color: control.enabled ? Theme.ink : Theme.muted
         font: control.font
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -18,11 +19,11 @@ ComboBox {
     indicator: Label {
         x: control.width - width - 14
         y: (control.height - height) / 2
-        text: "⌄"; font.pixelSize: 20; color: "#43536A"
+        text: "⌄"; font.pixelSize: 20; color: Theme.muted
     }
     background: Rectangle {
         radius: 7; color: "white"
-        border.color: control.activeFocus ? "#2454A6" : "#DEE3EA"
+        border.color: control.activeFocus ? Theme.accent : Theme.line
         border.width: control.activeFocus ? 2 : 1
     }
     delegate: ItemDelegate {
@@ -35,9 +36,9 @@ ComboBox {
         highlighted: control.highlightedIndex === index
         contentItem: Label {
             text: option.text; textFormat: Text.PlainText; elide: Text.ElideRight
-            color: "#172437"; verticalAlignment: Text.AlignVCenter
+            color: Theme.ink; verticalAlignment: Text.AlignVCenter
         }
-        background: Rectangle { radius: 8; color: option.highlighted ? "#DEE7EB" : option.hovered ? "#F1F4F5" : "white" }
+        background: Rectangle { radius: 8; color: option.highlighted ? Theme.selected : option.hovered ? Theme.quiet : "white" }
         ToolTip.visible: hovered
         ToolTip.text: text
     }
@@ -47,7 +48,7 @@ ComboBox {
         padding: 6
         margins: 16
         implicitHeight: Math.min(300, list.contentHeight + 12)
-        background: Rectangle { color: "white"; radius: 7; border.color: "#DEE3EA" }
+        background: Rectangle { color: "white"; radius: 7; border.color: Theme.line }
         contentItem: ListView {
             id: list
             clip: true

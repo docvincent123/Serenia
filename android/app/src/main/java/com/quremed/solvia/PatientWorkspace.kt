@@ -85,7 +85,10 @@ class PatientWorkspace(
         val id = patient.getLong("id")
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(20)); setBackgroundColor(MobileUi.background) }
         body.addView(button("Усі пацієнти", back))
-        val header = box()
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), dp(8))
+        }
         header.addView(text(patient.optString("name"), 24f, true))
         header.addView(text("№ ${patient.optString("patient_no")} · ${displayStatus(patient.optString("status"))}", 13f))
         body.addView(header)
@@ -93,7 +96,7 @@ class PatientWorkspace(
         val mainTab = when(selected) { "history" -> "history"; "documents", "discharges" -> "documents"; else -> "summary" }
         listOf("summary" to "Огляд", "history" to "Записи", "documents" to "Документи").forEach { (key, label) ->
             tabs.addView(MobileUi.button(activity, label, selected = mainTab == key) { selected = key; render() },
-                LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(4); bottomMargin = dp(12) })
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4); bottomMargin = dp(10) })
         }
         body.addView(tabs)
         if(mainTab == "documents") {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 ColumnLayout {
     id: metric
@@ -11,19 +12,19 @@ ColumnLayout {
     Layout.minimumWidth: 0
     Layout.preferredWidth: 160
     Layout.alignment: Qt.AlignTop
-    spacing: 3
+    spacing: 4
 
     Label {
-        Layout.fillWidth: true; text: metric.caption; color: "#536174"; font.pixelSize: 12
-        wrapMode: Text.WordWrap; textFormat: Text.PlainText
-    }
-    Label {
-        Layout.fillWidth: true; text: metric.value; color: "#172437"; font.pixelSize: 19; font.bold: true
+        Layout.fillWidth: true; text: metric.value; color: Theme.ink; font.pixelSize: 23; font.weight: Font.DemiBold
         wrapMode: Text.Wrap; textFormat: Text.PlainText
     }
     Label {
+        Layout.fillWidth: true; text: metric.caption; color: Theme.muted; font.pixelSize: 12
+        wrapMode: Text.WordWrap; textFormat: Text.PlainText
+    }
+    Label {
         visible: !!metric.detail
-        Layout.fillWidth: true; text: metric.detail; color: "#536174"; font.pixelSize: 12
+        Layout.fillWidth: true; text: metric.detail; color: Theme.muted; font.pixelSize: 12
         wrapMode: Text.WordWrap; textFormat: Text.PlainText
     }
 }

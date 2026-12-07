@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Dialog {
     id:root
@@ -18,12 +19,12 @@ Dialog {
     modal:true; anchors.centerIn:Overlay.overlay
     width:Math.min(760,Overlay.overlay.width-40); height:Math.min(740,Overlay.overlay.height-40)
     closePolicy:bridge.working?Popup.NoAutoClose:Popup.CloseOnEscape
-    background:Rectangle{radius:10;color:"#FAFBFC";border.color:"#D5DEE9"}
+    background:Rectangle{radius:10;color:Theme.canvas;border.color:Theme.line}
     header:Rectangle{
         color:"transparent";implicitHeight:76
         ColumnLayout{anchors.fill:parent;anchors.leftMargin:22;anchors.rightMargin:22;spacing:3
-            Label{text:bridge.centerConfiguration.center_name || "LEMVORI CARE";font.pixelSize:12;color:"#43536A"}
-            Label{text:root.title;font.pixelSize:22;font.bold:true;color:"#172437"}
+            Label{text:bridge.centerConfiguration.center_name || "LEMVORI CARE";font.pixelSize:12;color:Theme.muted}
+            Label{text:root.title;font.pixelSize:22;font.bold:true;color:Theme.ink}
         }
     }
     function create() { viewing=false;scanFile="";hasSignature=false;pad.reset=true;docTitle.text="";content.text="";signer.text="";paperSigned.checked=false;status.currentIndex=0;source.currentIndex=0;templateChoice.currentIndex=0;open();pad.requestPaint() }
@@ -32,8 +33,8 @@ Dialog {
     component Action: Button {
         id:control
         implicitHeight:40; leftPadding:16; rightPadding:16
-        contentItem:Text { text:control.text; color:"#172437"; font.bold:true; opacity:control.enabled?1:0.45; horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter }
-        background:Rectangle { radius:20; color:control.hovered?"#D5DEE9":"white"; border.color:"#D5DEE9" }
+        contentItem:Text { text:control.text; color:Theme.ink; font.bold:true; opacity:control.enabled?1:0.45; horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter }
+        background:Rectangle { radius:20; color:control.hovered?Theme.line:"white"; border.color:Theme.line }
     }
     contentItem:ScrollView {
         id:scroll; contentWidth:availableWidth; clip:true; leftPadding:22;rightPadding:22;topPadding:8;bottomPadding:12
@@ -50,18 +51,18 @@ Dialog {
                     onActivated:function(index){if(index>0){const entry=root.bridge.documentTemplates[index-1];docTitle.text=entry.title;content.text=entry.content}}
                 }
                 Label { textFormat:Text.PlainText; text:"Тип документа" }
-                CareComboBox { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:type; Layout.fillWidth:true; model:root.documentTypes }
+                CareComboBox { background:Rectangle {radius:10;color:"white";border.color:Theme.line}  id:type; Layout.fillWidth:true; model:root.documentTypes }
                 Label { textFormat:Text.PlainText; text:"Назва *" }
-                CareTextField { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:docTitle; Layout.fillWidth:true; placeholderText:"Назва документа"; selectByMouse:true; maximumLength:200 }
+                CareTextField { background:Rectangle {radius:10;color:"white";border.color:Theme.line}  id:docTitle; Layout.fillWidth:true; placeholderText:"Назва документа"; selectByMouse:true; maximumLength:200 }
                 Label { textFormat:Text.PlainText; text:"Текст документа" }
-                CareTextArea { id:content; Layout.fillWidth:true; implicitHeight:160; wrapMode:TextEdit.Wrap; selectByMouse:true; placeholderText:"Повний текст, з яким ознайомлюється підписант";leftPadding:14;topPadding:12;background:Rectangle{radius:7;color:"white";border.color:content.activeFocus?"#2454A6":"#D5DEE9"} }
+                CareTextArea { id:content; Layout.fillWidth:true; implicitHeight:160; wrapMode:TextEdit.Wrap; selectByMouse:true; placeholderText:"Повний текст, з яким ознайомлюється підписант";leftPadding:14;topPadding:12;background:Rectangle{radius:7;color:"white";border.color:content.activeFocus?Theme.accent:Theme.line} }
                 RowLayout {
                     Layout.fillWidth:true
-                    CareComboBox { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:source; Layout.fillWidth:true; model:["Підпис на екрані","Скан паперового документа"] }
-                    CareComboBox { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:status; Layout.fillWidth:true; model:["Підписано","Відмова від підпису"] }
+                    CareComboBox { background:Rectangle {radius:10;color:"white";border.color:Theme.line}  id:source; Layout.fillWidth:true; model:["Підпис на екрані","Скан паперового документа"] }
+                    CareComboBox { background:Rectangle {radius:10;color:"white";border.color:Theme.line}  id:status; Layout.fillWidth:true; model:["Підписано","Відмова від підпису"] }
                 }
                 Label { textFormat:Text.PlainText; text:"ПІБ підписанта" }
-                CareTextField { background:Rectangle {radius:10;color:"white";border.color:"#D5DEE9"}  id:signer; Layout.fillWidth:true; selectByMouse:true; maximumLength:200 }
+                CareTextField { background:Rectangle {radius:10;color:"white";border.color:Theme.line}  id:signer; Layout.fillWidth:true; selectByMouse:true; maximumLength:200 }
                 ColumnLayout {
                     visible:source.currentIndex===1; Layout.fillWidth:true
                     Action { text:root.scanFile?"Змінити зображення":"Вибрати PNG / JPEG"; onClicked:picker.open() }
@@ -82,13 +83,13 @@ Dialog {
                             MouseArea {
                                 anchors.fill:parent
                                 onPressed:function(mouse){pad.lastX=mouse.x;pad.lastY=mouse.y}
-                                onPositionChanged:function(mouse){if(!pressed)return;const ctx=pad.getContext("2d");ctx.strokeStyle="#172437";ctx.lineWidth=2;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(pad.lastX,pad.lastY);ctx.lineTo(mouse.x,mouse.y);ctx.stroke();pad.lastX=mouse.x;pad.lastY=mouse.y;root.hasSignature=true;pad.requestPaint()}
+                                onPositionChanged:function(mouse){if(!pressed)return;const ctx=pad.getContext("2d");ctx.strokeStyle=Theme.ink;ctx.lineWidth=2;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(pad.lastX,pad.lastY);ctx.lineTo(mouse.x,mouse.y);ctx.stroke();pad.lastX=mouse.x;pad.lastY=mouse.y;root.hasSignature=true;pad.requestPaint()}
                             }
                         }
                     }
                     Action { text:"Очистити підпис"; onClicked:{root.hasSignature=false;pad.reset=true;pad.requestPaint()} }
                 }
-                Label { textFormat:Text.PlainText; text:"Документ фіксує підпис і дані на момент збереження. Після збереження він залишається в історії картки."; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:"#43536A" }
+                Label { textFormat:Text.PlainText; text:"Документ фіксує підпис і дані на момент збереження. Після збереження він залишається в історії картки."; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:Theme.muted }
             }
             Repeater {
                 model:root.viewing?(root.bridge.detailRecord.documents || []):[]
@@ -96,13 +97,13 @@ Dialog {
                     required property var modelData
                     Layout.fillWidth:true; spacing:8
                     Label { textFormat:Text.PlainText; text:modelData.title; font.bold:true; font.pixelSize:18; Layout.fillWidth:true; wrapMode:Text.WordWrap }
-                    Label { textFormat:Text.PlainText; text:(modelData.status==="signed"?"Підписано":"Відмова")+" · "+(modelData.signed_by_name || "")+" · "+(modelData.signed_at || ""); Layout.fillWidth:true; wrapMode:Text.WordWrap; color:"#43536A" }
+                    Label { textFormat:Text.PlainText; text:(modelData.status==="signed"?"Підписано":"Відмова")+" · "+(modelData.signed_by_name || "")+" · "+(modelData.signed_at || ""); Layout.fillWidth:true; wrapMode:Text.WordWrap; color:Theme.muted }
                     Label { textFormat:Text.PlainText; text:modelData.content || ""; Layout.fillWidth:true; wrapMode:Text.WordWrap }
                     Image { source:modelData.scan_data || modelData.signature_data || ""; visible:!!source; Layout.fillWidth:true; Layout.preferredHeight:modelData.scan_data?460:150; fillMode:Image.PreserveAspectFit; sourceSize.width:1400 }
-                    Rectangle { Layout.fillWidth:true; Layout.preferredHeight:1; color:"#D5DEE9" }
+                    Rectangle { Layout.fillWidth:true; Layout.preferredHeight:1; color:Theme.line }
                 }
             }
-            Label { textFormat:Text.PlainText; visible:root.viewing&&!(root.bridge.detailRecord.documents || []).length; text:"Документів немає або вони завантажуються…"; color:"#43536A" }
+            Label { textFormat:Text.PlainText; visible:root.viewing&&!(root.bridge.detailRecord.documents || []).length; text:"Документів немає або вони завантажуються…"; color:Theme.muted }
             Label { textFormat:Text.PlainText; visible:!!root.bridge.error; text:root.bridge.error; color:"#8C3632"; wrapMode:Text.WordWrap; Layout.fillWidth:true }
         }
     }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Item {
     id: root
@@ -15,7 +16,7 @@ Item {
         bridge.loadSubscription()
     }
 
-    Rectangle { anchors.fill: parent; color: "#F2F6FC" }
+    Rectangle { anchors.fill: parent; color: Theme.canvas }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     ScrollView {
         id: scroll
@@ -35,7 +36,7 @@ Item {
                 Layout.bottomMargin: 10
                 Label {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; text: "Активація центру"
-                    font.pixelSize: 24; font.bold: true; color: "#172437"
+                    font.pixelSize: 24; font.bold: true; color: Theme.ink
                 }
                 CareButton { text: "Вийти"; onRail: true; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
             }
@@ -55,7 +56,7 @@ Item {
             Frame {
                 Layout.fillWidth: true; padding: 20
                 visible: !root.showFileActivation || root.bridge.subscription.configured
-                background: Rectangle { radius: 14; color: "white"; border.color: "#DEE3EA" }
+                background: Rectangle { radius: 14; color: "white"; border.color: Theme.line }
                 contentItem: OnlineSubscriptionPanel { bridge: root.bridge }
             }
 
@@ -70,17 +71,17 @@ Item {
                 Layout.fillWidth: true
                 visible: root.showFileActivation && !root.bridge.subscription.configured
                 padding: 20
-                background: Rectangle { radius: 14; color: "white"; border.color: "#DEE3EA" }
+                background: Rectangle { radius: 14; color: "white"; border.color: Theme.line }
                 contentItem: ColumnLayout {
                     spacing: 10
                     Label {
-                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#43536A"
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.muted
                         text: "Створіть у Lemvori Control підписану ліцензію для цього ID. Для тесту можна задати короткий строк дії."
                     }
                     Label {
                         Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
                         text: root.bridge.licenseStatus.server_id || "Очікуємо ідентифікатор сервера"
-                        font.family: "monospace"; color: "#43536A"
+                        font.family: "monospace"; color: Theme.muted
                     }
                     PublisherKeySetup {
                         bridge: root.bridge; Layout.fillWidth: true

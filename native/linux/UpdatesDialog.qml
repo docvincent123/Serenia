@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Dialog {
     id: root
@@ -13,31 +14,31 @@ Dialog {
     height: Math.min(780, Overlay.overlay.height - 32)
     padding: 0
     closePolicy: bridge.working ? Popup.NoAutoClose : Popup.CloseOnEscape
-    background: Rectangle { radius: 10; color: "#FAFBFC"; border.color: "#D5DEE9" }
+    background: Rectangle { radius: 10; color: Theme.canvas; border.color: Theme.line }
     onOpened: bridge.loadUpdates()
     component Action: Button {
         id: button
         implicitHeight: 44
         leftPadding: 18; rightPadding: 18
         contentItem: Label {
-            text: button.text; textFormat: Text.PlainText; color: "#172437"
+            text: button.text; textFormat: Text.PlainText; color: Theme.ink
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight; font.bold: true
         }
         background: Rectangle {
-            radius: 10; color: button.hovered ? "#E8EEF7" : "white"
-            border.color: button.activeFocus ? "#2454A6" : "#D5DEE9"
+            radius: 10; color: button.hovered ? Theme.quiet : "white"
+            border.color: button.activeFocus ? Theme.accent : Theme.line
             opacity: button.enabled ? 1 : .5
         }
     }
     component Field: CareTextField {
         implicitHeight: 46; leftPadding:14; rightPadding:14; selectByMouse:true
-        background:Rectangle {radius:7;color:"white";border.color:parent.activeFocus?"#2454A6":"#D5DEE9"}
+        background:Rectangle {radius:7;color:"white";border.color:parent.activeFocus?Theme.accent:Theme.line}
     }
     header: Label {
         text: root.title; textFormat: Text.PlainText
         padding: 22; font.pixelSize: 22; font.bold: true
-        color: "#172437"; wrapMode: Text.WordWrap
+        color: Theme.ink; wrapMode: Text.WordWrap
     }
     contentItem: ScrollView {
         id: scroll
@@ -47,10 +48,10 @@ Dialog {
         ColumnLayout {
             width: scroll.availableWidth; spacing: 14
             Label {
-                Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#43536A"
+                Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Theme.muted
                 text: "Опублікуйте пакет на сервері центру. Android перевіряє оновлення під час роботи; установка потребує підтвердження на пристрої та того самого підпису APK. Пакети ПК встановлюються на робочих місцях після збереження роботи."
             }
-            Label { text: "Новий пакет"; font.bold: true; font.pixelSize: 18; color: "#172437" }
+            Label { text: "Новий пакет"; font.bold: true; font.pixelSize: 18; color: Theme.ink }
             GridLayout {
                 Layout.fillWidth: true; columns: scroll.availableWidth > 600 ? 2 : 1
                 columnSpacing: 16; rowSpacing: 10
@@ -84,7 +85,7 @@ Dialog {
                         from: 1; to: 2100000000; value: Number(Qt.application.version.split("+")[1] || 1); editable: true
                         textFromValue:function(value,locale){return String(value)}
                         valueFromText:function(text,locale){return Number(text)}
-                        background:Rectangle{radius:7;color:"white";border.color:"#D5DEE9"}
+                        background:Rectangle{radius:7;color:"white";border.color:Theme.line}
                         enabled: !root.bridge.working
                     }
                 }
@@ -103,7 +104,7 @@ Dialog {
                 onClicked: packageFile.open()
             }
             Label {
-                Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#43536A"
+                Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.muted
                 text: packageFile.file ? String(packageFile.file).split("/").pop() :
                       platform.key === "android" ? "Робочий підписаний APK, до 8 МБ" :
                       platform.key === "windows" ? "EXE інсталятор, до 32 МБ" : "DEB або tar.gz, до 32 МБ"
@@ -114,7 +115,7 @@ Dialog {
                 wrapMode: TextEdit.Wrap; selectByMouse: true
                 placeholderText: "Короткий опис для працівників (до 3000 символів)"
                 enabled: !root.bridge.working
-                background: Rectangle { color: "white"; radius: 7; border.color: "#D5DEE9" }
+                background: Rectangle { color: "white"; radius: 7; border.color: Theme.line }
             }
             Action {
                 text: root.bridge.working ? "Завантажуємо пакет…" : "Опублікувати оновлення"
@@ -127,7 +128,7 @@ Dialog {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
                 color: root.bridge.error ? "#8C3632" : "#256540"
             }
-            Label { text: "Опубліковані версії"; font.bold: true; font.pixelSize: 18; color: "#172437" }
+            Label { text: "Опубліковані версії"; font.bold: true; font.pixelSize: 18; color: Theme.ink }
             BusyIndicator { running: root.bridge.updatesLoading; visible: running; Layout.alignment: Qt.AlignHCenter }
             Label {
                 text: root.bridge.updatesError; visible: !!text
@@ -153,7 +154,7 @@ Dialog {
                         }
                         Label { text: modelData.release_notes || "Без опису"; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     }
-                    background: Rectangle { radius: 14; color: "white"; border.color: "#D5DEE9" }
+                    background: Rectangle { radius: 14; color: "white"; border.color: Theme.line }
                 }
             }
             Label { text: "Android: установлені версії й зв’язок"; font.bold: true; font.pixelSize: 18; Layout.fillWidth: true; wrapMode: Text.WordWrap }

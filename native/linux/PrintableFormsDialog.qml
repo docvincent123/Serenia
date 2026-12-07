@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Dialog {
     id: root
@@ -26,14 +27,14 @@ Dialog {
     height: Math.min(720, Overlay.overlay.height-35)
     padding: 0
     onOpened: bridge.loadCenterConfiguration()
-    background: Rectangle { radius: 10; color: "#FAFBFC"; border.color: "#D5DEE9" }
+    background: Rectangle { radius: 10; color: Theme.canvas; border.color: Theme.line }
     header: Rectangle {
         color: "transparent"; implicitHeight: 90
         ColumnLayout {
             anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24; spacing: 4
             Label { text: "БІБЛІОТЕКА ДОКУМЕНТІВ"; color: "#64747E"; font.pixelSize: 11; font.bold: true }
-            Label { text: "Підготовка PDF-бланків"; color: "#172437"; font.pixelSize: 24; font.bold: true }
-            Label { text: bridge.centerConfiguration.center_name || "Центр"; color: "#43536A"; font.pixelSize: 12 }
+            Label { text: "Підготовка PDF-бланків"; color: Theme.ink; font.pixelSize: 24; font.bold: true }
+            Label { text: bridge.centerConfiguration.center_name || "Центр"; color: Theme.muted; font.pixelSize: 12 }
         }
     }
     contentItem: ScrollView {
@@ -45,7 +46,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 text: "Оберіть бланк. PDF матиме назву та реквізити центру, місця для ПІБ, дати й власноручних підписів."
-                wrapMode: Text.WordWrap; color: "#43536A"
+                wrapMode: Text.WordWrap; color: Theme.muted
             }
             Repeater {
                 model: root.forms
@@ -53,7 +54,7 @@ Dialog {
                     required property var modelData
                     Layout.fillWidth: true; implicitHeight: 70; radius: 14
                     color: root.selectedForm === modelData.id ? "#E7EEF0" : "#FFFFFF"
-                    border.color: root.selectedForm === modelData.id ? "#2454A6" : "#D3DCDE"
+                    border.color: root.selectedForm === modelData.id ? Theme.accent : "#D3DCDE"
                     RowLayout {
                         anchors.fill: parent; anchors.margins: 13; spacing: 12
                         RadioButton {
@@ -62,8 +63,8 @@ Dialog {
                         }
                         ColumnLayout {
                             Layout.fillWidth:true; spacing: 4
-                            Label { text:modelData.title; color:"#172437"; font.pixelSize:14; font.bold:true }
-                            Label { text:modelData.description; color:"#43536A"; font.pixelSize:12; wrapMode:Text.WordWrap; Layout.fillWidth:true }
+                            Label { text:modelData.title; color:Theme.ink; font.pixelSize:14; font.bold:true }
+                            Label { text:modelData.description; color:Theme.muted; font.pixelSize:12; wrapMode:Text.WordWrap; Layout.fillWidth:true }
                         }
                     }
                     MouseArea {

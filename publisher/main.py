@@ -21,7 +21,7 @@ from license_store import (
     remove_record, save_preferences, upsert,
 )
 
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 FONT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
 HOME = Path(os.environ.get("LEMVORI_CONTROL_HOME", str(Path.home() / ".lemvori-control")))
 INITIAL = {
@@ -60,7 +60,7 @@ class Publisher(tk.Tk):
         self.title(f"Lemvori Control · {VERSION}")
         self.geometry("1100x820")
         self.minsize(960, 730)
-        self.configure(bg="#EFF3F9")
+        self.configure(bg="#F6F8F6")
         self.registry_path = HOME / "centers.json"
         self.preferences_path = HOME / "settings.json"
         self.records = []
@@ -101,37 +101,36 @@ class Publisher(tk.Tk):
     def setup_style(self):
         style = ttk.Style(self)
         style.theme_use("clam")
-        style.configure(".", font=(FONT, 10), background="#EFF3F9", foreground="#182840")
+        style.configure(".", font=(FONT, 10), background="#F6F8F6", foreground="#192622")
         style.configure("Card.TFrame", background="#FFFFFF")
-        style.configure("Card.TLabel", background="#FFFFFF", foreground="#182840")
-        style.configure("Hint.TLabel", background="#FFFFFF", foreground="#66758A", font=(FONT, 9))
-        style.configure("Section.TLabel", background="#FFFFFF", foreground="#192B46", font=(FONT, 13, "bold"))
-        style.configure("TButton", padding=(13, 9), background="#E8EDF7", foreground="#1C3657", borderwidth=0)
-        style.map("TButton", background=[("active", "#DCE5F3"), ("disabled", "#EFF1F5")])
-        style.configure("Primary.TButton", background="#2966D0", foreground="#FFFFFF", font=(FONT, 10, "bold"))
-        style.map("Primary.TButton", background=[("active", "#1F56BA"), ("disabled", "#9FB8DB")])
+        style.configure("Card.TLabel", background="#FFFFFF", foreground="#192622")
+        style.configure("Hint.TLabel", background="#FFFFFF", foreground="#51645D", font=(FONT, 9))
+        style.configure("Section.TLabel", background="#FFFFFF", foreground="#192622", font=(FONT, 13, "bold"))
+        style.configure("TButton", padding=(12, 8), background="#EFF3F0", foreground="#192622", borderwidth=0)
+        style.map("TButton", background=[("active", "#E3F0EB"), ("disabled", "#EFF3F0")])
+        style.configure("Primary.TButton", background="#19665D", foreground="#FFFFFF", font=(FONT, 10, "bold"))
+        style.map("Primary.TButton", background=[("active", "#13554E"), ("disabled", "#A4C0B7")])
         style.configure("Danger.TButton", background="#FBE9EA", foreground="#A42839")
         style.map("Danger.TButton", background=[("active", "#F5D7DA")])
-        style.configure("TEntry", padding=7, fieldbackground="#F9FBFF", foreground="#182840")
-        style.configure("TNotebook", background="#EFF3F9", borderwidth=0)
-        style.configure("TNotebook.Tab", padding=(17, 10), background="#E3E9F3", foreground="#384D66")
-        style.map("TNotebook.Tab", background=[("selected", "#FFFFFF")], foreground=[("selected", "#1A57B8")])
+        style.configure("TEntry", padding=7, fieldbackground="#FFFFFF", foreground="#192622")
+        style.configure("TNotebook", background="#F6F8F6", borderwidth=0)
+        style.configure("TNotebook.Tab", padding=(17, 10), background="#EFF3F0", foreground="#51645D")
+        style.map("TNotebook.Tab", background=[("selected", "#FFFFFF")], foreground=[("selected", "#19665D")])
         style.configure("Treeview", background="#FFFFFF", fieldbackground="#FFFFFF",
-                        foreground="#233652", rowheight=30, borderwidth=0)
-        style.configure("Treeview.Heading", background="#E7EDF6", foreground="#243B5C",
+                        foreground="#192622", rowheight=30, borderwidth=0)
+        style.configure("Treeview.Heading", background="#EFF3F0", foreground="#51645D",
                         font=(FONT, 10, "bold"), padding=7)
-        style.map("Treeview", background=[("selected", "#C9DBF5")],
-                  foreground=[("selected", "#15243B")])
+        style.map("Treeview", background=[("selected", "#E3F0EB")],
+                  foreground=[("selected", "#192622")])
 
     def build_ui(self):
-        header = tk.Frame(self, bg="#172B49", padx=26, pady=17)
+        header = tk.Frame(self, bg="#FFFFFF", padx=24, pady=14)
         header.pack(fill="x")
-        tk.Label(header, text=f"LEMVORI CONTROL  {VERSION}", bg="#172B49", fg="#90B7FF",
-                 font=(FONT, 10, "bold")).pack(anchor="w")
-        tk.Label(header, text="Керування ліцензіями", bg="#172B49", fg="white",
-                 font=(FONT, 24, "bold")).pack(anchor="w", pady=(2, 0))
-        tk.Label(header, text="Ліцензії закладів і підготовка першого адміністратора",
-                 bg="#172B49", fg="#CBDAF1", font=(FONT, 10)).pack(anchor="w")
+        tk.Label(header, text="Lemvori Control", bg="#FFFFFF", fg="#192622",
+                 font=(FONT, 20, "bold")).pack(side="left")
+        tk.Label(header, text=VERSION, bg="#FFFFFF", fg="#51645D",
+                 font=(FONT, 10)).pack(side="right")
+        tk.Frame(self, bg="#DCE4DF", height=1).pack(fill="x")
 
         body = ttk.Frame(self, padding=(20, 16, 20, 10))
         body.pack(fill="both", expand=True)

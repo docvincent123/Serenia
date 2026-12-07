@@ -1,6 +1,6 @@
-# Lemvori Care 3.15.0 · build 182055
+# Lemvori Care 3.15.1 · build 182056
 
-Linux Qt Native `3.15.0+182055`, API `3.15.0`, Android `3.15.0 (182055)`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
+Linux Qt Native `3.15.1+182056`, API `3.15.1`, Android `3.15.1 (182056)`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
 Новий Linux-комплект запускається командою `sudo bash install-lemvori.sh`. Для робочого сервера використовуйте режим `upgrade`.
 Для пілоту Qt Native з Linux-сервером дивіться [встановлення, активацію і профіль закладу](docs/LEMVORI-CARE-ADMIN-GUIDE.md).
 
@@ -44,7 +44,7 @@ Lemvori Care — робоча система реабілітаційно-пси
 
 ## Android
 
-GitHub Actions створює artifact **Lemvori-Care-3.15.0-build-182055-Android-test-APK**.
+GitHub Actions створює artifact **Lemvori-Care-3.15.1-build-182056-Android-test-APK**.
 
 Перший запуск:
 

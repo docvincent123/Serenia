@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Dialog {
     id: dialog
@@ -51,12 +52,12 @@ Dialog {
                 text: bridge.working && !dialog.initialized ? "Завантажуємо поточну зміну…" :
                       !dialog.report.open ? "Робоча зміна закрита." :
                       dialog.report.shift_date + (dialog.own.submitted_at ? " · Звіт подано" : " · Звіт очікується")
-                color: "#43536A"
+                color: Theme.muted
             }
             Label {
                 Layout.fillWidth: true; visible: dialog.report.open === true; wrapMode: Text.WordWrap
                 text: "Вкажіть підсумок, службові події та завдання наступній зміні. Уникайте персональних і медичних даних пацієнтів."
-                color: "#43536A"
+                color: Theme.muted
             }
             CareTextArea {
                 id: summary
@@ -87,7 +88,7 @@ Dialog {
                 delegate: Label {
                     required property var modelData
                     Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    textFormat: Text.PlainText; text: modelData.name; color: "#43536A"
+                    textFormat: Text.PlainText; text: modelData.name; color: Theme.muted
                 }
             }
             Label {

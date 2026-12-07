@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
     admin.downloadClientUpdate(QUrl::fromLocalFile(downloadPath));
     verify(waitFor([&] { return !admin.working(); }) && !admin.error().isEmpty(),"Hash mismatch accepted");
     { QFile f(downloadPath); verify(f.open(QIODevice::ReadOnly) && f.readAll()==package,"Rejected download overwrote existing file"); }
-    QCoreApplication::setApplicationVersion("3.15.0+182055");
+    QCoreApplication::setApplicationVersion("3.15.1+182056");
     admin.checkClientUpdate();
     verify(waitFor([&] { return admin.notice().contains("немає новішого"); }) && admin.clientUpdate().isEmpty(),
            "Older release offered to a newer client");

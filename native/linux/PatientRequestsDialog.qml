@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 Dialog {
     id: root
@@ -62,7 +63,7 @@ Dialog {
             Label {
                 visible: !root.bridge.intakeRequests.length
                 text: "До цієї картки ще не додано заяв."
-                color: "#43536A"
+                color: Theme.muted
             }
             Repeater {
                 model: root.bridge.intakeRequests
@@ -80,7 +81,7 @@ Dialog {
                                 font.bold: true
                                 wrapMode: Text.WordWrap
                             }
-                            Label { text: String(modelData.created).slice(0, 10); color: "#43536A" }
+                            Label { text: String(modelData.created).slice(0, 10); color: Theme.muted }
                         }
                         Button {
                             text: "PDF"

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 ColumnLayout {
     id: root
@@ -11,7 +12,7 @@ ColumnLayout {
     spacing: 10
     Label {
         text: "1. Ключ перевірки видавця"; font.bold: true; font.pixelSize: 16
-        color: "#0C1C34"; Layout.fillWidth: true; wrapMode: Text.WordWrap
+        color: Theme.ink; Layout.fillWidth: true; wrapMode: Text.WordWrap
     }
     Label {
         text: "Оберіть відкритий Ed25519 ключ із Lemvori Control. Після системного підтвердження він буде налаштований на сервері. Приватний ключ залишається у видавця."
@@ -23,7 +24,7 @@ ColumnLayout {
         implicitHeight: 44; leftPadding: 18; rightPadding: 18
         onClicked: keyPicker.open()
         background: Rectangle { radius: 12; color: parent.enabled ? "#1764EF" : "#E7EFFB" }
-        contentItem: Label { text: parent.text; color: parent.enabled ? "white" : "#52637D"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        contentItem: Label { text: parent.text; color: parent.enabled ? "white" : Theme.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
     }
     Label {
         visible: !root.bridge.publisherKeyToolsAvailable
@@ -43,9 +44,9 @@ ColumnLayout {
         title: "Довіряти цьому ключу видавця?"
         width: Math.min(560, root.width); height: 310
         closePolicy: Popup.CloseOnEscape
-        background: Rectangle { radius: 20; color: "#F8FBFF"; border.color: "#CFDDF0" }
+        background: Rectangle { radius: 20; color: Theme.canvas; border.color: "#CFDDF0" }
         contentItem: Label {
-            textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: "#0C1C34"
+            textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: Theme.ink
             text: "Файл: " + (root.selectedKey.name || "") + "\n\nSHA-256:\n" +
                   (root.selectedKey.fingerprint || "") +
                   "\n\nЗвірте відбиток із ключем у Lemvori Control. Сервер буде перезапущено, після чого можна імпортувати ліцензію."

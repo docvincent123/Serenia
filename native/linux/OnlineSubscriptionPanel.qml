@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "CareTheme.js" as Theme
 
 ColumnLayout {
     id: panel
@@ -46,7 +47,7 @@ ColumnLayout {
     }
 
     Label {
-        Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText; color: "#43536A"
+        Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText; color: Theme.muted
         visible: !!text
         text: {
             if (panel.phase === "unsupported")
@@ -72,7 +73,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 7
         visible: panel.phase === "unpaired" && !panel.configured
-        Label { visible: panel.localSetup; text: "HTTPS-адреса Company Control"; color: "#172437"; font.bold: true }
+        Label { visible: panel.localSetup; text: "HTTPS-адреса Company Control"; color: Theme.ink; font.bold: true }
         CareTextField {
             id: originInput
             objectName: "subscription-hub-address"
@@ -92,7 +93,7 @@ ColumnLayout {
         }
         Label {
             visible: !panel.localSetup
-            Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: "monospace"; color: "#405776"
+            Layout.fillWidth: true; wrapMode: Text.Wrap; font.family: "monospace"; color: Theme.muted
             text: "sudo lemvori-carectl subscription-hub HTTPS_АДРЕСА"
         }
     }
@@ -108,13 +109,13 @@ ColumnLayout {
                 objectName: "subscription-pairing-code"
                 text: panel.subscription.code || ""
                 font.family: "monospace"; font.bold: true; font.pixelSize: 29; font.letterSpacing: 1
-                color: "#172437"
+                color: Theme.ink
             }
             Label {
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
                 text: panel.subscription.pair_expires ?
                     "Діє до " + Qt.formatTime(new Date(Number(panel.subscription.pair_expires) * 1000), "HH:mm") : ""
-                color: "#405776"
+                color: Theme.muted
             }
         }
         CareButton {
