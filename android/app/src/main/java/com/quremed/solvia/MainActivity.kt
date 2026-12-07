@@ -1048,19 +1048,70 @@ class MainActivity : Activity() {
     }
 
     private fun setupScreen() {
-        backAction = null
+        backAction = if (server.isBlank()) null else ::loginScreen
         val body = root()
-        body.addView(logo())
-        body.addView(title("Підключення до Lemvori Care", 27f))
-        body.addView(caption("Один раз відкрийте файл центру, створений на серверному ПК. Після перезапуску й оновлення підключення зберігається автоматично."))
+        body.addView(logo(52))
+        body.addView(title("Підключення до центру", 26f))
+        body.addView(caption("Отримайте адресу або файл .solvia в адміністратора. Якщо центр використовує власний сертифікат, спершу встановіть його в Android."))
 
         val importCard = card()
-        importCard.background = rounded(forestSoft, 17, line)
-        importCard.addView(title("Автоматичне підключення", 18f))
-        importCard.addView(caption("Отримайте файл підключення в адміністратора центру й відкрийте його на телефоні."))
-        importCard.addView(primary("Відкрити файл підключення") { openServerConfigFile() })
+        val address = edit("https://192.168.1.10:8443").apply {
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(server.takeIf { it.startsWith("https://") }.orEmpty())
+        }
+        val feedback = caption("").apply { visibility = View.GONE }
+        val importFile = secondary("Відкрити файл підключення") { openServerConfigFile() }
+        val connect = primary("Підключити сервер") {}
+        connect.setOnClickListener {
+            val input = address.text.toString().trim()
+            val origin = if (Regex("[0-9.]+").matches(input)) "https://$input:8443" else input
+            val candidate = runCatching {
+                require(origin.startsWith("https://", ignoreCase = true)) { "Вкажіть HTTPS-адресу або IPv4 сервера." }
+                configAddress(origin)
+            }.getOrElse {
+                feedback.text = it.message ?: "Перевірте адресу сервера."
+                feedback.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+            address.isEnabled = false
+            connect.isEnabled = false
+            importFile.isEnabled = false
+            feedback.text = "Перевіряємо HTTPS-з’єднання…"
+            feedback.visibility = View.VISIBLE
+            io.execute {
+                val result = runCatching {
+                    val health = requestAt(candidate, "GET", "/api/health", authToken = "") as JSONObject
+                    val serverId = health.optString("server_id")
+                    require(health.optBoolean("ok") && serverId.matches(Regex("[0-9a-f]{64}"))) { "Сервер не підтвердив готовність." }
+                    val expectedId = prefs.getString("server_id:$candidate", "").orEmpty()
+                    require(expectedId.isBlank() || expectedId == serverId) { "Ідентифікатор сервера змінився. Зверніться до адміністратора." }
+                    serverId
+                }
+                runOnUiThread {
+                    if (isDestroyed || token.isNotBlank() || !body.isAttachedToWindow) return@runOnUiThread
+                    address.isEnabled = true
+                    connect.isEnabled = true
+                    importFile.isEnabled = true
+                    result.onSuccess { id ->
+                        prefs.edit().putString("server_id:$candidate", id).apply()
+                        rememberServer(candidate)
+                        loginScreen()
+                    }.onFailure {
+                        feedback.text = if (it is javax.net.ssl.SSLException)
+                            "HTTPS не підтверджено. Звірте адресу та встановіть сертифікат центру."
+                        else it.message ?: "Підключення не вдалося."
+                    }
+                }
+            }
+        }
+        importCard.addView(caption("HTTPS-адреса сервера"))
+        importCard.addView(address)
+        importCard.addView(connect)
+        importCard.addView(feedback)
+        importCard.addView(importFile)
         body.addView(importCard)
-        body.addView(spacer(14))
+        body.addView(caption("Lemvori Care ${BuildConfig.VERSION_NAME}"))
 
         mount(scroll(body))
     }
@@ -1100,12 +1151,11 @@ class MainActivity : Activity() {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg, MobileUi.panel))
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        brand.addView(logo(88))
-        brand.addView(title("Lemvori Care", 32f).apply { gravity = Gravity.CENTER })
-        brand.addView(caption("by LemvoriLab").apply { gravity = Gravity.CENTER; textSize = 13f })
+        brand.addView(logo(64))
+        brand.addView(title("Lemvori Care", 29f).apply { gravity = Gravity.CENTER })
         brand.addView(caption("Кабінет психолога").apply { gravity = Gravity.CENTER; textSize = 15f })
         body.addView(brand); body.addView(spacer(22))
-        val form = card(); form.addView(title("Вхід до центру", 22f))
+        val form = card(); form.addView(title("Вхід до центру", 21f))
         val login = android.widget.AutoCompleteTextView(this).apply {
             setTextColor(ink); setHintTextColor(muted); background = rounded(MobileUi.panel, 12, line); setPadding(dp(14),dp(12),dp(14),dp(12)); hint = "Ваш логін"
             inputType = InputType.TYPE_CLASS_TEXT; threshold = 0
@@ -1150,6 +1200,7 @@ class MainActivity : Activity() {
             if(action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { submit?.performClick(); true } else false
         }
         form.addView(submit); body.addView(form)
+        body.addView(secondary("Підключення до сервера") { setupScreen() })
         body.addView(caption("Lemvori Care ${BuildConfig.VERSION_NAME}").apply { gravity = Gravity.CENTER })
         mount(scroll(body))
     }
@@ -2126,6 +2177,8 @@ class MainActivity : Activity() {
         body.addView(screenAwake)
             }
             "Підключення" -> {
+        body.addView(caption(server))
+        body.addView(caption("Програма ${BuildConfig.VERSION_NAME}"))
         body.addView(secondary("Перевірити з’єднання") {
             apiAsync("GET", "/api/health") { value ->
                 val health = value as JSONObject

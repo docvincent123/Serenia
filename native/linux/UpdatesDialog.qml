@@ -71,7 +71,8 @@ Dialog {
                     Field {
                         id: version; objectName: "update-version"
                         Layout.fillWidth: true; implicitHeight: 46
-                        text: "3.13.0"; placeholderText: "3.13.0"; selectByMouse: true
+                        text: Qt.application.version.split("+")[0]
+                        placeholderText: Qt.application.version.split("+")[0]; selectByMouse: true
                         enabled: !root.bridge.working
                     }
                 }
@@ -80,7 +81,7 @@ Dialog {
                     Label { text: "Номер Android збірки *" }
                     SpinBox {
                         id: build; Layout.fillWidth: true; implicitHeight: 46
-                        from: 1; to: 2100000000; value: 182046; editable: true
+                        from: 1; to: 2100000000; value: Number(Qt.application.version.split("+")[1] || 1); editable: true
                         textFromValue:function(value,locale){return String(value)}
                         valueFromText:function(text,locale){return Number(text)}
                         background:Rectangle{radius:7;color:"white";border.color:"#D5DEE9"}

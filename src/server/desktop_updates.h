@@ -39,7 +39,7 @@ J desktopUpdates(DB&db,const J&u,const httplib::Request&r,const J&b){
  const bool deb=size>=8&&std::string(reinterpret_cast<const char*>(data.data()),8)=="!<arch>\n";
  check(platform=="windows"?(data[0]=='M'&&data[1]=='Z'):((data[0]==0x1f&&data[1]==0x8b)||deb),"Оберіть EXE для Windows або DEB / tar.gz для Linux");
  auto bytes=std::string(reinterpret_cast<const char*>(data.data()),size);check(digest(bytes)==sha,"Контрольна сума пакета не збігається");
- const auto filename="SOLVIA-"+version+(platform=="windows"?"-Windows-x64.exe":(deb?"-Linux-x64.deb":"-Linux-x64.tar.gz"));
+ const auto filename="Lemvori-Care-"+version+(platform=="windows"?"-Windows-x64.exe":(deb?"-Linux-x64.deb":"-Linux-x64.tar.gz"));
  std::filesystem::create_directories(root);const auto file=root/(sha+(platform=="windows"?".exe":deb?".deb":".tar.gz"));
  if(!std::filesystem::exists(file)){auto temp=root/(sha+".part");std::ofstream output(temp,std::ios::binary);output.write(bytes.data(),bytes.size());output.close();check(output.good(),"Не вдалося зберегти пакет",500);std::filesystem::rename(temp,file);}
  db.query("INSERT INTO desktop_updates(platform,version,sha256,filename,size_bytes,release_notes,published,published_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(platform) DO UPDATE SET version=EXCLUDED.version,sha256=EXCLUDED.sha256,filename=EXCLUDED.filename,size_bytes=EXCLUDED.size_bytes,release_notes=EXCLUDED.release_notes,published=EXCLUDED.published,published_by=EXCLUDED.published_by",{platform,version,sha,filename,size,str(b,"release_notes",3000,false),now(),u["id"]});

@@ -32,6 +32,7 @@ static QQuickItem *find(QQuickItem *item,const char *property,const QString &val
 }
 int main(int argc,char **argv){
     QApplication app(argc,argv); QQuickStyle::setStyle("Basic");
+    app.setApplicationVersion(LEMVORI_NATIVE_VERSION);
     if (qEnvironmentVariableIsSet("LEMVORI_TEST_DARK_PALETTE")) {
         QPalette dark;
         for (const auto group : {QPalette::Active,QPalette::Inactive,QPalette::Disabled}) {
@@ -57,6 +58,8 @@ int main(int argc,char **argv){
     auto *window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());verify(window,"Window missing");
     window->resize(920,640);pump();
     auto lookup=[&](const char *prop,const QString &value){return find(window->contentItem(),prop,value);};
+    auto *loginVersion=lookup("objectName","care-login-version");
+    verify(loginVersion && loginVersion->property("text").toString().contains(app.applicationVersion()), "Login version differs from the build");
     auto click=[&](const QString &text){auto *item=lookup("text",text);if(!item)qFatal("Requested action not found: %s",qPrintable(text));verify(QMetaObject::invokeMethod(item,"clicked"),"Action is not clickable");pump();};
     auto clickObject=[&](const QString &name){auto *item=lookup("objectName",name);if(!item)qFatal("Named action missing: %s",qPrintable(name));verify(QMetaObject::invokeMethod(item,"clicked"),"Named action not clickable");pump();};
     verify(lookup("placeholderText","Введіть логін")&&!lookup("placeholderText","https://server.center:8443"),"Login exposes server form");

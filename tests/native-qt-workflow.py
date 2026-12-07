@@ -93,7 +93,7 @@ class Center(BaseHTTPRequestHandler):
             "/api/desktop-updates": update_release if "?" in self.path else [UPDATE_RELEASE],
             "/api/mobile-update": {"available":True,"version_name":"3.13.0","version_code":182046,"sha256":"a"*64,"size_bytes":1024},
             "/api/health": {"ok": True, "server_id": SERVER_ID,
-                            "version":"3.14.3" if "--online" in sys.argv[2:] else "3.13.0"},
+                            "version":"3.15.0" if "--online" in sys.argv[2:] else "3.13.0"},
             "/api/workday/home": {"active_patients": 24, "waiting_list": 3},
             "/api/me": {"role": role, "name": "Synthetic account", "id": 7 if role == "psychologist" else 4},
             "/api/clinical/desktop-draft-key": {"key":"bc"*32,"account_id":7},

@@ -7,28 +7,37 @@ trap 'echo "Lemvori Care install failed at line $LINENO. No databases were delet
 [[ $(uname -m) == x86_64 && -x /usr/bin/apt-get ]] || { echo "Requires Ubuntu/Linux Mint x86_64" >&2; exit 1; }
 mode=interactive
 subscription_hub=
-case $# in
-  0) ;;
-  1)
-    case $1 in
-      --prepare-center) mode=prepare ;;
-      --upgrade) mode=upgrade ;;
-      *) exit 2 ;;
-    esac
-    ;;
-  2) [[ $1 == --subscription-hub ]] || exit 2; subscription_hub=$2 ;;
-  4)
-    [[ $1 == --admin-setup && -s $2 && -f $2 && ! -L $2 && $(stat -c %s -- "$2") -le 32768 ]] || exit 2
-    mode=signed; setup_file=$2; publisher_key=$3; publisher_fingerprint=$4
-    [[ $publisher_fingerprint =~ ^[a-f0-9]{64}$ ]] || exit 2 ;;
-  *) echo 'Usage: install.sh [--upgrade | --subscription-hub HTTPS_ORIGIN | --prepare-center | --admin-setup FILE PUBLIC.pem SHA256]' >&2; exit 2 ;;
-esac
+requested_address=
+server_binary=
+usage() {
+  echo 'Usage: install.sh [--upgrade | --prepare-center | --admin-setup FILE PUBLIC.pem SHA256] [--address auto|IPv4] [--server-binary PATH] [--subscription-hub HTTPS_ORIGIN]' >&2
+  exit 2
+}
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --upgrade|--prepare-center)
+      [[ $mode == interactive ]] || usage
+      mode=upgrade
+      [[ $1 != --prepare-center ]] || mode=prepare
+      shift ;;
+    --admin-setup)
+      [[ $mode == interactive && $# -ge 4 && -s $2 && -f $2 && ! -L $2 && $(stat -c %s -- "$2") -le 32768 ]] || usage
+      mode=signed; setup_file=$2; publisher_key=$3; publisher_fingerprint=$4
+      [[ $publisher_fingerprint =~ ^[a-f0-9]{64}$ ]] || usage
+      shift 4 ;;
+    --address) [[ $# -ge 2 && -n $2 ]] || usage; requested_address=$2; shift 2 ;;
+    --server-binary) [[ $# -ge 2 && -f $2 && -x $2 && ! -L $2 ]] || usage; server_binary=$(realpath -- "$2"); shift 2 ;;
+    --subscription-hub) [[ $# -ge 2 && -n $2 ]] || usage; subscription_hub=$2; shift 2 ;;
+    *) usage ;;
+  esac
+done
+[[ $mode != prepare || -z $requested_address$subscription_hub ]] || usage
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 package=$source_dir/deploy/lemvori-care
 [[ -f $source_dir/CMakeLists.txt && -f $source_dir/src/server/schema.sql ]] || {
   echo "Use a complete source checkout (CMakeLists.txt and src/server/schema.sql required)." >&2; exit 1;
 }
-if [[ $# -eq 2 ]]; then
+if [[ -n $subscription_hub ]]; then
   command -v python3 >/dev/null && python3 "$package/subscription-sync.py" --validate-origin "$subscription_hub" ||
     { echo 'An HTTPS Company Control origin is required, along with Python 3.' >&2; exit 2; }
 fi
@@ -44,19 +53,29 @@ install -d -m 0700 -o root -g root /run/lemvori-care
 exec 9>/run/lemvori-care/db-maintenance.lock
 flock -n 9 || { echo "Another installation or database operation is running" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
+echo 'Lemvori Care · Підготовка системи'
 apt-get update
-apt-get install -y cmake g++ make pkg-config libpq-dev postgresql-client libssl-dev openssl \
-    ca-certificates curl iproute2 python3 nlohmann-json3-dev libcpp-httplib-dev age
+dependencies=(libpq5 postgresql-client openssl ca-certificates curl iproute2 python3 libcpp-httplib-dev age)
+if [[ -z $server_binary ]]; then
+  dependencies+=(cmake g++ make pkg-config libpq-dev libssl-dev nlohmann-json3-dev)
+fi
+apt-get install -y "${dependencies[@]}"
 if ! pg_isready -h 127.0.0.1 -p 5432 -q; then
   apt-get install -y postgresql
   systemctl start postgresql
 fi
 pg_isready -h 127.0.0.1 -p 5432 || { echo "PostgreSQL 5432 is not listening" >&2; exit 1; }
 
-# Build the same C++ backend expected by the Qt Native API bridge.
-cmake -S "$source_dir" -B "$source_dir/build/lemvori-api" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-cmake --build "$source_dir/build/lemvori-api" --target SolviaServer --parallel 2
-[[ -x $source_dir/build/lemvori-api/SolviaServer ]] || { echo "Build failed" >&2; exit 1; }
+if [[ -z $server_binary ]]; then
+  echo 'Lemvori Care · Збірка API'
+  cmake -S "$source_dir" -B "$source_dir/build/lemvori-api" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+  cmake --build "$source_dir/build/lemvori-api" --target SolviaServer --parallel 2
+  server_binary=$source_dir/build/lemvori-api/SolviaServer
+fi
+expected_version=$(sed -n 's/^project(Solvia VERSION \([^ ]*\).*/\1/p' "$source_dir/CMakeLists.txt")
+[[ -x $server_binary && -n $expected_version && $("$server_binary" --version) == "$expected_version" ]] || {
+  echo 'Серверний файл не запускається або його версія не відповідає комплекту.' >&2; exit 1;
+}
 if ss -ltnH | awk '{print $4}' | grep -Eq '(^|:)8443$' &&
    ! systemctl is-active --quiet lemvori-care.service; then
   echo "Port 8443 is used by another service. Refusing to take over." >&2; exit 1;
@@ -71,6 +90,14 @@ install -d -m 0755 -o root -g root /opt/lemvori-care
 install -d -m 0750 -o root -g lemvori-care /etc/lemvori-care /etc/lemvori-care/tls
 install -d -m 0700 -o root -g root /etc/lemvori-care/ca
 install -d -m 0750 -o root -g lemvori-care /etc/lemvori-care/license
+
+if [[ $mode != upgrade && $mode != prepare && ! -s /etc/lemvori-care/address && -z $requested_address && -t 0 ]]; then
+  detected_address=$(python3 "$package/network-address.py")
+  read -r -p "IPv4 сервера [Enter — автоматично, зараз $detected_address]: " requested_address
+fi
+if [[ -n $requested_address ]]; then
+  requested_address=$(python3 "$package/network-address.py" --require-address "$requested_address")
+fi
 
 unset PGPASSWORD
 export LEMVORI_DATABASE_URL='host=127.0.0.1 port=5432 dbname=lemvori_core user=lemvori_app'
@@ -91,7 +118,10 @@ chown root:lemvori-care /etc/lemvori-care/server.env
 chmod 0640 /etc/lemvori-care/server.env
 
 if [[ $mode == prepare ]]; then
-  runuser -u lemvori-care --preserve-environment -- "$source_dir/build/lemvori-api/SolviaServer" --prepare-center
+  prepared_binary=$(mktemp /opt/lemvori-care/.prepare.XXXXXXXX)
+  trap 'rm -f -- "$prepared_binary"' EXIT
+  install -m 0755 "$server_binary" "$prepared_binary"
+  runuser -u lemvori-care --preserve-environment -- "$prepared_binary" --prepare-center
   exit
 fi
 has_users=$(dbpsql -Atc "SELECT to_regclass('public.users') IS NOT NULL")
@@ -106,11 +136,12 @@ elif [[ $mode == signed ]]; then
   [[ $count == 0 ]] || { echo 'The existing center already has users.' >&2; exit 1; }
   bash "$package/install-publisher-key.sh" --no-restart "$publisher_key" "$publisher_fingerprint"
 elif [[ $count == 0 ]]; then
-  read -r -p 'First administrator login (3-64 letters/digits/._-): ' LEMVORI_ADMIN_LOGIN
-  read -r -p 'Administrator display name: ' LEMVORI_ADMIN_NAME
-  read -r -s -p 'Administrator password (12-128 UTF-8 bytes): ' LEMVORI_ADMIN_PASSWORD
+  echo 'Lemvori Care · Перший адміністратор'
+  read -r -p 'Логін адміністратора (3–64 латинські літери, цифри або ._-): ' LEMVORI_ADMIN_LOGIN
+  read -r -p 'Ім’я адміністратора: ' LEMVORI_ADMIN_NAME
+  read -r -s -p 'Пароль адміністратора (12–128 байтів UTF-8): ' LEMVORI_ADMIN_PASSWORD
   printf '\n'
-  read -r -s -p 'Repeat administrator password: ' repeated_password
+  read -r -s -p 'Повторіть пароль: ' repeated_password
   printf '\n'
   [[ $LEMVORI_ADMIN_LOGIN =~ ^[A-Za-z0-9._-]{3,64}$ &&
      $LEMVORI_ADMIN_PASSWORD == "$repeated_password" ]] || {
@@ -143,7 +174,7 @@ install -o root -g root -m 0644 "$package/backup-archive.sh" /opt/lemvori-care/b
 
 # Keep previous database and local CA during reinstall.
 systemctl stop lemvori-care-subscription.timer lemvori-care-subscription.service lemvori-care-network.timer lemvori-care.service 2>/dev/null || true
-install -o root -g root -m 0755 "$source_dir/build/lemvori-api/SolviaServer" \
+install -o root -g root -m 0755 "$server_binary" \
   /opt/lemvori-care/lemvori-care-api
 install -o root -g root -m 0644 "$package/subscription-sync.py" /opt/lemvori-care/subscription-sync.py
 install -o root -g root -m 0755 "$package/network-address.py" /opt/lemvori-care/network-address.py
@@ -168,7 +199,9 @@ for unit in lemvori-care.service lemvori-care-network.service \
   lemvori-care-subscription.service lemvori-care-subscription.timer; do
   install -o root -g root -m 0644 "$package/$unit" "/etc/systemd/system/$unit"
 done
-/opt/lemvori-care/network-tls.sh --no-restart
+network_args=(--no-restart)
+if [[ -n $requested_address ]]; then network_args+=(--address "$requested_address"); fi
+/opt/lemvori-care/network-tls.sh "${network_args[@]}"
 install -o root -g root -m 0644 /etc/lemvori-care/ca/ca.crt \
   /usr/local/share/ca-certificates/lemvori-care-local-ca.crt
 update-ca-certificates >/dev/null
@@ -191,4 +224,5 @@ fi
 echo 'Management: sudo lemvori-carectl {status|logs|health|network|restart}'
 echo 'Publisher public key: sudo lemvori-carectl publisher-key /path/to/ed25519-public.pem'
 echo 'Online subscription: sudo lemvori-carectl subscription-hub https://your-company-control-domain'
+echo 'Файл підключення: sudo lemvori-carectl profile > Lemvori-Care.solvia'
 echo 'Import /etc/lemvori-care/ca/ca.crt on other Qt/Android devices. Restrict TCP 8443 to trusted LAN.'

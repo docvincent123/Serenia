@@ -483,35 +483,45 @@ ApplicationWindow {
         anchors.fill: parent
         visible: !api.authenticated
         Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#EBF2FB" }
+                GradientStop { position: 1; color: "#F8FAFD" }
+            }
+        }
+        Rectangle {
             anchors.centerIn: parent
-            width: Math.min(416, root.width - 44)
-            height: loginForm.implicitHeight + 46
-            radius: 10
+            width: Math.min(462, root.width - 44)
+            height: loginForm.implicitHeight + 56
+            radius: 18
             color: "#FFFFFF"
             border.color: root.line
             ColumnLayout {
                 id: loginForm
                 anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 24; anchors.rightMargin: 24
+                anchors.leftMargin: 28; anchors.rightMargin: 28
                 spacing: 10
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 9
                     Image {
                         source: "qrc:/brand.png"
-                        Layout.preferredWidth: 29; Layout.preferredHeight: 29
+                        Layout.preferredWidth: 40; Layout.preferredHeight: 40
                         fillMode: Image.PreserveAspectFit
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        text: api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care"
-                        color: root.ink; font.pixelSize: 21; font.bold: true
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 2
+                        Label {
+                            Layout.fillWidth: true
+                            text: api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care"
+                            color: root.ink; font.pixelSize: 24; font.bold: true
+                        }
+                        Label {
+                            Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText
+                            text: root.centerName !== "Lemvori Care" ? root.centerName : "Вхід до робочого кабінету"
+                            color: root.muted; font.pixelSize: 12
+                        }
                     }
-                }
-                Label {
-                    Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText
-                    visible: root.centerName !== "Lemvori Care"
-                    text: root.centerName; color: root.muted; font.pixelSize: 13
                 }
                 Label { textFormat:Text.PlainText; text: "Логін"; color: root.ink; font.pixelSize: 13; Layout.topMargin: 10 }
                 CareField {
@@ -547,7 +557,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap; font.pixelSize: 12
                         color: api.connected ? "#256540" : root.muted
-                        text: api.connected ? (api.serverVersion ? "Сервер "+api.serverVersion : "Сервер підключено") : api.working ? "Перевіряємо з’єднання…"
+                        text: api.connected ? "Сервер підключено" : api.working ? "Перевіряємо з’єднання…"
                               : api.error ? "З’єднання не встановлено" : "Підключіть сервер центру"
                     }
                     SolviaButton {
@@ -565,6 +575,12 @@ ApplicationWindow {
                         enabled: !api.working || !api.connected
                         onClicked: connectionDialog.open()
                     }
+                }
+                Label {
+                    objectName: "care-login-version"
+                    Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
+                    text: "Програма " + Qt.application.version + (api.connected && api.serverVersion ? "  ·  Сервер " + api.serverVersion : "")
+                    font.pixelSize: 11; color: root.muted
                 }
             }
         }
@@ -1669,7 +1685,7 @@ ApplicationWindow {
             id: profileScroll; clip:true; contentWidth:availableWidth
             ColumnLayout {
             width:profileScroll.availableWidth; spacing:10
-            Label { text:"Версія 3.13 · build 182049"; font.bold:true; color:root.muted }
+            Label { text:"Lemvori Care " + Qt.application.version; objectName: "care-profile-version"; font.bold:true; color:root.muted }
             Flow {
                 Layout.fillWidth: true; spacing: 6
                 SolviaButton { text:"Оновлення програми"; enabled:!api.working; onClicked:clientUpdateDialog.open() }
@@ -1740,7 +1756,7 @@ ApplicationWindow {
             id:clientUpdateScroll;clip:true;contentWidth:availableWidth
             ColumnLayout {
                 width:clientUpdateScroll.availableWidth;spacing:14
-                Label { text:"Установлено: 3.13 · build 182049";font.bold:true }
+                Label { text:"Установлено " + Qt.application.version; objectName: "care-update-version"; font.bold:true }
                 Label { text:api.clientUpdate.version ? "Пакет сервера: "+api.clientUpdate.version : "Пакета ще немає або перевірка триває…";Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:api.clientUpdate.release_notes || "";textFormat:Text.PlainText;Layout.fillWidth:true;wrapMode:Text.WordWrap }
                 Label { text:"Пакет завантажується із сервера центру та перевіряється за SHA-256. Перед установкою збережіть роботу й закрийте програму.";Layout.fillWidth:true;wrapMode:Text.WordWrap }

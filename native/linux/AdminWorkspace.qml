@@ -282,9 +282,11 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 16
                     visible: root.section === "overview"
-                    RowLayout {
+                    Frame {
                         objectName: "admin-hero"
-                        Layout.fillWidth: true
+                        Layout.fillWidth: true; padding: 20
+                        background: Rectangle { radius: 14; color: "white"; border.color: "#DEE3EA" }
+                        contentItem: RowLayout {
                         spacing: 12
                         ColumnLayout {
                             Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 4
@@ -299,12 +301,18 @@ Item {
                                       (root.bridge.licenseStatus.mode === "online" ? " · Підписка "+centerSettings.licenseStateText.toLowerCase() : "")
                                 color: root.bridge.online ? root.muted : "#8C3632"; font.pixelSize: 13
                             }
+                            Label {
+                                Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
+                                text: root.bridge.centerConfiguration.local_api_url || root.bridge.serverUrl
+                                visible: !!text; color: root.muted; font.pixelSize: 12
+                            }
                         }
                         Action {
                             objectName: "admin-open-subscription"
                             text: root.bridge.licenseStatus.mode === "online" ? "Підписка" : "Код підключення"
                             primary: true
                             onClicked: root.select("license")
+                        }
                         }
                     }
                 }

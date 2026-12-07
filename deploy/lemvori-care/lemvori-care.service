@@ -9,6 +9,8 @@ StartLimitIntervalSec=0
 Type=simple
 User=lemvori-care
 Group=lemvori-care
+Environment=SOLVIA_DESKTOP_UPDATE_DIR=/var/lib/lemvori-care/desktop-updates
+Environment=SOLVIA_MOBILE_UPDATE_DIR=/var/lib/lemvori-care/mobile-updates
 EnvironmentFile=/etc/lemvori-care/server.env
 WorkingDirectory=/var/lib/lemvori-care
 ExecStartPre=/usr/bin/pg_isready -h 127.0.0.1 -p 5432

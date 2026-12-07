@@ -22,6 +22,7 @@
 #include <regex>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include <cstdlib>
 #include <limits>
@@ -1031,6 +1032,7 @@ server.Get("/assessment.css",[](const auto&,auto&res){res.set_content("body{font
 if(!uiDir.empty()&&std::filesystem::exists(std::filesystem::path(uiDir)/"index.html")){server.set_mount_point("/",uiDir);}
 std::cout<<"Lemvori Care API: "<<host<<":"<<port<<std::endl;if(!server.listen(host,port))throw std::runtime_error("Cannot start listener");}
 int main(int argc,char**argv){try{
+if(argc==2&&std::string_view(argv[1])=="--version"){std::cout<<SOLVIA_VERSION<<'\n';return 0;}
 std::map<std::string,std::string> args;
 for(int i=1;i<argc;++i){std::string k=argv[i];if(k=="--init"||k=="--demo"||k=="--prepare-center"||k=="--init-admin-setup")args[k]="1";else if(i+1<argc)args[k]=argv[++i];else throw std::runtime_error("Missing argument");}
 auto envDb=environmentUtf8("LEMVORI_DATABASE_URL");

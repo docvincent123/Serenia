@@ -15,7 +15,7 @@ Item {
         bridge.loadSubscription()
     }
 
-    Rectangle { anchors.fill: parent; color: "#FFFFFF" }
+    Rectangle { anchors.fill: parent; color: "#F2F6FC" }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     ScrollView {
         id: scroll
@@ -40,7 +40,24 @@ Item {
                 CareButton { text: "Вийти"; onRail: true; enabled: !root.bridge.working; onClicked: root.bridge.logout() }
             }
 
-            OnlineSubscriptionPanel { bridge: root.bridge; Layout.fillWidth: true }
+            RowLayout {
+                Layout.fillWidth: true
+                CareButton {
+                    text: "Онлайн-підписка"; primary: !root.showFileActivation
+                    onClicked: root.showFileActivation = false
+                }
+                CareButton {
+                    text: "Файл ліцензії"; primary: root.showFileActivation
+                    visible: !root.bridge.subscription.configured
+                    onClicked: root.showFileActivation = true
+                }
+            }
+            Frame {
+                Layout.fillWidth: true; padding: 20
+                visible: !root.showFileActivation || root.bridge.subscription.configured
+                background: Rectangle { radius: 14; color: "white"; border.color: "#DEE3EA" }
+                contentItem: OnlineSubscriptionPanel { bridge: root.bridge }
+            }
 
             Label {
                 Layout.fillWidth: true
@@ -49,21 +66,17 @@ Item {
                 color: root.bridge.licenseError ? "#8D342C" : "#155B49"
             }
 
-            CareButton {
-                visible: !root.bridge.subscription.configured
-                onRail: true
-                text: root.showFileActivation ? "Згорнути файлову активацію" : "У мене є файл ліцензії"
-                onClicked: root.showFileActivation = !root.showFileActivation
-            }
-
             Frame {
                 Layout.fillWidth: true
                 visible: root.showFileActivation && !root.bridge.subscription.configured
-                padding: 0
-                background: null
+                padding: 20
+                background: Rectangle { radius: 14; color: "white"; border.color: "#DEE3EA" }
                 contentItem: ColumnLayout {
                     spacing: 10
-                    Label { text: "Файлова активація"; color: "#172437"; font.pixelSize: 17; font.bold: true }
+                    Label {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap; color: "#43536A"
+                        text: "Створіть у Lemvori Control підписану ліцензію для цього ID. Для тесту можна задати короткий строк дії."
+                    }
                     Label {
                         Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
                         text: root.bridge.licenseStatus.server_id || "Очікуємо ідентифікатор сервера"
@@ -75,6 +88,7 @@ Item {
                     }
                     Flow {
                         Layout.fillWidth: true; spacing: 8
+                        CareButton { text: "Скопіювати ID"; enabled: !!root.bridge.licenseStatus.server_id; onClicked: root.bridge.copyLicenseServerId() }
                         CareButton { text: "Експортувати запит центру"; enabled: !root.bridge.working; onClicked: requestFile.open() }
                         CareButton { text: "Вибрати файл ліцензії"; enabled: !root.bridge.working; primary: true; onClicked: licenseFile.open() }
                     }

@@ -6,12 +6,25 @@ umask 077
 config=/etc/lemvori-care
 ca=$config/ca
 tls=$config/tls
+restart=1
+requested_address=
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --no-restart) restart=0; shift ;;
+        --address) [[ $# -ge 2 && -n $2 ]] || exit 2; requested_address=$2; shift 2 ;;
+        *) echo 'Usage: network-tls.sh [--no-restart] [--address auto|IPv4]' >&2; exit 2 ;;
+    esac
+done
 install -d -m 0750 -o root -g lemvori-care "$config" "$tls"
 install -d -m 0700 -o root -g root "$ca" /run/lemvori-care
 exec 9>/run/lemvori-care/network.lock
 flock -x 9
 old=$(cat "$config/address" 2>/dev/null || true)
-ip=$(python3 /opt/lemvori-care/network-address.py "$old")
+preferred=$(cat "$config/address-preference" 2>/dev/null || printf '%s' auto)
+if [[ -n $requested_address ]]; then
+    preferred=$(python3 /opt/lemvori-care/network-address.py --require-address "$requested_address")
+fi
+ip=$(python3 /opt/lemvori-care/network-address.py --preferred "${preferred:-auto}" "$old")
 work=$(mktemp -d "$config/.tls-work.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 
@@ -54,9 +67,13 @@ if [[ $ip != "$old" ]]; then
     install -o root -g root -m 0644 "$work/address" "$config/address"
     echo "Lemvori Care IP: ${old:-unset} -> $ip"
 fi
+if [[ -n $requested_address ]]; then
+    printf '%s\n' "$preferred" > "$work/address-preference"
+    install -o root -g root -m 0644 "$work/address-preference" "$config/address-preference"
+fi
 if (( renew )); then echo "Lemvori Care HTTPS certificate renewed (CA retained)"; fi
 flock -u 9
-if [[ ${1:-} != --no-restart ]] && { (( renew )) || [[ $ip != "$old" ]]; }; then
+if (( restart )) && { (( renew )) || [[ $ip != "$old" ]]; }; then
     if systemctl is-active --quiet lemvori-care.service; then
         systemctl restart lemvori-care.service
     fi

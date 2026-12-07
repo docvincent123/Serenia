@@ -8,10 +8,41 @@ case "$cmd" in
   address)
     ip=$(cat /etc/lemvori-care/address)
     printf 'Local: https://localhost:8443\nLAN:   https://%s:8443\n' "$ip" ;;
+  profile)
+    [[ $# -eq 1 ]] || exit 2
+    curl --fail --silent --show-error --max-time 10 \
+      --cacert /etc/lemvori-care/ca/ca.crt https://127.0.0.1:8443/api/health |
+      python3 -c '
+import ipaddress
+import json
+import pathlib
+import re
+import sys
+
+ip = ipaddress.IPv4Address(pathlib.Path("/etc/lemvori-care/address").read_text().strip())
+health = json.load(sys.stdin)
+server_id = health.get("server_id", "")
+if not health.get("ok") or not re.fullmatch(r"[0-9a-f]{64}", server_id):
+    sys.exit("Сервер не підтвердив готовність та ідентифікатор.")
+if ip.is_loopback:
+    sys.exit("Підключіть сервер до мережі для отримання адреси інших пристроїв.")
+url = f"https://{ip}:8443"
+json.dump({"format": "quremed.solvia.mobile", "version": 2, "server_id": server_id,
+           "center": "Lemvori Care", "preferred": "https", "https_url": url, "api_url": url}, sys.stdout)
+print()
+' ;;
   health) curl --fail --silent --show-error --max-time 10 \
     --cacert /etc/lemvori-care/ca/ca.crt https://127.0.0.1:8443/api/health; echo ;;
   certificate) openssl x509 -in /etc/lemvori-care/ca/ca.crt -noout -fingerprint -sha256 ;;
-  network) /opt/lemvori-care/network-tls.sh ;;
+  network)
+    if [[ $# -eq 2 ]]; then
+      /opt/lemvori-care/network-tls.sh --address "$2"
+    elif [[ $# -eq 1 ]]; then
+      /opt/lemvori-care/network-tls.sh
+    else
+      echo 'Usage: sudo lemvori-carectl network [auto|IPv4]' >&2; exit 2
+    fi
+    "$0" address ;;
   storage) exec /opt/lemvori-care/storage-check.sh ;;
   backup)
     [[ $EUID -eq 0 ]] || { echo 'Run with sudo' >&2; exit 1; }
@@ -68,5 +99,5 @@ case "$cmd" in
     [[ $# -eq 2 ]] || { echo 'Usage: sudo lemvori-carectl publisher-key PUBLIC.pem' >&2; exit 2; }
     exec /opt/lemvori-care/install-publisher-key.sh "$2"
     ;;
-  *) echo 'Usage: sudo lemvori-carectl {start|stop|restart|status|logs|address|health|certificate|network|backup|restore FILE ВІДНОВИТИ|restore-latest ВІДНОВИТИ|list-backups|storage|diagnose|subscription-hub HTTPS_ORIGIN|publisher-key FILE}' >&2; exit 2 ;;
+  *) echo 'Usage: sudo lemvori-carectl {start|stop|restart|status|logs|address|profile|health|certificate|network [auto|IPv4]|backup|restore FILE ВІДНОВИТИ|restore-latest ВІДНОВИТИ|list-backups|storage|diagnose|subscription-hub HTTPS_ORIGIN|publisher-key FILE}' >&2; exit 2 ;;
 esac

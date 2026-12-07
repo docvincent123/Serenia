@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SolviaNative VERSION 3.14.3 LANGUAGES CXX)
+project(SolviaNative VERSION 3.15.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -12,7 +12,7 @@ qt_add_executable(solvia-native
     ApiBridge.cpp
     ${draft_sources}
 )
-set(LEMVORI_NATIVE_VERSION "${PROJECT_VERSION}+182054")
+set(LEMVORI_NATIVE_VERSION "${PROJECT_VERSION}+182055")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/lemvori-version.txt" "${LEMVORI_NATIVE_VERSION}\n")
 target_compile_definitions(solvia-native PRIVATE LEMVORI_NATIVE_VERSION="${LEMVORI_NATIVE_VERSION}")
 set(brand_png "${CMAKE_CURRENT_SOURCE_DIR}/brand.png")
@@ -43,6 +43,7 @@ if(BUILD_TESTING)
     target_include_directories(lemvori-native-workflow-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(lemvori-native-workflow-check PRIVATE Qt6::Network Qt6::Gui Qt6::PrintSupport OpenSSL::Crypto)
     qt_add_executable(lemvori-native-ui-check ../../tests/native-qt-ui.cpp ApiBridge.cpp ApiBridge.h ${draft_sources})
+    target_compile_definitions(lemvori-native-ui-check PRIVATE LEMVORI_NATIVE_VERSION="${LEMVORI_NATIVE_VERSION}")
     target_include_directories(lemvori-native-ui-check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(lemvori-native-ui-check PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::PrintSupport OpenSSL::Crypto)
     qt_add_resources(lemvori-native-ui-check "native_ui_test" PREFIX "/" FILES PublisherKeySetup.qml CareVisuals.js CareIcon.qml CareButton.qml CareStatus.qml CareMetric.qml ShiftCompletionDialog.qml CareTextField.qml CareTextArea.qml CareComboBox.qml UpdatesDialog.qml Main.qml AdminWorkspace.qml OperationsWorkspace.qml DocumentsDialog.qml RecoveryDialog.qml RegistrationDialog.qml CenterSettingsDialog.qml LicenseOnboarding.qml OnlineSubscriptionPanel.qml PrintableFormsDialog.qml PatientRequestsDialog.qml PatientTimeline.qml PatientRehabDialog.qml ClinicianWorkspace.qml "${brand_png}")

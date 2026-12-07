@@ -2248,9 +2248,18 @@ void ApiBridge::checkClientUpdate() {
     if (!authenticated() || working_) return;
     clientUpdate_.clear(); emit updatesChanged();
     request("GET", "/api/desktop-updates?platform=" + nativePlatform(), {}, [this](const QJsonValue &value) {
-        auto release = value.toObject();
-        if (release.value("available").toBool()) clientUpdate_ = release.toVariantMap();
-        else notify("Адміністратор ще не опублікував пакет для цього ПК.");
+        const auto release = value.toObject();
+        const auto available = QVersionNumber::fromString(release.value("version").toString());
+        const auto installed = QVersionNumber::fromString(QCoreApplication::applicationVersion());
+        if (!release.value("available").toBool()) {
+            notify("Адміністратор ще не опублікував пакет для цього ПК.");
+        } else if (available.isNull()) {
+            issue("Сервер повернув некоректну версію пакета.");
+        } else if (!installed.isNull() && available <= installed) {
+            notify("Для цього ПК немає новішого опублікованого пакета.");
+        } else {
+            clientUpdate_ = release.toVariantMap();
+        }
         emit updatesChanged();
     });
 }

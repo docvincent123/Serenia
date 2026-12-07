@@ -1,18 +1,14 @@
-# Lemvori Care 3.13 · build 182046
+# Lemvori Care 3.15.0 · build 182055
 
-Linux Qt Native `3.14.3+182054`, API `3.14.3`, Android versionCode `182046`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
-Деталі змін і встановлення: [випуск 3.13](docs/RELEASE-3.13.md).
+Linux Qt Native `3.15.0+182055`, API `3.15.0`, Android `3.15.0 (182055)`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
+Новий Linux-комплект запускається командою `sudo bash install-lemvori.sh`. Для робочого сервера використовуйте режим `upgrade`.
 Для пілоту Qt Native з Linux-сервером дивіться [встановлення, активацію і профіль закладу](docs/LEMVORI-CARE-ADMIN-GUIDE.md).
-
-# Lemvori Care 3.1.2
-
-Єдина версія сервера, Windows, Linux, Server Console та Android. Android versionCode: 182046; встановлюйте APK з тим самим підписом поверх попереднього. Деталі: [версія 3.0](docs/RELEASE-3.0.md), [TV-табло для Smart TV](docs/TV-DISPLAY.md).
 
 ## Можливості Lemvori Care
 
 Lemvori Care — робоча система реабілітаційно-психологічного центру від LemvoriLab. Реєстратура веде прийоми на ПК, а психолог працює зі своєю зміною в Android. Сервер підтримує [локальне або VPS-підключення](docs/CENTER-ACCESS.md), а [Server Console](docs/SERVER-CONSOLE-RESTORE.md) керує резервним копіюванням і відновленням PostgreSQL.
 
-## Linux-сервер + робочі ПК
+## Попередні інсталятори Linux і Windows
 
 Основний варіант встановлення: **Ubuntu 24.04 / elementary OS 8 x86_64 → Windows-клієнти та Android у LAN**. Покроково: [docs/LINUX.md](docs/LINUX.md).
 
@@ -48,7 +44,7 @@ Lemvori Care — робоча система реабілітаційно-пси
 
 ## Android
 
-GitHub Actions створює artifact **Lemvori-Care-3.13.0-build-182046-Android-test-APK**.
+GitHub Actions створює artifact **Lemvori-Care-3.15.0-build-182055-Android-test-APK**.
 
 Перший запуск:
 
