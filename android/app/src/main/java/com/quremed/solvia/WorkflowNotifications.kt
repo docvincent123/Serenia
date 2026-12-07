@@ -33,16 +33,21 @@ object WorkflowNotifications {
         val previous=history(store)
         for(i in 0 until previous.length()){val row=previous.getJSONObject(i);known[row.optLong("id")]=row}
         var alert:JSONObject?=null
+        var arrival:JSONObject?=null
         for(i in 0 until incoming.length()){
             val row=incoming.getJSONObject(i);val id=row.optLong("id");val kind=row.optString("kind")
             if(id<=0 || kind !in titles)continue
-            if(!initial && !known.containsKey(id) && row.optLong("actor_id")!=user && kind!="appointment.created")alert=row
+            if(!initial && !known.containsKey(id) && row.optLong("actor_id")!=user && kind!="appointment.created") {
+                alert=row
+                if(kind=="patient.arrived") arrival=row
+            }
             known[id]=row
         }
         val saved=JSONArray();known.values.sortedByDescending { it.optLong("id") }.take(40).forEach { saved.put(it) }
         store.saveCache(HISTORY,saved)
         store.saveCache(CURSOR,JSONObject().put("cursor",response.optLong("cursor")))
-        if(alert!=null && context.getSharedPreferences("solvia_settings",0).getBoolean("workflow_notifications",true))show(context,alert!!)
+        if(context.getSharedPreferences("solvia_settings",0).getBoolean("workflow_notifications",true))
+            (arrival ?: alert)?.let { show(context,it) }
     }
     private fun show(context:Context,event:JSONObject) {
         if(!AppointmentReminders.allowed(context))return

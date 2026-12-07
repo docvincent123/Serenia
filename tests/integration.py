@@ -411,11 +411,40 @@ class Scenario(unittest.TestCase):
             feed=self.call('GET','/api/tv/schedule',token=pair['token'])[1]
             self.assertEqual(next(e for e in feed['entries'] if e['appointment_id']==aid)['state'],'called')
             self.api('psychologist','POST',f'/api/appointments/{aid}/start',{'patient_id':patient})
-            self.api('psychologist','POST','/api/consultations',{'patient_id':patient,'appointment_id':aid,'note':'PRIVATE_WORKFLOW_TEST_DO_NOT_LEAK'})
+            route='/api/consultations/with-referral'
+            referral={'destination_type':'Психіатр','destination_name':'Тестовий кабінет','reason':'PRIVATE_REFERRAL_TEST_DO_NOT_LEAK'}
+            payload.update(client_key='synthetic-referral-receipt-1',request_text='Тестовий запит',
+                           state_text='Тестові скарги',work_done='PRIVATE_WORKFLOW_TEST_DO_NOT_LEAK',referral=referral)
+            self.api('psychologist','POST',route,dict(payload,referral={}),status=400)
+            self.api('reception','POST',route,payload,status=403)
+            self.api('psychologist','POST','/api/consultations',payload,status=400)
+            self.assertEqual(self.api('psychologist','GET',f'/api/patients/{patient}')['consultations'],[])
+            revision=self.api('psychologist','PATCH',f'/api/consultation-drafts/{patient}/with-referral',
+                              {'version':0,'payload':payload})['version']
+            remote=self.api('psychologist','GET',f'/api/patients/{patient}/draft')
+            self.assertEqual(remote['payload']['referral'],referral)
+            legacy={key:value for key,value in payload.items() if key!='referral'}
+            self.api('psychologist','PATCH',f'/api/patients/{patient}/draft',{'version':revision,'payload':legacy},status=409)
+            receipt=self.api('psychologist','POST',route,dict(payload,draft_version=revision))
+            self.assertGreater(receipt['referral_id'],0)
+            self.assertEqual(self.api('psychologist','POST',route,dict(payload,draft_version=revision)),
+                             dict(receipt,already_saved=True))
+            self.api('psychologist','POST',route,dict(payload,referral=dict(referral,reason='Інша причина')),status=409)
+            card=self.api('psychologist','GET',f'/api/patients/{patient}')
+            self.assertEqual(card['status'],'active')
+            self.assertEqual(len(card['consultations']),1)
+            self.assertEqual(len(card['referrals']),1)
+            self.assertEqual(card['referrals'][0]['consultation_id'],receipt['id'])
+            self.assertEqual(card['referrals'][0]['status'],'recommended')
+            self.assertEqual(card['referrals'][0]['reason'],referral['reason'])
+            self.assertNotIn('reason',self.api('reception','GET',f'/api/patients/{patient}/referrals')[0])
+            archive=self.api('psychologist','GET',f'/api/clinical/shift-archive?date={day}')
+            self.assertIn(receipt['id'],[row['id'] for row in archive['items']])
             events=self.api('psychologist','GET',f'/api/workflow-events?after={cursor}')['events']
             self.assertEqual([e['kind'] for e in events].count('patient.arrived'),1)
-            self.assertTrue(any(e['kind']=='consultation.completed' for e in events))
+            self.assertEqual([e['kind'] for e in events].count('consultation.completed'),1)
             self.assertNotIn('PRIVATE_WORKFLOW_TEST_DO_NOT_LEAK',json.dumps(events))
+            self.assertNotIn(referral['reason'],json.dumps(events))
             director=self.api('director','GET',f'/api/workflow-events?after={cursor}')['events']
             self.assertTrue(director)
             self.assertTrue(all('patient_id' not in e and 'appointment_id' not in e for e in director))
@@ -423,7 +452,7 @@ class Scenario(unittest.TestCase):
         finally:
             if tv_device:self.api('admin','DELETE',f'/api/admin/tv-displays/{tv_device}',{})
             if aid:sql(f'DELETE FROM consultations WHERE appointment_id={aid}; DELETE FROM appointments WHERE id={aid}')
-            if patient:sql(f'DELETE FROM patients WHERE id={patient}')
+            if patient:sql(f'DELETE FROM consultation_drafts WHERE patient_id={patient}; DELETE FROM patients WHERE id={patient}')
             if room:sql(f'DELETE FROM rooms WHERE id={room}')
             if other:sql(f'DELETE FROM audit WHERE user_id={other}; DELETE FROM users WHERE id={other}')
             self.api('admin','PATCH','/api/settings/workflow',{k:v for k,v in policy.items() if k!='id'})

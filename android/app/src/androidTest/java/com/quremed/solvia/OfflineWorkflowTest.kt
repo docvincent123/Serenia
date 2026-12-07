@@ -62,6 +62,21 @@ class OfflineWorkflowTest {
         assertEquals(77, reopened.queue().getJSONObject(0).getLong("server_id"))
         ConsultationSync(reopened) { fail("Acknowledged requests must not be resent"); JSONObject() }.run()
     }
+    @Test fun consultationWithReferralWaitsForBothAcknowledgements() {
+        val cache = store()
+        val original = payload().put("referral", JSONObject().put("destination_type", "Психіатр"))
+        cache.enqueue(original, "Тест")
+        assertEquals("/api/consultations/with-referral", ConsultationSync.path(original))
+        ConsultationSync(cache) { throw SyncFailure(404, "Не знайдено") }.run()
+        assertEquals("pending", cache.queue().getJSONObject(0).getString("state"))
+        ConsultationSync(cache) { JSONObject().put("id", 77) }.run()
+        assertEquals("pending", cache.queue().getJSONObject(0).getString("state"))
+        ConsultationSync(cache) { request ->
+            assertEquals(original.toString(), request.toString())
+            JSONObject().put("id", 77).put("referral_id", 24)
+        }.run()
+        assertEquals("sent", cache.queue().getJSONObject(0).getString("state"))
+    }
     @Test fun pendingPayloadCannotChangeAndDuplicateTapIsIdempotent() {
         val cache = store(); val original = payload(); cache.enqueue(original, "Тест"); cache.enqueue(original, "Тест")
         assertEquals(1, cache.queue().length())
@@ -88,6 +103,9 @@ class OfflineWorkflowTest {
         assertEquals("pending", cache.queue().getJSONObject(0).getString("state"))
     }
     private fun views(view: View): List<View> = listOf(view) + if(view is ViewGroup) (0 until view.childCount).flatMap { views(view.getChildAt(it)) } else emptyList()
+    private fun formField(dialog: android.app.AlertDialog, hint: String): EditText =
+        views(dialog.window!!.decorView).filterIsInstance<EditText>().first { it.hint.toString() == hint }
+
     private fun capture(scenario: ActivityScenario<MainActivity>, name: String) {
         var activity: MainActivity? = null
         scenario.onActivity {
@@ -215,14 +233,22 @@ class OfflineWorkflowTest {
                 val scroll = views(dialog.window!!.decorView).filterIsInstance<android.widget.ScrollView>().first { it.tag == "consultation-scroll" }
                 assertTrue(scroll.canScrollVertically(1))
                 scroll.scrollTo(0, note.top + (note.parent as View).top)
-                note.setText("Консультація завершена без Wi-Fi")
+                formField(dialog, "Опишіть проведену роботу").setText("Консультація завершена без Wi-Fi")
+                views(dialog.window!!.decorView).filterIsInstance<Button>().first { it.text.toString() == "Додати направлення" }.performClick()
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val windows = android.view.inspector.WindowInspector.getGlobalWindowViews().flatMap(::views)
+                windows.filterIsInstance<EditText>().first { it.hint.toString().startsWith("Причина направлення") }.setText("Тестова причина")
+                windows.filterIsInstance<Button>().first { it.text.toString().equals("Додати до консультації", ignoreCase = true) }.performClick()
             }
             capture(scenario, "consultation-work")
             scenario.onActivity { activity ->
                 val dialog = MainActivity::class.java.getDeclaredField("consultationWindow").apply { isAccessible = true }.get(activity) as android.app.AlertDialog
                 views(dialog.window!!.decorView).filterIsInstance<android.widget.ScrollView>().first { it.tag == "consultation-scroll" }.fullScroll(View.FOCUS_DOWN)
                 assertEquals("Завершити", dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
-                assertEquals("Консультація завершена без Wi-Fi", views(dialog.window!!.decorView).filterIsInstance<EditText>().first { it.hint.toString().contains("Приватна нотатка") }.text.toString())
+                assertEquals("Консультація завершена без Wi-Fi", formField(dialog, "Опишіть проведену роботу").text.toString())
+                assertTrue(views(dialog.window!!.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Психіатр" })
             }
             capture(scenario, "consultation-finish")
             scenario.onActivity { activity ->
@@ -242,12 +268,15 @@ class OfflineWorkflowTest {
             scenario.onActivity { activity ->
                 val server = MainActivity::class.java.getDeclaredField("server").apply { isAccessible = true }.get(activity) as String
                 val row = OfflineStore(activity, server, 42).queue().getJSONObject(0)
-                assertEquals("Консультація завершена без Wi-Fi", row.getJSONObject("payload").getString("note"))
+                val finishedPayload = row.getJSONObject("payload")
+                assertEquals("Консультація завершена без Wi-Fi", finishedPayload.getString("work_done"))
+                assertEquals("Тестова причина", finishedPayload.getJSONObject("referral").getString("reason"))
                 assertEquals("pending", row.getString("state"))
                 assertNull(DraftStore(activity, server, 42).read(7))
                 MainActivity::class.java.getDeclaredMethod("visitDetailsScreen", Long::class.javaPrimitiveType, Long::class.javaPrimitiveType, String::class.java)
                     .apply { isAccessible = true }.invoke(activity,7L,12L,"completed")
                 assertTrue(views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Консультація завершена без Wi-Fi" })
+                assertTrue(views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Психіатр" })
                 assertFalse(views(activity.window.decorView).filterIsInstance<Button>().any { it.text.toString() in listOf("Оформити документ", "Нова консультація", "Підписати") })
             }
         }

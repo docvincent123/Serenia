@@ -28,6 +28,34 @@ class WorkflowNotificationsTest {
         WorkflowNotifications.receive(context,base,uid) { JSONObject() }
         assertEquals(2,WorkflowNotifications.history(store).length())
     }
+    @Test fun arrivalTakesPriorityOverOtherUpdatesInTheSameBatch() {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").use {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val prefs = context.getSharedPreferences("solvia_settings", 0)
+        val enabled = prefs.getBoolean("workflow_notifications", true)
+        val base = "https://${UUID.randomUUID()}.invalid"
+        fun event(id: Int, kind: String) = JSONObject().put("id", id).put("kind", kind).put("actor_id", 5)
+        try {
+            prefs.edit().putBoolean("workflow_notifications", true).commit()
+            WorkflowNotifications.receive(context, base, 42) {
+                JSONObject().put("cursor", 1).put("initial", true).put("events", JSONArray())
+            }
+            WorkflowNotifications.receive(context, base, 42) {
+                JSONObject().put("cursor", 3).put("events", JSONArray()
+                    .put(event(2, "patient.arrived").put("patient_name", "Приватне тестове ім’я"))
+                    .put(event(3, "appointment.updated")))
+            }
+            val posted = manager.activeNotifications.single { it.tag == "workflow" }.notification
+            assertEquals("Lemvori Care · Пацієнт прибув", posted.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+            assertFalse(posted.publicVersion.extras.toString().contains("Приватне тестове ім’я"))
+        } finally {
+            manager.cancel("workflow", 208)
+            prefs.edit().putBoolean("workflow_notifications", enabled).commit()
+        }
+    }
+
     @Test fun staleUnauthorizedResponseCannotRevokeANewSession() {
         val store=OfflineStore(context,"https://${UUID.randomUUID()}.invalid",52L)
         val user=JSONObject().put("id",52L).put("role","psychologist")

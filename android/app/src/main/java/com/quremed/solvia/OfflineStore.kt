@@ -133,9 +133,17 @@ class ConsultationSync(private val store: OfflineStore, private val send: (JSONO
             val payload = row.getJSONObject("payload"); val key = payload.getString("client_key")
             try {
                 val result = send(JSONObject(payload.toString()))
-                store.mark(key, "sent", serverId = result.getLong("id"))
+                if(payload.optJSONObject("referral") != null && result.optLong("referral_id") <= 0)
+                    throw SyncFailure(503, "Сервер не підтвердив збереження направлення")
+                val id = result.getLong("id")
+                if(id <= 0) throw SyncFailure(503, "Сервер не підтвердив збереження консультації")
+                store.mark(key, "sent", serverId = id)
             } catch(error: SyncFailure) {
                 if(error.status == 401) return@synchronized false
+                if(error.status == 404 && payload.optJSONObject("referral") != null) {
+                    store.mark(key, "pending", "Оновіть сервер Lemvori Care для передавання направлення")
+                    continue
+                }
                 if(error.status in 400..499 && error.status != 408 && error.status != 429) store.mark(key, "blocked", error.message ?: "Сервер відхилив запис")
                 else { store.mark(key, "pending", error.message ?: "Спробуємо пізніше"); return@synchronized true }
             } catch(error: Exception) {
@@ -144,5 +152,9 @@ class ConsultationSync(private val store: OfflineStore, private val send: (JSONO
         }
         true
     }
-    companion object { private val syncLock = Any() }
+    companion object {
+        private val syncLock = Any()
+        fun path(payload: JSONObject): String =
+            if(payload.optJSONObject("referral") != null) "/api/consultations/with-referral" else "/api/consultations"
+    }
 }

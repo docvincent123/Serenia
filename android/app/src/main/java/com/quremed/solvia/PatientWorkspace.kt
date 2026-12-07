@@ -388,7 +388,7 @@ class PatientWorkspace(
     private fun referrals(content: LinearLayout, id: Long) {
         content.addView(button("Додати направлення") {
             form("Нове направлення") { fields, submit ->
-                val destination = select(listOf("Психіатр", "Невролог", "Сімейний лікар", "Реабілітація", "Соціальний працівник", "Інший спеціаліст"))
+                val destination = select(referralDestinations)
                 val name = input("Заклад або фахівець"); val reason = input("Причина направлення", lines = 4)
                 fields.addView(destination); fields.addView(name); fields.addView(reason)
                 submit { done -> api.call("POST", "/api/patients/$id/referrals", JSONObject().put("destination_type", destination.selectedItem.toString())
@@ -441,3 +441,5 @@ class PatientWorkspace(
     }
 }
 
+
+internal val referralDestinations = listOf("Психіатр", "Невролог", "Сімейний лікар", "Реабілітація", "Соціальний працівник", "Інший спеціаліст")

@@ -35,6 +35,8 @@ J syncRecovery(DB&db,const J&u,const httplib::Request&r,const J&b,const std::str
    auto key=str(payload,"client_key",80),kind=str(item,"kind",20);check(std::regex_match(key,std::regex("[a-zA-Z0-9-]{16,80}")),"Некоректний ключ");check(kind=="draft"||kind=="consultation","Некоректний тип запису");
    for(auto field:{"note","request_text","state_text","work_done","goals","result_text","recommendations","homework","next_plan"})str(payload,field,10000,false);
    str(payload,"consultation_type",40,false);str(payload,"risk_level",20,false);
+   const auto referral=consultationReferral(payload);
+   if(!referral.is_null()) payload["referral"]=referral;
    if(payload.contains("duration_minutes"))num(payload,"duration_minutes");
    if(payload.contains("risk_flags")){check(payload["risk_flags"].is_array()&&payload["risk_flags"].size()<=30,"Некоректні позначки ризику");for(auto&flag:payload["risk_flags"])check(flag.is_string()&&flag.get<std::string>().size()<=80,"Некоректна позначка ризику");}
    int pid=num(payload,"patient_id"),aid=num(payload,"appointment_id");check(payload.dump().size()<=200000,"Запис завеликий",413);
@@ -70,6 +72,11 @@ J syncRecovery(DB&db,const J&u,const httplib::Request&r,const J&b,const std::str
  if(action=="link"){
   consultationId=num(b,"consultation_id");auto existing=db.query("SELECT * FROM consultations WHERE id=? AND patient_id=? AND appointment_id=? AND psychologist_id=?",{consultationId,item["patient_id"],item["appointment_id"],item["user_id"]});
   check(!existing.empty(),"Потрібна консультація цього пацієнта, прийому та психолога",409);check(b.value("confirmed",false),"Підтвердьте звірку записів");resolved=existing[0];
+  const auto referral=consultationReferral(item["payload"]);
+  if(!referral.is_null()){
+   const auto linked=db.query("SELECT destination_type,destination_name,reason FROM patient_referrals WHERE consultation_id=?",{consultationId});
+   check(!linked.empty()&&linked[0]==referral,"Зв’язана консультація має містити це направлення",409);
+  }
   auto remote=item["server_draft"];
   if(!remote.is_null()&&remote.value("client_key",std::string())==item["client_key"].get<std::string>()&&recoveryAppointmentId(remote)==item["appointment_id"]&&recoveryFingerprint(remote)==recoveryFingerprint(item["payload"]))
    db.query("UPDATE consultation_drafts SET payload='null',version=version+1,updated=? WHERE patient_id=? AND user_id=? AND version=?",{now(),item["patient_id"],item["user_id"],item["draft_version"]});
@@ -78,6 +85,8 @@ J syncRecovery(DB&db,const J&u,const httplib::Request&r,const J&b,const std::str
   check(action=="complete","Невідома дія");check(item["existing"].empty(),"Консультація вже є в базі. Звірте її замість повторного проведення.",409);check(b.value("confirmed",false),"Підтвердьте, що консультація фактично проведена");
   check(b.contains("payload")&&b["payload"].is_object(),"Потрібен текст консультації");auto payload=b["payload"];
   check(num(payload,"patient_id")==item["patient_id"]&&num(payload,"appointment_id")==item["appointment_id"]&&str(payload,"client_key",80)==item["client_key"].get<std::string>(),"Не можна змінити пацієнта, прийом або ключ");
+  const auto sourceReferral=consultationReferral(item["payload"]);
+  if(consultationReferral(payload).is_null()&&!sourceReferral.is_null()) payload["referral"]=sourceReferral;
   auto currentDraft=num(b,"draft_version");payload.erase("draft_version");
   bool sameDraft=!item["server_draft"].is_null()&&item["server_draft"].value("client_key",std::string())==item["client_key"].get<std::string>()&&recoveryAppointmentId(item["server_draft"])==item["appointment_id"];
   if(sameDraft){

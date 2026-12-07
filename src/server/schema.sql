@@ -387,6 +387,8 @@ CREATE TABLE IF NOT EXISTS patient_referrals(
   created TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_patient_referrals_patient ON patient_referrals(patient_id,id DESC);
+ALTER TABLE patient_referrals ADD COLUMN IF NOT EXISTS consultation_id BIGINT REFERENCES consultations(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_patient_referrals_consultation ON patient_referrals(consultation_id) WHERE consultation_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS patient_documents(
   id BIGSERIAL PRIMARY KEY,

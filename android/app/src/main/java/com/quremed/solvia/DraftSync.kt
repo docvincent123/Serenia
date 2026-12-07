@@ -34,7 +34,17 @@ class DraftSync(private val drafts: DraftStore, private val journal: OfflineStor
                 if(revision != snapshot.optInt("server_version") && !recoveredAttempt && !(remotePayload == null && snapshot.optInt("server_version") == 0))
                     throw SyncFailure(409, "Запис змінено на іншому пристрої. Перевірте серверну версію в інструментах консультації.")
                 drafts.prepareTransfer(patient, key, hash)
-                val response = request("PATCH", path, JSONObject().put("version", revision).put("payload", snapshot))
+                val withReferral = snapshot.optJSONObject("referral") != null
+                val writePath = if(withReferral) "/api/consultation-drafts/$patient/with-referral" else path
+                val response = try {
+                    request("PATCH", writePath, JSONObject().put("version", revision).put("payload", snapshot))
+                } catch(e: SyncFailure) {
+                    if(withReferral && e.status == 404) {
+                        drafts.transferError(patient, key, "Оновіть сервер Lemvori Care для передавання направлення", false)
+                        continue
+                    }
+                    throw e
+                }
                 drafts.acknowledge(patient, key, hash, response.getInt("version"))
             } catch(e: SyncFailure) {
                 if(e.status == 401) return@synchronized false
@@ -53,6 +63,12 @@ class DraftSync(private val drafts: DraftStore, private val journal: OfflineStor
             for(key in listOf("note","goals","next_plan","homework","request_text","state_text","work_done","recommendations","result_text",
                 "consultation_type","risk_level","consult_date","client_key","appointment_id","duration_minutes")) canonical.put(key, value.optString(key))
             canonical.put("risk_flags", value.optJSONArray("risk_flags") ?: JSONArray())
+            value.optJSONObject("referral")?.let { referral ->
+                canonical.put("referral", JSONObject()
+                    .put("destination_type", referral.optString("destination_type"))
+                    .put("destination_name", referral.optString("destination_name"))
+                    .put("reason", referral.optString("reason")))
+            }
             return MessageDigest.getInstance("SHA-256").digest(canonical.toString().toByteArray()).joinToString("") { "%02x".format(it) }
         }
         fun transferred(value: JSONObject) = value.optString("synced_hash").isNotBlank() && value.optString("synced_hash") == fingerprint(value)

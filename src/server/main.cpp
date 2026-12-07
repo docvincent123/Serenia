@@ -283,7 +283,78 @@ J recordArrival(DB& db, const J& actor, int appointment, int patient) {
 #include "patient_consents.h"
 #include "patient_documents.h"
 #include "clinic_workspaces.h"
-J saveConsultation(DB&db,const J&u,const J&b,const J*actor=nullptr){allow(u,{"psychologist"});int pid=num(b,"patient_id"),aid=num(b,"appointment_id");getPatient(db,u,pid);auto clientKey=str(b,"client_key",80,false);if(!clientKey.empty()){check(std::regex_match(clientKey,std::regex("[a-zA-Z0-9-]{16,80}")),"Некоректний ключ консультації");auto previous=db.query("SELECT * FROM consultations WHERE psychologist_id=? AND client_key=?",{u["id"],clientKey});if(!previous.empty()){check(previous[0]["patient_id"]==pid&&previous[0]["appointment_id"]==aid,"Ключ уже використано для іншого запису",409);auto saved=previous[0];saved["risk_flags"]=J::parse(saved["risk_flags"].get<std::string>());check(consultationFingerprint(saved)==consultationFingerprint(b),"Консультацію вже збережено з іншим текстом. Ваші зміни залишилися в чернетці; відкрийте історію консультацій.",409);return {{"id",previous[0]["id"]},{"already_saved",true}};}}if(b.contains("draft_version")){int revision=num(b,"draft_version");auto savedDraft=db.query("SELECT version FROM consultation_drafts WHERE patient_id=? AND user_id=?",{pid,u["id"]});check((savedDraft.empty()?0:savedDraft[0]["version"].get<int>())==revision,"Чернетку змінено на іншому пристрої",409);}auto apps=db.query("SELECT a.* FROM appointments a JOIN attendees t ON t.appointment_id=a.id WHERE a.id=? AND a.psychologist_id=? AND t.patient_id=? AND a.status IN ('scheduled','confirmed') AND t.visit_status=''",{aid,u["id"],pid});check(!apps.empty(),"Немає доступного запису для консультації",403);check(apps[0]["start"].get<std::string>()<=now().substr(0,16),"Майбутню консультацію ще не можна завершити");auto ctype=str(b,"consultation_type",40,false);if(ctype.empty())ctype="repeat";int duration=b.value("duration_minutes",60);check(duration>=10&&duration<=480,"Тривалість консультації: 10–480 хв");auto risk=str(b,"risk_level",20,false);if(risk.empty())risk="low";check(risk=="low"||risk=="moderate"||risk=="high"||risk=="critical","Некоректний рівень ризику");J flags=b.value("risk_flags",J::array());check(flags.is_array(),"risk_flags має бути масивом");db.query("INSERT INTO consultations(patient_id,psychologist_id,appointment_id,note,goals,next_plan,homework,consultation_type,duration_minutes,request_text,state_text,work_done,recommendations,result_text,risk_level,risk_flags,created,shift_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT shift_date FROM shift_days WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 1),?))",{pid,u["id"],aid,str(b,"note"),str(b,"goals",10000,false),str(b,"next_plan",10000,false),str(b,"homework",10000,false),ctype,duration,str(b,"request_text",10000,false),str(b,"state_text",10000,false),str(b,"work_done",10000,false),str(b,"recommendations",10000,false),str(b,"result_text",10000,false),risk,flags.dump(),now(),apps[0]["start"].get<std::string>().substr(0,10)});int id=db.id();if(!clientKey.empty())db.query("UPDATE consultations SET client_key=?,request_fingerprint=? WHERE id=?",{clientKey,consultationFingerprint(b),id});if(b.contains("draft_version")){auto revision=num(b,"draft_version");db.query("UPDATE consultation_drafts SET payload='null',version=version+1,updated=? WHERE patient_id=? AND user_id=? AND version=?",{now(),pid,u["id"],revision});}auto count=db.query("SELECT (SELECT count(*) FROM attendees WHERE appointment_id=?) total,((SELECT count(*) FROM consultations WHERE appointment_id=?)+(SELECT count(*) FROM attendees WHERE appointment_id=? AND visit_status<>'')) done",{aid,aid,aid})[0];if(count["total"]==count["done"])db.query("UPDATE appointments SET status='completed' WHERE id=?",{aid});audit(db,actor?*actor:u,"create","consultation",id);workflowEvent(db,actor?*actor:u,"consultation.completed",aid,pid);return {{"id",id}};}
+J saveConsultation(DB& db,const J& u,const J& b,const J* actor=nullptr) {
+    allow(u,{"psychologist"});
+    const int pid=num(b,"patient_id"),aid=num(b,"appointment_id");
+    getPatient(db,u,pid);
+    const auto referral=consultationReferral(b);
+    const auto clientKey=str(b,"client_key",80,false);
+    if(!referral.is_null()) check(!clientKey.empty(),"Потрібен ключ консультації з направленням");
+    if(!clientKey.empty()) {
+        check(std::regex_match(clientKey,std::regex("[a-zA-Z0-9-]{16,80}")),"Некоректний ключ консультації");
+        auto previous=db.query("SELECT * FROM consultations WHERE psychologist_id=? AND client_key=?",{u["id"],clientKey});
+        if(!previous.empty()) {
+            auto saved=previous[0];
+            check(saved["patient_id"]==pid&&saved["appointment_id"]==aid,"Ключ уже використано для іншого запису",409);
+            const auto linked=db.query("SELECT id,destination_type,destination_name,reason FROM patient_referrals WHERE consultation_id=?",{saved["id"]});
+            if(!linked.empty()) saved["referral"]=linked[0];
+            saved["risk_flags"]=J::parse(saved["risk_flags"].get<std::string>());
+            check(consultationFingerprint(saved)==consultationFingerprint(b),
+                  "Консультацію вже збережено з іншими даними. Відкрийте історію консультацій.",409);
+            J result={{"id",saved["id"]},{"already_saved",true}};
+            if(!linked.empty()) result["referral_id"]=linked[0]["id"];
+            return result;
+        }
+    }
+    if(b.contains("draft_version")) {
+        const int revision=num(b,"draft_version");
+        auto draft=db.query("SELECT version,payload FROM consultation_drafts WHERE patient_id=? AND user_id=?",{pid,u["id"]});
+        check((draft.empty()?0:draft[0]["version"].get<int>())==revision,"Чернетку змінено на іншому пристрої",409);
+        if(!draft.empty() && !b.contains("referral"))
+            check(consultationReferral(J::parse(draft[0]["payload"].get<std::string>())).is_null(),
+                  "Оновіть застосунок для завершення чернетки з направленням",409);
+    }
+    auto apps=db.query("SELECT a.* FROM appointments a JOIN attendees t ON t.appointment_id=a.id "
+                       "WHERE a.id=? AND a.psychologist_id=? AND t.patient_id=? "
+                       "AND a.status IN ('scheduled','confirmed') AND t.visit_status=''",{aid,u["id"],pid});
+    check(!apps.empty(),"Немає доступного запису для консультації",403);
+    const auto start=apps[0]["start"].get<std::string>();
+    check(start<=now().substr(0,16),"Майбутню консультацію ще не можна завершити");
+    const auto note=str(b,"note",10000,false),work=str(b,"work_done",10000,false);
+    check(note.find_first_not_of(" \t\r\n")!=std::string::npos || work.find_first_not_of(" \t\r\n")!=std::string::npos,
+          "Опишіть проведену роботу або додайте нотатку");
+    auto type=str(b,"consultation_type",40,false);
+    if(type.empty()) type="repeat";
+    const int duration=b.value("duration_minutes",60);
+    check(duration>=10&&duration<=480,"Тривалість консультації: 10–480 хв");
+    auto risk=str(b,"risk_level",20,false);
+    if(risk.empty()) risk="low";
+    check(risk=="low"||risk=="moderate"||risk=="high"||risk=="critical","Некоректний рівень ризику");
+    const auto flags=b.value("risk_flags",J::array());
+    check(flags.is_array(),"risk_flags має бути масивом");
+    db.query("INSERT INTO consultations(patient_id,psychologist_id,appointment_id,note,goals,next_plan,homework,"
+             "consultation_type,duration_minutes,request_text,state_text,work_done,recommendations,result_text,"
+             "risk_level,risk_flags,created,shift_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+             "COALESCE((SELECT shift_date FROM shift_days WHERE closed_at IS NULL ORDER BY opened_at DESC LIMIT 1),?))",
+             {pid,u["id"],aid,note,str(b,"goals",10000,false),str(b,"next_plan",10000,false),str(b,"homework",10000,false),
+              type,duration,str(b,"request_text",10000,false),str(b,"state_text",10000,false),work,
+              str(b,"recommendations",10000,false),str(b,"result_text",10000,false),risk,flags.dump(),now(),start.substr(0,10)});
+    const int id=db.id();
+    J result={{"id",id}};
+    if(!referral.is_null()) result["referral_id"]=savePatientReferral(db,u,pid,referral,id,actor);
+    if(!clientKey.empty())
+        db.query("UPDATE consultations SET client_key=?,request_fingerprint=? WHERE id=?",{clientKey,consultationFingerprint(b),id});
+    if(b.contains("draft_version"))
+        db.query("UPDATE consultation_drafts SET payload='null',version=version+1,updated=? "
+                 "WHERE patient_id=? AND user_id=? AND version=?",{now(),pid,u["id"],num(b,"draft_version")});
+    const auto count=db.query("SELECT (SELECT count(*) FROM attendees WHERE appointment_id=?) total,"
+                              "((SELECT count(*) FROM consultations WHERE appointment_id=?)+"
+                              "(SELECT count(*) FROM attendees WHERE appointment_id=? AND visit_status<>'')) done",{aid,aid,aid})[0];
+    if(count["total"]==count["done"]) db.query("UPDATE appointments SET status='completed' WHERE id=?",{aid});
+    audit(db,actor?*actor:u,"create","consultation",id);
+    workflowEvent(db,actor?*actor:u,"consultation.completed",aid,pid);
+    return result;
+}
 
 #include "sync_recovery.h"
 #include "shift_completion.h"
@@ -742,6 +813,11 @@ if(!reception||std::none_of(hidden.begin(),hidden.end(),[](const J &item){return
 if(!reception||std::none_of(hidden.begin(),hidden.end(),[](const J &item){return item["module"]=="rehabilitation";}))
     p["referrals"]=patientReferralList(db,u,id);
 if(u["role"]=="psychologist"){p["consultations"]=db.query("SELECT c.*,u.name psychologist FROM consultations c JOIN users u ON u.id=c.psychologist_id WHERE c.patient_id=? AND c.psychologist_id=? ORDER BY c.id DESC",{id,u["id"]});p["assessments"]=db.query("SELECT id,created,completed,score,answers FROM assessments WHERE patient_id=? AND psychologist_id=? ORDER BY id",{id,u["id"]});}else if(u["role"]=="admin"){p["consultations"]=db.query("SELECT c.*,u.name psychologist FROM consultations c JOIN users u ON u.id=c.psychologist_id WHERE c.patient_id=? ORDER BY c.id DESC",{id});p["admin_notes"]=db.query("SELECT n.*,us.name author FROM admin_notes n JOIN users us ON us.id=n.author_id WHERE n.patient_id=? ORDER BY n.id DESC",{id});}if(u["role"]=="admin"||u["role"]=="psychologist"){p["discharges"]=db.query("SELECT d.*,us.name author,ps.name psychologist,v.name approved_by_name FROM discharge_summaries d JOIN users us ON us.id=d.author_id LEFT JOIN users ps ON ps.id=d.psychologist_id LEFT JOIN users v ON v.id=d.approved_by WHERE d.patient_id=? ORDER BY d.id DESC",{id});}if(p.contains("consultations"))for(auto&c:p["consultations"])c["addenda"]=db.query("SELECT a.id,a.reason,a.content,a.created,u.name author FROM consultation_addenda a JOIN users u ON u.id=a.author_id WHERE a.consultation_id=? ORDER BY a.id",{c["id"]});audit(db,u,"read","patient",id);return p;}
+if(std::regex_match(path,std::regex("/api/consultation-drafts/[0-9]+/with-referral"))&&method=="PATCH"){
+    check(b.contains("payload")&&!consultationReferral(b["payload"]).is_null(),"Вкажіть направлення");
+    const int pid=std::stoi(path.substr(std::string("/api/consultation-drafts/").size()));
+    return privateDraft(db,u,pid,method,b);
+}
 if(std::regex_match(path,std::regex("/api/patients/[0-9]+/draft"))){int pid=std::stoi(path.substr(14,path.size()-20));return privateDraft(db,u,pid,method,b);}
 if(path=="/api/waiting-list"||path.rfind("/api/waiting-list/",0)==0)return waitingList(db,u,r,b);
 if(path=="/api/operations/handover-overdue"||path=="/api/operations/handover"||std::regex_match(path,std::regex("/api/operations/handover/[0-9]+")))return shiftHandover(db,u,r,b);
@@ -813,7 +889,16 @@ if(path=="/api/slots"&&method=="GET"){
         if(free)slots.push_back(clockTime(t));
     }return slots;
 }
-if(path=="/api/consultations"&&method=="POST"){return saveConsultation(db,u,b);}
+if((path=="/api/consultations"||path=="/api/consultations/with-referral")&&method=="POST"){
+    const bool withReferral=path=="/api/consultations/with-referral";
+    check(withReferral==!consultationReferral(b).is_null(),"Перевірте направлення консультації");
+    if(withReferral) {
+        check(centerModuleEnabled(db,"rehabilitation",centerAccess(db)),"Модуль направлень недоступний",403);
+        check(db.query("SELECT 1 FROM user_module_blocks WHERE user_id=? AND module='rehabilitation'",{u["id"]}).empty(),
+              "Адміністратор обмежив доступ до направлень",403);
+    }
+    return saveConsultation(db,u,b);
+}
 if(path=="/api/assessments"&&method=="POST"){allow(u,{"psychologist"});int pid=num(b,"patient_id");getPatient(db,u,pid);auto tok=randomToken();db.query("INSERT INTO assessments(patient_id,psychologist_id,token,created,expires) VALUES(?,?,?,?,?)",{pid,u["id"],digest(tok),now(),epoch()+604800});int id=db.id();audit(db,u,"assign","assessment",id);return {{"id",id},{"link","/assessment#"+tok}};}
 if(path=="/api/mobile-update"||path=="/api/mobile-update/apk"){
     allow(u,{"admin","reception","psychologist","director"});
@@ -993,7 +1078,13 @@ if(std::regex_match(path,std::regex("/api/courses/[0-9]+"))&&method=="PATCH"){al
 
 if(std::regex_match(path,std::regex("/api/patients/[0-9]+/documents"))){int pid=std::stoi(path.substr(14,path.find("/documents")-14));getPatient(db,u,pid);if(method=="GET")return db.query("SELECT d.*,us.name created_by_name FROM patient_documents d JOIN users us ON us.id=d.created_by WHERE d.patient_id=?"+registrationDocumentFilter(u)+" ORDER BY d.id DESC",{pid});check(method=="POST","Метод не дозволений",405);return savePatientDocument(db,u,pid,b);}
 
-if(std::regex_match(path,std::regex("/api/patients/[0-9]+/referrals"))){int pid=std::stoi(path.substr(14,path.find("/referrals")-14));getPatient(db,u,pid);if(method=="GET")return patientReferralList(db,u,pid);check(method=="POST","Метод не дозволений",405);auto status=b.contains("status")?str(b,"status",20):"recommended";check(status=="recommended"||status=="sent"||status=="completed"||status=="cancelled","Некоректний статус направлення");db.query("INSERT INTO patient_referrals(patient_id,destination_type,destination_name,reason,status,created_by,created) VALUES(?,?,?,?,?,?,?)",{pid,str(b,"destination_type",100),str(b,"destination_name",200,false),str(b,"reason",3000,false),status,u["id"],now()});int id=db.id();audit(db,u,"create","referral",id);return {{"id",id}};}
+if(std::regex_match(path,std::regex("/api/patients/[0-9]+/referrals"))){
+    const int pid=std::stoi(path.substr(14,path.find("/referrals")-14));
+    getPatient(db,u,pid);
+    if(method=="GET") return patientReferralList(db,u,pid);
+    check(method=="POST","Метод не дозволений",405);
+    return {{"id",savePatientReferral(db,u,pid,b)}};
+}
 if(std::regex_match(path,std::regex("/api/referrals/[0-9]+"))&&method=="PATCH"){allow(u,{"admin","reception","psychologist"});int id=std::stoi(path.substr(15));auto rows=db.query("SELECT * FROM patient_referrals WHERE id=?",{id});check(!rows.empty(),"Направлення не знайдено",404);getPatient(db,u,rows[0]["patient_id"].get<int>());auto status=str(b,"status",20);check(status=="recommended"||status=="sent"||status=="completed"||status=="cancelled","Некоректний статус направлення");db.query("UPDATE patient_referrals SET status=? WHERE id=?",{status,id});audit(db,u,"update","referral",id);return {{"ok",true}};}
 
 if(path=="/api/stats"&&method=="GET"){allow(u,{"admin","director"});auto from=r.has_param("from")?r.get_param_value("from"):now().substr(0,8)+"01",to=r.has_param("to")?r.get_param_value("to"):now().substr(0,10);validDate(from);validDate(to);check(from<=to,"Перевірте період");J statuses=J::object();for(auto&a:db.query("SELECT status,count(*) n FROM appointments WHERE substr(start,1,10) BETWEEN ? AND ? GROUP BY status",{from,to}))statuses[a["status"].get<std::string>()]=a["n"];return {{"total_patients",db.query("SELECT count(*) n FROM patients")[0]["n"]},{"active_patients",db.query("SELECT count(*) n FROM patients WHERE status='active'")[0]["n"]},{"archived_patients",db.query("SELECT count(*) n FROM patients WHERE status='archived'")[0]["n"]},{"new_patients",db.query("SELECT count(*) n FROM patients WHERE substr(created,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"consultations",db.query("SELECT count(*) n FROM consultations WHERE substr(created,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"repeat_visits",db.query("SELECT count(*) n FROM consultations c WHERE substr(c.created,1,10) BETWEEN ? AND ? AND EXISTS(SELECT 1 FROM consultations old WHERE old.patient_id=c.patient_id AND old.id<c.id)",{from,to})[0]["n"]},{"avg_duration_minutes",db.query("SELECT coalesce(round(avg(duration_minutes)::numeric,0),0) n FROM consultations WHERE substr(created,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"active_courses",db.query("SELECT count(*) n FROM patient_courses WHERE status='active'")[0]["n"]},{"completed_courses",db.query("SELECT count(*) n FROM patient_courses WHERE ended_at IS NOT NULL AND substr(ended_at,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"signed_documents",db.query("SELECT count(*) n FROM patient_documents WHERE status='signed' AND substr(signed_at,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"outgoing_referrals",db.query("SELECT count(*) n FROM patient_referrals WHERE substr(created,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"supervisions_completed",db.query("SELECT count(*) n FROM supervisions WHERE status='completed' AND substr(scheduled_at,1,10) BETWEEN ? AND ?",{from,to})[0]["n"]},{"appointments",statuses},{"categories",db.query("SELECT category,count(*) n FROM patients GROUP BY category ORDER BY n DESC,category")},{"referral_sources",db.query("SELECT CASE WHEN referral_source='' THEN 'Не вказано' ELSE referral_source END source,count(*) n FROM patients GROUP BY source ORDER BY n DESC,source")},{"load",db.query("SELECT u.name,count(a.id) appointments,coalesce(round((sum(extract(epoch from (a.\"end\"::timestamp-a.start::timestamp)))/3600.0)::numeric,1),0) hours FROM users u LEFT JOIN appointments a ON a.psychologist_id=u.id AND a.status!='cancelled' AND substr(a.start,1,10) BETWEEN ? AND ? WHERE u.role='psychologist' GROUP BY u.id",{from,to})}};}

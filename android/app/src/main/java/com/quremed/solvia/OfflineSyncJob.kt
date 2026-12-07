@@ -42,7 +42,7 @@ class OfflineSyncJob : JobService() {
                 }.run()
                 val consultationsAuthorized = draftsAuthorized && ConsultationSync(store) { payload ->
                     if(cancelled.get() || store.session()?.optString("token") != auth) throw SyncFailure(401, "Потрібен повторний вхід")
-                    send(base, auth, payload)
+                    send(base, auth, payload, ConsultationSync.path(payload))
                 }.run()
                 val authorized=consultationsAuthorized && recovery.run()
                 if(!authorized) { store.revokeSession(); AppointmentReminders.restore(this) }
@@ -101,7 +101,7 @@ class OfflineSyncJob : JobService() {
     }
     override fun onStopJob(params: JobParameters): Boolean { active[params.jobId]?.set(true); return true }
     override fun onDestroy() { active.values.forEach { it.set(true) }; executor.shutdownNow(); super.onDestroy() }
-    private fun send(base: String, auth: String, payload: JSONObject, path: String = "/api/consultations", method: String = "POST"): JSONObject {
+    private fun send(base: String, auth: String, payload: JSONObject, path: String, method: String = "POST"): JSONObject {
         PhoneNetworkStats.sent(this,base)
         val connection = URL(base + path).openConnection() as HttpURLConnection
         try {

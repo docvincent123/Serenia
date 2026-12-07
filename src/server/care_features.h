@@ -1,4 +1,13 @@
 // Included after DB/validation/booking helpers. All routes run in the caller's transaction.
+J consultationReferral(const J& input) {
+    if(!input.contains("referral") || input["referral"].is_null()) return nullptr;
+    const auto& referral=input["referral"];
+    check(referral.is_object(),"Перевірте направлення");
+    return {{"destination_type",str(referral,"destination_type",100)},
+            {"destination_name",str(referral,"destination_name",200,false)},
+            {"reason",str(referral,"reason",3000,false)}};
+}
+
 std::string consultationFingerprint(const J&input){
     J canonical=J::object();
     for(auto key:{"note","goals","next_plan","homework","request_text","state_text","work_done","recommendations","result_text"})canonical[key]=str(input,key,10000,false);
@@ -7,6 +16,8 @@ std::string consultationFingerprint(const J&input){
     canonical["risk_level"]=risk.empty()?"low":risk;
     canonical["duration_minutes"]=input.value("duration_minutes",60);
     canonical["risk_flags"]=input.value("risk_flags",J::array());
+    const auto referral=consultationReferral(input);
+    if(!referral.is_null()) canonical["referral"]=referral;
     return digest(canonical.dump());
 }
 J privateDraft(DB&db,const J&u,int pid,const std::string&method,const J&body){
@@ -37,6 +48,12 @@ J privateDraft(DB&db,const J&u,int pid,const std::string&method,const J&body){
     auto flags=input.value("risk_flags",J::array());check(flags.is_array()&&flags.size()<=20,"Некоректні позначки");
     for(auto&flag:flags)check(flag.is_string()&&flag.get<std::string>().size()<=60&&flag.get<std::string>().find('\0')==std::string::npos,"Некоректна позначка");
     payload["risk_flags"]=flags;
+    const auto referral=consultationReferral(input);
+    if(!referral.is_null()) payload["referral"]=referral;
+    if(!rows.empty() && !input.contains("referral")) {
+        const auto prior=J::parse(rows[0]["payload"].get<std::string>());
+        check(consultationReferral(prior).is_null(),"Оновіть застосунок для редагування чернетки з направленням",409);
+    }
     check(payload.dump().size()<=100000,"Чернетка завелика");
     auto aid=payload.value("appointment_id",std::string());
     if(std::regex_match(aid,std::regex("[0-9]{1,9}"))) {

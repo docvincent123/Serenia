@@ -20,6 +20,20 @@ J patientReferralList(DB &db, const J &user, int id) {
                     "JOIN users us ON us.id=r.created_by WHERE r.patient_id=? ORDER BY r.id DESC",{id});
 }
 
+int savePatientReferral(DB& db,const J& author,int patient,const J& fields,
+                        const J& consultation=nullptr,const J* actor=nullptr) {
+    const auto status=fields.contains("status")?str(fields,"status",20):"recommended";
+    check(status=="recommended"||status=="sent"||status=="completed"||status=="cancelled",
+          "Некоректний статус направлення");
+    db.query("INSERT INTO patient_referrals(patient_id,destination_type,destination_name,reason,status,"
+             "created_by,created,consultation_id) VALUES(?,?,?,?,?,?,?,?)",
+             {patient,str(fields,"destination_type",100),str(fields,"destination_name",200,false),
+              str(fields,"reason",3000,false),status,author["id"],now(),consultation});
+    const int id=db.id();
+    audit(db,actor?*actor:author,"create","referral",id);
+    return id;
+}
+
 J savePatientDocument(DB&db,const J&u,int pid,const J&b){
  auto patient=getPatient(db,u,pid);
  const int consentVersion=b.value("consent_version",0);

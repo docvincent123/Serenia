@@ -161,7 +161,7 @@ class MainActivity : Activity() {
                     catch(e: ApiError) { throw SyncFailure(e.status, e.message ?: "Помилка сервера") }
                 }.run()
                 val consultationsAuthorized = draftsAuthorized && ConsultationSync(store) { payload ->
-                    try { requestAt(base, "POST", "/api/consultations", payload, sessionToken) as JSONObject }
+                    try { requestAt(base, "POST", ConsultationSync.path(payload), payload, sessionToken) as JSONObject }
                     catch(e: ApiError) { throw SyncFailure(e.status, e.message ?: "Помилка сервера") }
                 }.run()
                 val authorized = consultationsAuthorized && recovery.run()
@@ -552,6 +552,12 @@ class MainActivity : Activity() {
                 row.addView(title(WorkflowNotifications.title(event.optString("kind")),16f))
                 row.addView(caption(listOf(event.optString("start").takeIf { it.length>=16 }?.substring(11,16).orEmpty(),event.optString("room")).filter { it.isNotBlank() }.joinToString(" · ")))
                 row.addView(caption(event.optString("created").replace('T',' ')))
+                val patientId = event.optLong("patient_id")
+                val appointmentId = event.optLong("appointment_id")
+                if(event.optString("kind") == "patient.arrived" && event.optString("start").startsWith(currentShiftDate()) &&
+                    patientId > 0 && appointmentId > 0) {
+                    row.addView(secondary("Відкрити прийом") { visitDetailsScreen(patientId, appointmentId, "active") })
+                }
                 workflow.addView(row)
             }
         }
@@ -1462,6 +1468,20 @@ class MainActivity : Activity() {
                         val box = card(); box.addView(title(label, 17f)); box.addView(MobileUi.label(this, value).apply { setTextIsSelectable(true) }); content.addView(box)
                     }
                 }
+                val referrals = patient.optJSONArray("referrals") ?: JSONArray()
+                val recordId = record.optLong("id")
+                val referral = record.optJSONObject("referral") ?: (0 until referrals.length())
+                    .map { referrals.getJSONObject(it) }
+                    .firstOrNull { recordId > 0 && it.optLong("consultation_id") == recordId }
+                referral?.let {
+                    val box = card()
+                    box.addView(title("Направлення", 17f))
+                    for(key in listOf("destination_type", "destination_name", "reason")) {
+                        val value = it.optString(key)
+                        if(value.isNotBlank()) box.addView(MobileUi.label(this, value).apply { setTextIsSelectable(true) })
+                    }
+                    content.addView(box)
+                }
                 val amendments = record.optJSONArray("addenda") ?: JSONArray()
                 for(i in 0 until amendments.length()) {
                     val a = amendments.getJSONObject(i);val box=card()
@@ -1484,7 +1504,8 @@ class MainActivity : Activity() {
                 })
             } else if(from == "completed") content.addView(caption("Оновіть передавання, якщо запис ще зберігається на телефоні."))
             content.addView(secondary("Цілі та попередні рекомендації") { progressScreen(patientId,patient.optString("name")) {visitDetailsScreen(patientId,appointmentId,from)} })
-            if(from != "completed") content.addView(primary("Відкрити консультацію") { consultationDialog(patientId, patient.optString("name"), appointmentId) })
+            if(from != "completed" && record == null)
+                content.addView(primary("Почати консультацію") { consultationDialog(patientId, patient.optString("name"), appointmentId) })
         }
         val journal = offlineStore()
         val queue = journal.queue()
@@ -1498,12 +1519,17 @@ class MainActivity : Activity() {
             return JSONObject().put("id",patientId).put("name",local.optString("patient_name"))
                 .put("consultations",JSONArray().put(record))
         }
-        if(from == "completed" && local != null && offlineMode && journal.session() != null) {
+        val hasLocalRecord = from == "completed" && local != null && journal.session() != null
+        if(hasLocalRecord && offlineMode) {
             render(localCopy()); return
         }
-        mobileApi().call("GET", "/api/patients/$patientId", null, { result -> render(result as JSONObject) }, { message ->
-            if(from == "completed" && local != null && journal.session() != null) render(localCopy())
-            else content.addView(caption(message))
+        mobileApi().call("GET", "/api/patients/$patientId", null, { result ->
+            val patient = result as JSONObject
+            val history = patient.optJSONArray("consultations") ?: JSONArray()
+            val hasVisit = (0 until history.length()).any { history.getJSONObject(it).optLong("appointment_id") == appointmentId }
+            if(hasLocalRecord && !hasVisit) render(localCopy()) else render(patient)
+        }, { message ->
+            if(hasLocalRecord) render(localCopy()) else content.addView(caption(message))
         })
     }
 
@@ -1655,6 +1681,20 @@ class MainActivity : Activity() {
 
     private fun consultationDialog(patientId: Long, patientName: String) = consultationDialog(patientId, patientName, 0L)
     private fun consultationDialog(patientId: Long, patientName: String, preferredAppointment: Long) {
+        if(consultationWindow?.isShowing == true) return
+        if(preferredAppointment > 0) {
+            val draft = try { DraftStore(this, server, userId).read(patientId) } catch (_: Exception) {
+                showError("Не вдалося відкрити збережену чернетку"); return
+            }
+            if(draft != null && draft.optLong("appointment_id") != preferredAppointment) {
+                AlertDialog.Builder(this).setTitle("Є чернетка іншого прийому")
+                    .setMessage("Відкрийте попередню чернетку, щоб перевірити її перед початком нового прийому.")
+                    .setNegativeButton("Скасувати", null)
+                    .setPositiveButton("Відкрити чернетку") { _, _ -> consultationForm(patientId, patientName, 0L) }
+                    .show()
+                return
+            }
+        }
         if(preferredAppointment>0 && !offlineMode) {
             apiAsync("POST", "/api/appointments/$preferredAppointment/start", JSONObject().put("patient_id",patientId), onError={showError(it)}) {
                 consultationForm(patientId,patientName,preferredAppointment)
@@ -1667,9 +1707,10 @@ class MainActivity : Activity() {
         val savedDraft = try { draftStore.read(patientId) } catch (_: Exception) {
             Toast.makeText(this, "Локальну чернетку не вдалося розшифрувати. Її не видалено; новий текст не перезапише її.", Toast.LENGTH_LONG).show(); return
         }
-        val draftDate = savedDraft?.optString("consult_date", LocalDate.now().toString()) ?: LocalDate.now().toString()
+        val draftDate = savedDraft?.optString("consult_date")?.takeIf { it.isNotBlank() } ?: currentShiftDate()
         val clientKey = savedDraft?.optString("client_key")?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString()
         apiAsync("GET", "/api/appointments?date=" + draftDate) { result ->
+            if(consultationWindow?.isShowing == true) return@apiAsync
             val apps = result as JSONArray
             val eligible = mutableListOf<JSONObject>()
             val queued = journal.queue()
@@ -1701,7 +1742,7 @@ class MainActivity : Activity() {
                     }.show()
                 return@apiAsync
             }
-            if (eligible.isEmpty()) {
+            if (eligible.isEmpty() || (preferredAppointment > 0 && eligible.none { it.optLong("id") == preferredAppointment })) {
                 showError(if(queuedAppointments.isNotEmpty()) "Консультація для доступного прийому вже у черзі. Відкрийте «Синхронізація» для перегляду." else "На обрану дату немає завантаженого активного запису цього пацієнта.")
                 return@apiAsync
             }
@@ -1747,8 +1788,8 @@ class MainActivity : Activity() {
                 return runCatching { java.time.Duration.between(java.time.LocalDateTime.parse(a.getString("start")), java.time.LocalDateTime.parse(a.getString("end"))).toMinutes().toInt().coerceIn(10,480) }.getOrDefault(60)
             }
             val requestText = edit("Запит / причина звернення").apply { minLines = 2 }
-            val stateText = edit("Стан на початку консультації").apply { minLines = 2 }
-            val workDone = edit("Що було проведено").apply { minLines = 3 }
+            val stateText = edit("Скарги та стан пацієнта").apply { minLines = 2 }
+            val workDone = edit("Опишіть проведену роботу").apply { minLines = 3 }
             val note = edit("Приватна нотатка психолога").apply { minLines = 3 }
             val goals = edit("Цілі роботи").apply { minLines = 2 }
             val next = edit("План наступної консультації").apply { minLines = 2 }
@@ -1847,6 +1888,25 @@ class MainActivity : Activity() {
                 box.addView(resultText)
             }
 
+            var referral = savedDraft?.optJSONObject("referral")
+            var referralChanged: () -> Unit = {}
+            val referralLabel = caption("")
+            val removeReferral = secondary("Прибрати направлення") {}
+            val referralButton = secondary("Додати направлення") {
+                editConsultationReferral(referral) { selection ->
+                    referral = selection
+                    referralChanged()
+                }
+            }
+            fun showReferral() {
+                referralLabel.text = referral?.optString("destination_type").orEmpty()
+                val visible = if(referral == null) View.GONE else View.VISIBLE
+                referralLabel.visibility = visible
+                removeReferral.visibility = visible
+                referralButton.text = if(referral == null) "Додати направлення" else "Редагувати направлення"
+            }
+            removeReferral.setOnClickListener { referral = null; referralChanged() }
+            showReferral()
             section("Рекомендації та подальший план", "Домашнє завдання й план наступної зустрічі.") { box ->
                 box.addView(caption("План наступної консультації"))
                 box.addView(next)
@@ -1856,6 +1916,10 @@ class MainActivity : Activity() {
                 addGap(box)
                 box.addView(caption("Рекомендації"))
                 box.addView(recommendations)
+                addGap(box)
+                box.addView(referralLabel)
+                box.addView(referralButton)
+                box.addView(removeReferral)
             }
 
             section("Ризики та контроль", "Позначте лише оцінені вами ризики.") { box ->
@@ -1887,6 +1951,7 @@ class MainActivity : Activity() {
                     .put("duration_minutes", plannedMinutes())
                     .put("consultation_type", typeValues[typeSpinner.selectedItemPosition])
                     .put("risk_level", riskValues[riskSpinner.selectedItemPosition]).put("risk_flags", flags)
+                    .put("referral", referral ?: JSONObject.NULL)
                 textFields.forEach { (key, field) -> value.put(key, field.text.toString()) }; return value
             }
             val tools = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16)) }
@@ -1925,6 +1990,7 @@ class MainActivity : Activity() {
                 localSaveHandler.removeCallbacks(localSaveTask)
                 localSaveHandler.postDelayed(localSaveTask, 420)
             }
+            referralChanged = { showReferral(); queueLocalSave() }
             val watcher = object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { queueLocalSave() }
@@ -1980,39 +2046,18 @@ class MainActivity : Activity() {
                 }
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE).apply { isAllCaps = false; setTextColor(muted) }
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val minutes = plannedMinutes()
-                    if (note.text.toString().isBlank()) {
-                        focusField(note); Toast.makeText(this, "Заповніть приватну нотатку психолога.", Toast.LENGTH_LONG).show()
+                    if(workDone.text.isBlank() && note.text.isBlank()) {
+                        focusField(workDone)
+                        Toast.makeText(this, "Опишіть проведену роботу або додайте нотатку.", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
 
-                    val appointment = eligible[appointmentSpinner.selectedItemPosition]
-                    val flags = JSONArray()
-                    flagChecks.forEachIndexed { index, check ->
-                        if (check.isChecked) flags.put(flagValues[index].first)
-                    }
-                    val payload = JSONObject()
-                        .put("client_key", clientKey)
-                        .put("patient_id", patientId)
-                        .put("consult_date", draftDate)
-                        .put("appointment_id", appointment.getLong("id"))
-                        .put("note", note.text.toString())
-                        .put("goals", goals.text.toString())
-                        .put("next_plan", next.text.toString())
-                        .put("homework", homework.text.toString())
-                        .put("recommendations", recommendations.text.toString())
-                        .put("consultation_type", typeValues[typeSpinner.selectedItemPosition])
-                        .put("duration_minutes", minutes)
-                        .put("request_text", requestText.text.toString())
-                        .put("state_text", stateText.text.toString())
-                        .put("work_done", workDone.text.toString())
-                        .put("result_text", resultText.text.toString())
-                        .put("risk_level", riskValues[riskSpinner.selectedItemPosition])
-                        .put("risk_flags", flags)
+                    val payload = snapshot().put("patient_id", patientId)
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
                     textFields.values.forEach { it.isEnabled = false }
                     listOf(appointmentSpinner, typeSpinner, riskSpinner).forEach { it.isEnabled = false }
                     flagChecks.forEach { it.isEnabled = false }
+                    referralButton.isEnabled = false; removeReferral.isEnabled = false
                     persistDraft(); submitted = true
                     val base = server; val auth = token; val uid = userId
                     io.execute {
@@ -2041,6 +2086,7 @@ class MainActivity : Activity() {
                                 textFields.values.forEach { it.isEnabled = true }
                                 listOf(appointmentSpinner, typeSpinner, riskSpinner).forEach { it.isEnabled = true }
                                 flagChecks.forEach { it.isEnabled = true }
+                                referralButton.isEnabled = true; removeReferral.isEnabled = true
                                 showError(error!!)
                             }
                         }
@@ -2053,6 +2099,40 @@ class MainActivity : Activity() {
             dialog.window?.let { lightSystemBars(it) }
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
+    }
+
+    private fun editConsultationReferral(existing: JSONObject?, save: (JSONObject) -> Unit) {
+        val form = root()
+        val destinations = referralDestinations.toMutableList()
+        val selected = existing?.optString("destination_type").orEmpty()
+        if(selected.isNotBlank() && selected !in destinations) destinations.add(selected)
+        val destination = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, destinations)
+            setSelection(destinations.indexOf(selected).coerceAtLeast(0))
+        }
+        val name = edit("Заклад або спеціаліст (необов’язково)").apply {
+            filters = arrayOf(Utf8LengthFilter(200))
+            setText(existing?.optString("destination_name").orEmpty())
+        }
+        val reason = edit("Причина направлення (необов’язково)").apply {
+            filters = arrayOf(Utf8LengthFilter(3000))
+            minLines = 2
+            setText(existing?.optString("reason").orEmpty())
+        }
+        form.addView(caption("До кого направити"))
+        form.addView(destination)
+        form.addView(name)
+        form.addView(reason)
+        AlertDialog.Builder(this)
+            .setTitle("Направлення")
+            .setView(scroll(form))
+            .setNegativeButton("Скасувати", null)
+            .setPositiveButton("Додати до консультації") { _, _ ->
+                save(JSONObject().put("destination_type", destination.selectedItem.toString())
+                    .put("destination_name", name.text.toString().trim())
+                    .put("reason", reason.text.toString().trim()))
+            }
+            .show()
     }
 
     private fun logout() {
@@ -2334,7 +2414,7 @@ class MainActivity : Activity() {
                 try {
                     val authorized = ConsultationSync(reportStore) { record ->
                         check(reportStore.session()?.optString("token") == auth) { "Сесію завершено. Увійдіть знову." }
-                        try { requestAt(base, "POST", "/api/consultations", record, auth) as JSONObject }
+                        try { requestAt(base, "POST", ConsultationSync.path(record), record, auth) as JSONObject }
                         catch(e: ApiError) { throw SyncFailure(e.status, e.message ?: "Помилка сервера") }
                     }.run()
                     check(authorized) { "Сесія завершилась. Увійдіть знову; записи залишаються на телефоні." }

@@ -20,7 +20,7 @@ Dialog {
         }
     }
     function show(id){validation="";reason.text="";confirmed.checked=false;conflict.checked=false;choice.currentIndex=0;bridge.openDetail("recovery",id);open()}
-    function textFor(payload){return payload?[payload.request_text,payload.state_text,payload.work_done,payload.note,payload.goals,payload.result_text,payload.recommendations,payload.homework,payload.next_plan].filter(Boolean).join("\n\n"):"Відсутній"}
+    function textFor(payload){return payload?[payload.request_text,payload.state_text,payload.work_done,payload.note,payload.goals,payload.result_text,payload.recommendations,payload.homework,payload.next_plan,payload.referral ? [qsTr("Направлення"),payload.referral.destination_type,payload.referral.destination_name,payload.referral.reason].filter(Boolean).join(" · ") : ""].filter(Boolean).join("\n\n"):"Відсутній"}
     Connections { target:root.bridge; function onOperationCompleted(operation){if(operation==="workspace")root.close()} function onStateChanged(){if(!root.bridge.authenticated)root.close()} }
     component Action: Button {
         id:control

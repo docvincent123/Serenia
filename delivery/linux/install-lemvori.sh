@@ -16,13 +16,13 @@ sha256sum -c SHA256SUMS
 if [[ $mode != client ]]; then
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
-  tar -xzf Serenia-3.15.1-server-source.tar.gz -C "$work"
+  tar -xzf Serenia-3.15.2-server-source.tar.gz -C "$work"
   # GitHub's ZIP transport does not retain file modes.
   install -m 0755 "$bundle/lemvori-care-api-ubuntu24.04-amd64" "$work/lemvori-care-api"
-  bash "$work/Serenia-3.15.1/deploy/lemvori-care/install.sh" \
+  bash "$work/Serenia-3.15.2/deploy/lemvori-care/install.sh" \
     --server-binary "$work/lemvori-care-api" "$@"
 fi
 if [[ $mode == client ]]; then apt-get update; fi
 if [[ $mode != prepare-center ]]; then
-  apt-get install -y "$bundle/lemvori-care-native_3.15.1+182056_amd64.deb"
+  apt-get install -y "$bundle/lemvori-care-native_3.15.2+182057_amd64.deb"
 fi
