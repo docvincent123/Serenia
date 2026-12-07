@@ -32,15 +32,12 @@ if [[ $# -eq 2 ]]; then
   command -v python3 >/dev/null && python3 "$package/subscription-sync.py" --validate-origin "$subscription_hub" ||
     { echo 'An HTTPS Company Control origin is required, along with Python 3.' >&2; exit 2; }
 fi
-# Back up using the existing installation before taking its maintenance lock.
 if [[ $mode == upgrade ]]; then
   [[ -x /opt/lemvori-care/lemvori-care-api &&
-     -x /usr/local/sbin/lemvori-carectl &&
      $(systemctl show --property=LoadState --value lemvori-care.service) == loaded ]] || {
     echo 'Expected an existing lemvori-care.service. A classic solvia.service requires a separate data migration.' >&2
     exit 1
   }
-  /usr/local/sbin/lemvori-carectl backup
 fi
 # Serialize installation with backup and restore before changing host state.
 install -d -m 0700 -o root -g root /run/lemvori-care
@@ -126,6 +123,20 @@ elif [[ $count == 0 ]]; then
 fi
 install -d -m 0700 -o root -g root /var/backups/lemvori-care
 bash "$package/provision-backup-key.sh" /etc/lemvori-care/backup.agekey
+if [[ $mode == upgrade ]]; then
+  # Use this package's backup routines so older management commands can be upgraded too.
+  (
+    source "$package/backup-archive.sh"
+    pending_backup=$(mktemp --suffix=.dump.age /var/backups/lemvori-care/.upgrade.XXXXXXXX)
+    trap 'rm -f -- "$pending_backup"' EXIT
+    capture_backup > "$pending_backup"
+    read_backup "$pending_backup" | pg_restore --file=/dev/null --exit-on-error
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    target="/var/backups/lemvori-care/lemvori-core-$stamp.dump.age"
+    ln -- "$pending_backup" "$target"
+    echo "Lemvori Care database backup: $target"
+  )
+fi
 install -o root -g root -m 0644 "$source_dir/tools/check-encrypted-storage.py" /opt/lemvori-care/check-encrypted-storage.py
 install -o root -g root -m 0755 "$package/storage-check.sh" /opt/lemvori-care/storage-check.sh
 install -o root -g root -m 0644 "$package/backup-archive.sh" /opt/lemvori-care/backup-archive.sh
