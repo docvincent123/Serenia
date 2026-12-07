@@ -153,6 +153,7 @@ class NativeWorkflowTest {
                 val labels = views(root).filterIsInstance<Button>().map { it.text.toString() }
                 assertFalse(labels.contains("Архів зміни"))
                 assertEquals(listOf("Увійти"), labels)
+                assertTrue(views(root).filterIsInstance<TextView>().any { it.text.toString() == "Підключення до сервера" && it.isClickable })
                 button(root, "Увійти").performClick()
                 assertTrue(views(root).filterIsInstance<TextView>().any { it.text.toString() == "Введіть логін і пароль." })
             }

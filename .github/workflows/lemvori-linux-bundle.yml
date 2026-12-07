@@ -23,7 +23,7 @@ jobs:
       - name: Install Ubuntu build and smoke test dependencies
         timeout-minutes: 6
         run: |
-          sudo apt-get update -o Acquire::Retries=2
+          bash tools/ci-ubuntu-apt.sh
           sudo apt-get install -y --no-install-recommends \
             cmake g++ ninja-build libssl-dev libpq-dev libcpp-httplib-dev nlohmann-json3-dev \
             qt6-base-dev qt6-declarative-dev qt6-svg-dev libqt6svg6 \
@@ -63,6 +63,41 @@ jobs:
             > delivery/linux/stage/Serenia-3.15.0-server-source.tar.gz
           cp delivery/linux/ПОЧАТОК.md delivery/linux/install-lemvori.sh delivery/linux/stage/
           bash delivery/linux/assemble.sh
+      - name: Install and upgrade a synthetic centre from the delivered files
+        timeout-minutes: 6
+        working-directory: delivery/linux/stage
+        env:
+          TZ: Europe/Kyiv
+        run: |
+          ip=$(python3 ../../../deploy/lemvori-care/network-address.py)
+          test "$ip" != 127.0.0.1
+          chmod 0644 lemvori-care-api-ubuntu24.04-amd64
+          printf '%s\n' release-check 'Тестовий адміністратор' 'Synthetic-password-3.15' 'Synthetic-password-3.15' |
+            sudo bash install-lemvori.sh server --address "$ip"
+          sudo lemvori-carectl health > "$RUNNER_TEMP/center-before.json"
+          sudo lemvori-carectl profile > "$RUNNER_TEMP/center.solvia"
+          sudo bash install-lemvori.sh upgrade
+          sudo lemvori-carectl health > "$RUNNER_TEMP/center-after.json"
+          test "$(dpkg-query -W -f='${Version}' solvia-native)" = '3.15.0+182055'
+          sudo lemvori-carectl list-backups | grep -Eq 'lemvori-core-.*\.dump\.age$'
+          sudo curl -fsS --cacert /etc/lemvori-care/ca/ca.crt \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"release-check","password":"Synthetic-password-3.15","platform":"CI"}' \
+            https://127.0.0.1:8443/api/login > "$RUNNER_TEMP/center-login.json"
+          python3 - "$RUNNER_TEMP" "$ip" <<'PYTHON'
+          import json
+          import pathlib
+          import sys
+
+          temp, ip = pathlib.Path(sys.argv[1]), sys.argv[2]
+          before = json.loads((temp / 'center-before.json').read_text())
+          after = json.loads((temp / 'center-after.json').read_text())
+          profile = json.loads((temp / 'center.solvia').read_text())
+          login = json.loads((temp / 'center-login.json').read_text())
+          assert before == after and after['version'] == '3.15.0'
+          assert profile['server_id'] == after['server_id'] and profile['https_url'] == f'https://{ip}:8443'
+          assert login['user']['role'] == 'admin'
+          PYTHON
       - uses: actions/upload-artifact@v4
         with:
           name: Lemvori-Care-3.15.0-Ubuntu-24.04-amd64

@@ -1200,7 +1200,13 @@ class MainActivity : Activity() {
             if(action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { submit?.performClick(); true } else false
         }
         form.addView(submit); body.addView(form)
-        body.addView(secondary("Підключення до сервера") { setupScreen() })
+        body.addView(caption("Підключення до сервера").apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setTextColor(MobileUi.accent)
+            isFocusable = true
+            setOnClickListener { setupScreen() }
+        })
         body.addView(caption("Lemvori Care ${BuildConfig.VERSION_NAME}").apply { gravity = Gravity.CENTER })
         mount(scroll(body))
     }

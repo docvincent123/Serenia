@@ -17,9 +17,12 @@ if [[ $mode != client ]]; then
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
   tar -xzf Serenia-3.15.0-server-source.tar.gz -C "$work"
+  # GitHub's ZIP transport does not retain file modes.
+  install -m 0755 "$bundle/lemvori-care-api-ubuntu24.04-amd64" "$work/lemvori-care-api"
   bash "$work/Serenia-3.15.0/deploy/lemvori-care/install.sh" \
-    --server-binary "$bundle/lemvori-care-api-ubuntu24.04-amd64" "$@"
+    --server-binary "$work/lemvori-care-api" "$@"
 fi
+if [[ $mode == client ]]; then apt-get update; fi
 if [[ $mode != prepare-center ]]; then
   apt-get install -y "$bundle/lemvori-care-native_3.15.0+182055_amd64.deb"
 fi
