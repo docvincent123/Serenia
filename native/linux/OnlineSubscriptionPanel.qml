@@ -15,6 +15,7 @@ ColumnLayout {
     readonly property bool canPair: configured && ["unpaired", "pairing_expired", "revoked"].includes(phase)
     readonly property string statusText: {
         if (phase === "unsupported") return "Потрібне оновлення сервера"
+        if (phase === "subscription_unreachable") return "Служба підписки недоступна"
         if (!phase) return subscription.fetch_error ? "Збій перевірки" : "Перевіряємо сервер"
         if (!configured) return "Потрібна адреса"
         if (phase === "pairing") return subscription.code ? "Очікує підтвердження" : "Запит коду"
@@ -41,7 +42,7 @@ ColumnLayout {
     CareStatus {
         text: panel.statusText
         tone: panel.access.status === "active" ? "success" :
-              panel.phase === "unsupported" || panel.subscription.fetch_error ? "attention" : "neutral"
+              ["unsupported", "subscription_unreachable"].includes(panel.phase) || panel.subscription.fetch_error ? "attention" : "neutral"
     }
 
     Label {
@@ -49,7 +50,10 @@ ColumnLayout {
         visible: !!text
         text: {
             if (panel.phase === "unsupported")
-                return "Оновіть серверний пакет Lemvori Care на ПК закладу."
+                return (panel.bridge.serverVersion ? "Сервер " + panel.bridge.serverVersion + ". " : "") +
+                    "На серверному ПК запустіть інсталятор із нового комплекту з параметром --upgrade."
+            if (panel.phase === "subscription_unreachable")
+                return "Сервер " + panel.bridge.serverVersion + " відповідає. Перевірте серверний пакет або адресу підключення."
             if (!panel.phase) return panel.subscription.fetch_error || ""
             if (!panel.configured) return panel.localSetup ?
                 "Для отримання коду потрібна адреса Company Control." :

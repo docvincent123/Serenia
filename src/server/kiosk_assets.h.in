@@ -1,4 +1,0 @@
-#pragma once
-constexpr char kioskHtml[] = R"KIOSK(@LEMVORI_KIOSK_HTML@)KIOSK";
-constexpr char kioskCss[] = R"KIOSK(@LEMVORI_KIOSK_CSS@)KIOSK";
-constexpr char kioskScript[] = R"KIOSK(@LEMVORI_KIOSK_SCRIPT@)KIOSK";

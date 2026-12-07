@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Solvia VERSION 3.14.2 LANGUAGES CXX)
+project(Solvia VERSION 3.14.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,13 +26,6 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/server/schema.sql" SOLVIA_SCHEMA)
 # Keep each raw literal below MSVC C2026 limits as the schema grows.
 string(REPLACE "\n" "\n)SOLVIA\"\nR\"SOLVIA(" SOLVIA_SCHEMA "${SOLVIA_SCHEMA}")
 configure_file(src/server/schema.h.in generated/schema.h @ONLY)
-
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  src/server/kiosk/index.html src/server/kiosk/style.css src/server/kiosk/app.js)
-file(READ src/server/kiosk/index.html LEMVORI_KIOSK_HTML)
-file(READ src/server/kiosk/style.css LEMVORI_KIOSK_CSS)
-file(READ src/server/kiosk/app.js LEMVORI_KIOSK_SCRIPT)
-configure_file(src/server/kiosk_assets.h.in generated/kiosk_assets.h @ONLY)
 
 add_executable(SolviaServer src/server/main.cpp)
 target_include_directories(SolviaServer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

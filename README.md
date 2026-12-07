@@ -1,6 +1,6 @@
 # Lemvori Care 3.13 · build 182046
 
-Linux Qt Native `3.14.2+182053`, API `3.14.2`, Android versionCode `182046`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
+Linux Qt Native `3.14.3+182054`, API `3.14.3`, Android versionCode `182046`. Дивіться [інструкцію для Linux](delivery/linux/ПОЧАТОК.md).
 Деталі змін і встановлення: [випуск 3.13](docs/RELEASE-3.13.md).
 Для пілоту Qt Native з Linux-сервером дивіться [встановлення, активацію і профіль закладу](docs/LEMVORI-CARE-ADMIN-GUIDE.md).
 

@@ -5,7 +5,7 @@ set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 build=${SOLVIA_NATIVE_BUILD_DIR:-"$root/build/native-linux"}
 binary="$build/solvia-native"
-version=${SOLVIA_NATIVE_VERSION:-$(cat "$build/lemvori-version.txt" 2>/dev/null || printf %s 3.14.2+182053)}
+version=${SOLVIA_NATIVE_VERSION:-$(cat "$build/lemvori-version.txt" 2>/dev/null || printf %s 3.14.3+182054)}
 [[ -x $binary ]] || { echo "Спочатку зберіть $binary" >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "Потрібен dpkg-deb" >&2; exit 1; }
 stage=$(mktemp -d)

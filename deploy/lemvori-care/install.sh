@@ -9,13 +9,19 @@ mode=interactive
 subscription_hub=
 case $# in
   0) ;;
-  1) [[ $1 == --prepare-center ]] || exit 2; mode=prepare ;;
+  1)
+    case $1 in
+      --prepare-center) mode=prepare ;;
+      --upgrade) mode=upgrade ;;
+      *) exit 2 ;;
+    esac
+    ;;
   2) [[ $1 == --subscription-hub ]] || exit 2; subscription_hub=$2 ;;
   4)
     [[ $1 == --admin-setup && -s $2 && -f $2 && ! -L $2 && $(stat -c %s -- "$2") -le 32768 ]] || exit 2
     mode=signed; setup_file=$2; publisher_key=$3; publisher_fingerprint=$4
     [[ $publisher_fingerprint =~ ^[a-f0-9]{64}$ ]] || exit 2 ;;
-  *) echo 'Usage: install.sh [--subscription-hub HTTPS_ORIGIN | --prepare-center | --admin-setup FILE PUBLIC.pem SHA256]' >&2; exit 2 ;;
+  *) echo 'Usage: install.sh [--upgrade | --subscription-hub HTTPS_ORIGIN | --prepare-center | --admin-setup FILE PUBLIC.pem SHA256]' >&2; exit 2 ;;
 esac
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 package=$source_dir/deploy/lemvori-care
@@ -25,6 +31,16 @@ package=$source_dir/deploy/lemvori-care
 if [[ $# -eq 2 ]]; then
   command -v python3 >/dev/null && python3 "$package/subscription-sync.py" --validate-origin "$subscription_hub" ||
     { echo 'An HTTPS Company Control origin is required, along with Python 3.' >&2; exit 2; }
+fi
+# Back up using the existing installation before taking its maintenance lock.
+if [[ $mode == upgrade ]]; then
+  [[ -x /opt/lemvori-care/lemvori-care-api &&
+     -x /usr/local/sbin/lemvori-carectl &&
+     $(systemctl show --property=LoadState --value lemvori-care.service) == loaded ]] || {
+    echo 'Expected an existing lemvori-care.service. A classic solvia.service requires a separate data migration.' >&2
+    exit 1
+  }
+  /usr/local/sbin/lemvori-carectl backup
 fi
 # Serialize installation with backup and restore before changing host state.
 install -d -m 0700 -o root -g root /run/lemvori-care
@@ -62,7 +78,9 @@ install -d -m 0750 -o root -g lemvori-care /etc/lemvori-care/license
 unset PGPASSWORD
 export LEMVORI_DATABASE_URL='host=127.0.0.1 port=5432 dbname=lemvori_core user=lemvori_app'
 export PGPASSFILE=/etc/lemvori-care/pgpass
-bash "$package/provision-postgres.sh" "$PGPASSFILE"
+if [[ $mode != upgrade ]]; then
+  bash "$package/provision-postgres.sh" "$PGPASSFILE"
+fi
 
 dbpsql() {
   runuser -u lemvori-care -- env -u PGPASSWORD PGPASSFILE="$PGPASSFILE" \
@@ -82,7 +100,12 @@ fi
 has_users=$(dbpsql -Atc "SELECT to_regclass('public.users') IS NOT NULL")
 count=0
 if [[ $has_users == t ]]; then count=$(dbpsql -Atc 'SELECT count(*) FROM users'); fi
-if [[ $mode == signed ]]; then
+if [[ $mode == upgrade ]]; then
+  [[ $count != 0 ]] || {
+    echo 'No accounts found in the target database. Check the server connection before upgrading.' >&2
+    exit 1
+  }
+elif [[ $mode == signed ]]; then
   [[ $count == 0 ]] || { echo 'The existing center already has users.' >&2; exit 1; }
   bash "$package/install-publisher-key.sh" --no-restart "$publisher_key" "$publisher_fingerprint"
 elif [[ $count == 0 ]]; then

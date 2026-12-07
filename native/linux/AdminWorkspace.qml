@@ -31,14 +31,12 @@ Item {
         {key:"license",label:"Підписка",detail:"Код підключення, план і строк дії"},
         {key:"modules",label:"Модулі",detail:"Функції в межах ліцензії"},
         {key:"team",label:"Працівники",detail:"Облікові записи, ролі та статус"},
-        {key:"staff-availability",label:"Графіки й відпустки",detail:"Робочі години та періоди відсутності"},
         {key:"shift-reports",label:"Звіти змін",detail:"Подані звіти працівників"},
         {key:"permissions",label:"Права доступу",detail:"Обмеження модулів у межах ролей"},
         {key:"services",label:"Напрямки роботи",detail:"Спеціалізації та послуги"},
         {key:"rooms",label:"Кабінети",detail:"Типи та місткість кабінетів"},
-        {key:"workflow",label:"Графік і записи",detail:"Робочі дні й правила запису"},
+        {key:"workflow",label:"Години прийому",detail:"Робочі дні закладу та правила запису"},
         {key:"access",label:"Доступ реєстратури",detail:"Дозвіл на робочу зміну"},
-        {key:"kiosks",label:"Lemvori Kiosk",detail:"Реєстрація й відкликання терміналів"},
         {key:"tv-displays",label:"Електронне табло",detail:"Телевізори та виклики"},
         {key:"forms",label:"Бланки й підписи",detail:"PDF-форми з полями для підписів"},
         {key:"consent-policy",label:"Згоди пацієнтів",detail:"Затверджені тексти та версії"},
@@ -50,7 +48,7 @@ Item {
         {key:"database",label:"База й копії",detail:"PostgreSQL і резервні копії"}
     ]
     readonly property var sectionOptions: [{key:"",label:"Усі налаштування"}]
-        .concat(sections.filter(item => item.key !== "overview"))
+        .concat(sections.filter(item => item.key !== "overview" && item.key !== "license"))
     readonly property var serviceOptions: {
         const items = [{key: "", label: "Без прив’язки до напрямку"}]
         const services = bridge.serviceChoices || []
@@ -105,8 +103,7 @@ Item {
         {key:"other", label:"Інший напрямок"}
     ]
     readonly property bool listEditable: ["team","rooms","services","tv-displays","templates"].includes(section)
-    readonly property bool addOnly: ["staff-availability","kiosks"].includes(section)
-    readonly property bool hasRows: listEditable || addOnly || ["permissions","sessions","audit"].includes(section)
+    readonly property bool hasRows: listEditable || ["permissions","sessions","audit"].includes(section)
     readonly property bool detailsEditable: ["access","workflow","center","service-state"].includes(section)
     readonly property var currentSection: sections.find(item => item.key === section)
     readonly property var schema: ({
@@ -122,16 +119,6 @@ Item {
             {key:"password", label:"Пароль", type:"password"},
             {key:"active", label:"Обліковий запис активний", type:"check", initial:true, editOnly:true}
         ],
-        "staff-availability":[
-            {key:"user_id", label:"Працівник", options:[{key:0,label:"Оберіть працівника"}].concat(
-                bridge.staffChoices.filter(person => person.active).map(person => ({key:person.id,label:person.name}))), initial:0},
-            {key:"kind", label:"Тип", options:[{key:"work",label:"Робочі години"},{key:"leave",label:"Відпустка"}], initial:"work"},
-            {key:"date_from", label:"Початкова дата (РРРР-ММ-ДД)", initial:today},
-            {key:"date_to", label:"Кінцева дата включно (РРРР-ММ-ДД)", initial:today},
-            {key:"time_from", label:"Робота з (ГГ:ХХ)", initial:"08:00", role:"work"},
-            {key:"time_to", label:"Робота до (ГГ:ХХ)", initial:"17:00", role:"work"}
-        ],
-        kiosks:[{key:"name",label:"Назва термінала"}],
         "service-state":[
             {key:"mode",label:"Режим",options:[{key:"ready",label:"Робочий"},{key:"maintenance",label:"Обслуговування"}]},
             {key:"message",label:"Повідомлення працівникам"}
@@ -205,7 +192,7 @@ Item {
     function edit(record) {
         form.recordId = Number(record.id || 0)
         form.values = Object.assign({}, record)
-        form.selectedRole = section === "staff-availability" ? "work" : record.role || "reception"
+        form.selectedRole = record.role || "reception"
         if (section === "access") {
             form.values.start_time = (record.starts_at || "").slice(11,16) || "08:00"
             form.values.enabled = record.enabled === undefined ? true : record.enabled
@@ -225,14 +212,6 @@ Item {
     }
 
     component Action: CareButton {}
-    Timer {
-        interval: 15000; repeat: true
-        running: root.visible && root.section === "kiosks" && root.bridge.authenticated
-        onTriggered: {
-            if (!root.bridge.working && !form.opened && !removeEntry.opened) root.bridge.loadAdminSection("kiosks")
-        }
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 20
@@ -288,10 +267,9 @@ Item {
                         }
                     }
                     Action {
-                        text: root.section === "kiosks" ? "Підключити кіоск" : "+ Додати"
-                        primary: true; visible: root.listEditable || root.addOnly
-                        enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0) &&
-                            (root.section !== "staff-availability" || root.bridge.staffChoices.length > 0)
+                        text: "+ Додати"
+                        primary: true; visible: root.listEditable
+                        enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0)
                         onClicked: root.edit({})
                     }
                     Action {
@@ -317,7 +295,7 @@ Item {
                             }
                             Label {
                                 Layout.fillWidth: true; wrapMode: Text.WordWrap; textFormat: Text.PlainText
-                                text: (root.bridge.online ? "Сервер на зв’язку" : "Сервер недоступний") +
+                                text: (root.bridge.online ? (root.bridge.serverVersion ? "Сервер " + root.bridge.serverVersion : "Сервер на зв’язку") : "Сервер недоступний") +
                                       (root.bridge.licenseStatus.mode === "online" ? " · Підписка "+centerSettings.licenseStateText.toLowerCase() : "")
                                 color: root.bridge.online ? root.muted : "#8C3632"; font.pixelSize: 13
                             }
@@ -328,15 +306,6 @@ Item {
                             primary: true
                             onClicked: root.select("license")
                         }
-                    }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#E3E7EB" }
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 7
-                        Action { text:"Працівники"; onRail:true; onClicked:root.select("team") }
-                        Action { text:"Графіки й відпустки"; onRail:true; onClicked:root.select("staff-availability") }
-                        Action { text:"Резервні копії"; onRail:true; onClicked:root.select("database") }
-                        Action { text:"Кіоск"; onRail:true; onClicked:root.select("kiosks") }
                     }
                 }
                 Label { textFormat:Text.PlainText;
@@ -439,11 +408,6 @@ Item {
                                 Label { textFormat:Text.PlainText;
                                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.muted
                                     text: {
-                                        if (root.section === "staff-availability") return [modelData.kind === "leave" ? "Відпустка" : "Робочі години",
-                                            modelData.date_from + " — " + modelData.date_to,
-                                            modelData.time_from ? modelData.time_from + "–" + modelData.time_to : ""].filter(Boolean).join(" · ")
-                                        if (root.section === "kiosks") return [modelData.revoked_at ? "Доступ відкликано" :
-                                            modelData.online ? "Онлайн" : "Офлайн", modelData.last_seen].filter(Boolean).join(" · ")
                                         if (root.section === "team") return [modelData.login, root.readable(root.roles,modelData.role), root.readable(root.positions,modelData.job_title), modelData.primary_service_name, modelData.active ? "Активний" : "Вимкнений"].filter(Boolean).join(" · ")
                                         if (root.section === "permissions") return [modelData.login, root.readable(root.roles,modelData.role), "Обмежено модулів: " + (modelData.blocked_modules || []).length].filter(Boolean).join(" · ")
                                         if (root.section === "rooms") return [modelData.code, root.readable(root.roomTypes,modelData.type), modelData.capacity + " місць", modelData.active ? "Доступний" : "Вимкнений"].filter(Boolean).join(" · ")
@@ -459,16 +423,6 @@ Item {
                                 visible: root.section === "permissions"
                                 enabled: !root.bridge.working && modelData.role !== "admin"
                                 onClicked: root.openPermissions(modelData)
-                            }
-                            Action {
-                                visible: root.addOnly && !modelData.revoked_at
-                                text: root.section === "kiosks" ? "Відкликати" : "Скасувати"
-                                enabled: !root.bridge.working
-                                onClicked: {
-                                    removeEntry.targetId = Number(modelData.id)
-                                    removeEntry.targetSection = root.section
-                                    removeEntry.open()
-                                }
                             }
                             Action { text: "Редагувати"; visible: root.listEditable; enabled: !root.bridge.working && (root.section !== "team" || root.bridge.serviceChoices.length > 0); onClicked: root.edit(modelData) }
                             Action {
@@ -512,43 +466,16 @@ Item {
         function onStateChanged() {
             if (!root.bridge.authenticated) {
                 form.close()
-                terminalCredential.close()
-                removeEntry.close()
             }
         }
         function onOperationCompleted(operation) {
             if (operation === "admin") {
                 form.close()
-                if (root.bridge.kioskCredential) terminalCredential.open()
             }
             if (operation === "permissions") permissionsDialog.close()
         }
     }
 
-    Dialog {
-        id: terminalCredential
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(620, Overlay.overlay.width - 32)
-        title: "Підключити термінал"
-        modal: true
-        standardButtons: Dialog.Close
-        onClosed: root.bridge.clearKioskCredential()
-        contentItem: ColumnLayout {
-            Label { Layout.fillWidth:true; wrapMode:Text.WordWrap; text:"Відкрийте адресу на терміналі й введіть ключ." }
-            CareTextField { Layout.fillWidth:true; readOnly:true; selectByMouse:true; text:root.bridge.serverUrl + "/kiosk" }
-            CareTextField { Layout.fillWidth:true; readOnly:true; selectByMouse:true; text:root.bridge.kioskCredential }
-        }
-    }
-    Dialog {
-        id: removeEntry
-        property int targetId: 0
-        property string targetSection: ""
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        title: targetSection === "kiosks" ? "Відкликати доступ термінала?" : "Скасувати запис графіка?"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: root.bridge.removeAdminEntry(targetSection, targetId)
-    }
     Dialog {
         id: form
         property int recordId: 0

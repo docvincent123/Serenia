@@ -80,7 +80,9 @@ int main(int argc,char **argv){
         !calendarDate->mapRectToScene(calendarDate->boundingRect()).intersects(calendarList->mapRectToScene(calendarList->boundingRect())),
         "Calendar controls overlap");
     page("Головна");
-    verify(lookup("objectName","care-global-search")&&lookup("objectName","quick-add-patient"),"Reception dashboard controls missing");
+    verify(lookup("objectName","care-global-search") && lookup("objectName","quick-new-visit") &&
+           !lookup("objectName","quick-add-patient") && !lookup("text","Електронна черга"),
+           "Reception has duplicate actions or a retired queue");
     verify(lookup("objectName","care-brand-mark"),"Care brand mark missing");
     verify(waitFor([&]{return lookup("text","Бракує згоди")!=nullptr;}),"Today's pending consent indicator missing");
     if(qEnvironmentVariableIsSet("LEMVORI_UI_SHOTS")) {
@@ -113,7 +115,10 @@ int main(int argc,char **argv){
     click(bridge.displayName());
     verify(lookup("placeholderText","Поточний пароль"),"Profile form missing");
     click("Закрити");
-    page("Пацієнти");click("+ Новий пацієнт");
+    page("Пацієнти");
+    verify(lookup("objectName","quick-add-patient") && !lookup("objectName","care-global-search"),
+           "Patient directory has duplicate search or is missing registration");
+    click("+ Новий пацієнт");
     auto *registrationName=lookup("placeholderText","Прізвище, ім’я та по батькові");
     verify(registrationName,"Registration form missing");
     const auto registrationBounds=registrationName->mapRectToScene(registrationName->boundingRect());
@@ -323,15 +328,15 @@ int main(int argc,char **argv){
     int staffIndex=0;
     for(int i=1;i<sectionCount;++i) {
         sectionPicker->setProperty("currentIndex",i);
-        if(sectionPicker->property("currentValue").toString()=="staff-availability") {
-            staffIndex=i;
-            break;
-        }
+        const auto key=sectionPicker->property("currentValue").toString();
+        verify(key!="staff-availability" && key!="kiosks","Retired admin section is available");
+        if(key=="team")staffIndex=i;
     }
-    verify(staffIndex>0 && sectionCount>=20,"Administration picker is missing staff settings");
+    verify(staffIndex>0 && sectionCount>=17,"Administration picker is missing staff settings");
+    sectionPicker->setProperty("currentIndex",staffIndex);
     QMetaObject::invokeMethod(sectionPicker,"activated",Q_ARG(int,staffIndex));
-    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Синтетичний графік")!=nullptr;}),
-           "Administration picker did not navigate to staff schedules");
+    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Synthetic staff")!=nullptr;}),
+           "Administration picker did not navigate to employees");
     auto *overviewBack=find(adminWindow->contentItem(),"objectName","admin-back-overview");
     verify(overviewBack && QMetaObject::invokeMethod(overviewBack,"clicked"),"Administration overview action missing");
     verify(waitFor([&]{return find(adminWindow->contentItem(),"objectName","admin-hero")!=nullptr;}),
@@ -342,13 +347,6 @@ int main(int argc,char **argv){
         adminWindow->resize(920,640);pump();
         adminWindow->grabWindow().save(qEnvironmentVariable("LEMVORI_UI_SHOTS")+"/blue-admin-small.png");
     }
-    select("staff-availability");
-    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Синтетичний графік")!=nullptr;}),
-           "Staff schedule did not load");
-    select("kiosks");
-    verify(waitFor([&]{return find(adminWindow->contentItem(),"text","Синтетичний кіоск")!=nullptr;}),
-           "Kiosk device list did not load");
-    verify(find(adminWindow->contentItem(),"text","Підключити кіоск"),"Kiosk enrollment action missing");
     select("team");
     auto *add=find(adminWindow->contentItem(),"text","+ Додати");verify(add,"Staff create action missing");QMetaObject::invokeMethod(add,"clicked");pump();
     auto *field=find(adminWindow->contentItem(),"text","ПІБ");verify(field,"Staff editor missing");

@@ -100,16 +100,16 @@ ApplicationWindow {
         const pages = api.role === "director"
             ? ["Головна","Виписки","Навантаження","Звіти змін","Психологи","Супервізії","Архів зміни","Повідомлення"]
             : api.role === "reception"
-            ? ["Головна","Календар","Пацієнти","Електронна черга","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
+            ? ["Головна","Календар","Пацієнти","Психологи","Лист очікування","Передача зміни","Сім’ї","Звіти змін","Виклик на табло"]
             : api.role === "psychologist"
             ? ["Головна","Пацієнти","Архів зміни","Звіти змін"]
-            : ["Головна","Прийоми","Календар","Пацієнти","Електронна черга","Адміністрування","Лист очікування","Передача зміни","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
+            : ["Головна","Календар","Пацієнти","Адміністрування","Лист очікування","Передача зміни","Сім’ї","Архів","Архів зміни","Виписки","Психологи","Супервізії","Звіти","Звіти змін","Навантаження","Повідомлення","Виклик на табло","Телефони","Синхронізація","Сервер"]
         return pages.filter(page => root.pageAllowed(page))
     }
     readonly property var corePages: navigation.filter(page => {
         if (api.role === "director" || api.role === "psychologist")
             return ["Головна","Пацієнти","Виписки","Навантаження","Звіти змін","Архів зміни"].includes(page)
-        return ["Головна","Прийоми","Календар","Пацієнти","Електронна черга","Адміністрування"].includes(page)
+        return ["Головна","Календар","Пацієнти","Психологи","Адміністрування"].includes(page)
     })
     readonly property var extraPages: navigation.filter(page => !corePages.includes(page))
     readonly property bool morePagesVisible: showMorePages || extraPages.includes(page)
@@ -118,8 +118,8 @@ ApplicationWindow {
     font.pixelSize: 14
     property string page: "Головна"
     property bool homeOpened: false
-    readonly property bool receptionToday: api.role === "reception" && (page === "Головна" || page === "Прийоми")
-    readonly property bool todayWorkspace: receptionToday || page === "Прийоми"
+    readonly property bool receptionToday: api.role === "reception" && page === "Головна"
+    readonly property bool todayWorkspace: registeringStaff && page === "Головна" && api.moduleEnabled("appointments")
     property var cancelledVisit: ({})
     property string suggestedSlot: ""
     readonly property var dayVisits: {
@@ -160,7 +160,7 @@ ApplicationWindow {
     property var bookingOriginal: ({})
     property var waitingOriginal: ({})
     property var bookingParticipants: []
-    readonly property var operationPages: ({"Електронна черга":"kioskQueue","Передача зміни":"handover","Лист очікування":"waiting","Сім’ї":"families","Архів":"archive","Архів зміни":"shiftArchive","Супервізії":"supervisions","Повідомлення":"messages","Навантаження":"workload","Звіти":"reports","Звіти змін":"shiftReports","Виклик на табло":"tv","Телефони":"devices","Синхронізація":"recovery"})
+    readonly property var operationPages: ({"Передача зміни":"handover","Лист очікування":"waiting","Сім’ї":"families","Архів":"archive","Архів зміни":"shiftArchive","Супервізії":"supervisions","Повідомлення":"messages","Навантаження":"workload","Звіти":"reports","Звіти змін":"shiftReports","Виклик на табло":"tv","Телефони":"devices","Синхронізація":"recovery"})
     property string calendarDay: today
     property string visitQuery: ""
     property string visitFilter: "all"
@@ -215,7 +215,6 @@ ApplicationWindow {
     }
     function pageAllowed(next) {
         if (next === "Архів") return api.adminEdition && api.role === "admin"
-        if (next === "Електронна черга") return api.workspaceAllowed("kioskQueue") && api.moduleEnabled("appointments")
         if (next === "Звіти змін") return api.workspaceAllowed("shiftReports")
         if (next === "Архів зміни") return api.workspaceAllowed("shiftArchive")
         if (next === "Адміністрування") return api.adminEdition && api.role === "admin"
@@ -231,13 +230,17 @@ ApplicationWindow {
         return !module || api.moduleEnabled(module)
     }
     function showPage(next) {
+        if (next === "Прийоми" && root.registeringStaff) {
+            if (!pageAllowed(next)) return
+            next = "Головна"
+        }
         if (!pageAllowed(next)) return
         page = next
         if (operationPages[next]) { operations.section = operationPages[next]; operations.load() }
         if (next === "Адміністрування") api.loadAdminSection(adminWorkspace.section)
         if ((next === "Виписки" || next === "Головна" && api.role === "director") && api.moduleEnabled("documents")) api.loadDischarges()
         if (next === "Пацієнти") api.searchPatients(patientSearch.text)
-        if (next === "Психологи" || next === "Прийоми" || next === "Календар") api.refresh()
+        if (next === "Психологи" || next === "Календар" || root.todayWorkspace) api.refresh()
     }
     // Start a real booking flow by selecting a patient from the live directory.
     // The server performs the actual slot and conflict checks in beginBooking().
@@ -329,12 +332,13 @@ ApplicationWindow {
             if (!root.pageAllowed(root.page)) root.page = "Головна"
         }
         function onStateChanged() {
-            if (api.authenticated && api.role === "admin" && !root.homeOpened) {
+            if (api.authenticated && api.adminEdition && api.role === "admin" && !root.homeOpened) {
                 root.homeOpened = true
                 root.showPage("Адміністрування")
             }
             if (!api.authenticated) {
                 root.homeOpened = false
+                root.showMorePages = false
                 root.page = "Головна"
                 root.changeCalendar(root.today)
                 shellSearch.clear()
@@ -392,7 +396,7 @@ ApplicationWindow {
     }
 
     function pageIcon(page) {
-        const icons = {"Головна":"home","Адміністрування":"settings","Прийоми":"calendar","Календар":"calendar","Лист очікування":"people","Пацієнти":"patient","Сім’ї":"family","Архів":"archive","Архів зміни":"archive","Передача зміни":"swap","Психологи":"people","Супервізії":"shield","Повідомлення":"message","Звіти":"chart","Звіти змін":"file","Навантаження":"chart","Виписки":"file","Виклик на табло":"grid","Електронна черга":"grid","Телефони":"phone","Синхронізація":"update","Сервер":"server"}
+        const icons = {"Головна":"home","Адміністрування":"settings","Прийоми":"calendar","Календар":"calendar","Лист очікування":"people","Пацієнти":"patient","Сім’ї":"family","Архів":"archive","Архів зміни":"archive","Передача зміни":"swap","Психологи":"people","Супервізії":"shield","Повідомлення":"message","Звіти":"chart","Звіти змін":"file","Навантаження":"chart","Виписки":"file","Виклик на табло":"grid","Телефони":"phone","Синхронізація":"update","Сервер":"server"}
         return icons[page] || "grid"
     }
     component SolviaButton: Button {
@@ -460,28 +464,6 @@ ApplicationWindow {
             border.width: select.visualFocus ? 2 : 1
         }
     }
-    component QuickAction: Button {
-        id: action
-        property string iconName: ""
-        Layout.fillWidth: true
-        implicitHeight: 39
-        leftPadding: 9; rightPadding: 9
-        hoverEnabled: true
-        contentItem: RowLayout {
-            spacing: 7
-            CareIcon { name: action.iconName; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
-            Label {
-                Layout.fillWidth: true; text: action.text; color: action.enabled ? root.ink : root.muted
-                font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight
-            }
-        }
-        background: Rectangle {
-            radius: 7
-            color: action.hovered ? "#F4F6F8" : "transparent"
-            border.color: action.visualFocus ? root.accent : "transparent"
-            border.width: action.visualFocus ? 2 : 1
-        }
-    }
     component StatusChip: CareStatus {
         property string caption: ""
         property string state: "normal"
@@ -505,9 +487,9 @@ ApplicationWindow {
         visible: !api.authenticated
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(450, root.width - 44)
-            height: loginForm.implicitHeight + 48
-            radius: 9
+            width: Math.min(416, root.width - 44)
+            height: loginForm.implicitHeight + 46
+            radius: 10
             color: "#FFFFFF"
             border.color: root.line
             ColumnLayout {
@@ -515,15 +497,24 @@ ApplicationWindow {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 24; anchors.rightMargin: 24
                 spacing: 10
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care"
-                    color: root.ink; font.pixelSize: 24; font.bold: true
+                    spacing: 9
+                    Image {
+                        source: "qrc:/brand.png"
+                        Layout.preferredWidth: 29; Layout.preferredHeight: 29
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: api.adminEdition ? "Lemvori Care Admin" : "Lemvori Care"
+                        color: root.ink; font.pixelSize: 21; font.bold: true
+                    }
                 }
                 Label {
                     Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText
-                    text: root.centerName !== "Lemvori Care" ? root.centerName : "Вхід до закладу"
-                    color: root.muted; font.pixelSize: 13
+                    visible: root.centerName !== "Lemvori Care"
+                    text: root.centerName; color: root.muted; font.pixelSize: 13
                 }
                 Label { textFormat:Text.PlainText; text: "Логін"; color: root.ink; font.pixelSize: 13; Layout.topMargin: 10 }
                 CareField {
@@ -559,7 +550,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap; font.pixelSize: 12
                         color: api.connected ? "#256540" : root.muted
-                        text: api.connected ? "Сервер підключено" : api.working ? "Перевіряємо з’єднання…"
+                        text: api.connected ? (api.serverVersion ? "Сервер "+api.serverVersion : "Сервер підключено") : api.working ? "Перевіряємо з’єднання…"
                               : api.error ? "З’єднання не встановлено" : "Підключіть сервер центру"
                     }
                     SolviaButton {
@@ -632,9 +623,8 @@ ApplicationWindow {
                                 required property string modelData
                                 Layout.fillWidth: true
                                 text: modelData === "Головна" ? (api.role === "reception" ? "Реєстратура" :
-                                      root.clinician ? "Мої прийоми" : modelData) :
-                                      modelData === "Електронна черга" && root.width < 1100 ? "Черга" : modelData
-                                Accessible.name: modelData === "Електронна черга" ? modelData : text
+                                      root.clinician ? "Мої прийоми" : root.registeringStaff ? "Прийоми" : modelData) :
+                                      modelData === "Психологи" && root.registeringStaff ? "На зміні" : modelData
                                 iconName: root.corePages.includes(modelData) ? root.pageIcon(modelData) : ""
                                 onRail: true; primary: root.page === modelData; enabled: !api.working
                                 leftPadding: 9; rightPadding: 6
@@ -686,7 +676,7 @@ ApplicationWindow {
                     CareField {
                         id: shellSearch
                         objectName: "care-global-search"
-                        visible: root.registeringStaff && root.pageAllowed("Пацієнти")
+                        visible: root.registeringStaff && root.page!=="Пацієнти" && root.pageAllowed("Пацієнти")
                         Layout.minimumWidth: 142; Layout.preferredWidth: root.width >= 1100 ? 268 : 176
                         Layout.preferredHeight: 34
                         placeholderText: "Пошук пацієнта…"
@@ -778,7 +768,7 @@ ApplicationWindow {
                                 color: root.muted; font.pixelSize: 13
                             }
                         }
-                        SolviaButton { text:"+ Новий пацієнт"; visible:root.registeringStaff&&root.page==="Пацієнти";
+                        SolviaButton { objectName:"quick-add-patient"; text:"+ Новий пацієнт"; visible:root.registeringStaff&&root.page==="Пацієнти";
                             primary:true; onClicked:newPatientDialog.open() }
                     }
                     Rectangle {
@@ -797,36 +787,8 @@ ApplicationWindow {
                         onOpenPatient: function(id) { operations.openPatient(id) }
                     }
                     ColumnLayout {
-                        visible: root.page === "Головна" && !root.clinician && api.role !== "reception"
-                        Layout.fillWidth:true; spacing:18
-                        Flow {
-                            Layout.fillWidth: true; spacing: 8
-                            SolviaButton {
-                                visible: api.adminEdition && api.role === "admin"
-                                text: "Налаштування закладу"
-                                onClicked: root.showPage("Адміністрування")
-                            }
-                            SolviaButton {
-                                visible: api.role === "director" && root.pageAllowed("Виписки")
-                                text: "Переглянути виписки"
-                                onClicked: root.showPage("Виписки")
-                            }
-                        }
-                        RowLayout {
-                            visible: api.role !== "director" && root.pageAllowed("Пацієнти"); Layout.fillWidth: true; spacing: 10
-                            CareField {
-                                id: quickPatientSearch
-                                Layout.fillWidth: true; Layout.preferredHeight: 46
-                                Accessible.name: "Швидкий пошук пацієнта"
-                                placeholderText: "Знайти пацієнта за ПІБ, телефоном або номером картки"
-                                selectByMouse: true
-                                onAccepted: root.openPatientDirectory(text)
-                            }
-                            SolviaButton {
-                                text: "Знайти пацієнта"; primary: true
-                                onClicked: root.openPatientDirectory(quickPatientSearch.text)
-                            }
-                        }
+                        visible: root.page === "Головна" && api.role === "director"
+                        Layout.fillWidth: true; spacing: 14
                         GridLayout {
                             Layout.fillWidth:true; columns: root.width < 1130 ? 2 : 4
                             columnSpacing:12; rowSpacing:12
@@ -834,16 +796,6 @@ ApplicationWindow {
                             CareMetric { value:String(api.role === "director" ? (api.overview.consultations ?? "—") : (api.overview.counts ? api.overview.counts.arrived : "—")); caption:api.role === "director" ? "Консультації за місяць" : "Прибули" }
                             CareMetric { value:String(api.role === "director" ? (api.overview.active_courses ?? "—") : (api.overview.counts ? api.overview.counts.completed : "—")); caption:api.role === "director" ? "Активні курси" : "Завершені прийоми" }
                             CareMetric { value:String((api.overview.active_patients !== undefined ? api.overview.active_patients : "—")); caption:"Активні пацієнти" }
-                        }
-                        Flow {
-                            Layout.fillWidth:true; Layout.preferredHeight: childrenRect.height
-                            spacing:12
-                            SolviaButton { text:"+ Новий запис"; visible: api.role !== "director" && root.pageAllowed("Пацієнти"); primary:true; onClicked:root.openPatientDirectory("") }
-                            SolviaButton { text:"Прийоми сьогодні"; visible: api.role !== "director" && root.pageAllowed("Прийоми"); onClicked:root.showPage("Прийоми") }
-                            SolviaButton { text:"Психологи на зміні"; visible: root.pageAllowed("Психологи"); onClicked:root.showPage("Психологи") }
-                            SolviaButton { text:"+ Новий пацієнт"; visible:api.role!=="director" && root.pageAllowed("Пацієнти"); onClicked:newPatientDialog.open() }
-                            SolviaButton { text:"Календар"; visible:api.role!=="director" && root.pageAllowed("Календар"); onClicked:root.showPage("Календар") }
-                            SolviaButton { text:"Виписки"; visible:api.role==="director" && root.pageAllowed("Виписки"); onClicked:root.showPage("Виписки") }
                         }
                         ColumnLayout {
                             visible: api.role === "director"; Layout.fillWidth: true; spacing: 9
@@ -906,27 +858,6 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Panel {
-                            visible: api.role !== "director"
-                            Layout.fillWidth:true
-                            panelContent: [
-                                Text { textFormat:Text.PlainText; text:"Найближчі прийоми"; font.pixelSize:18; font.bold:true; color:root.ink },
-                                Repeater {
-                                    model: api.overview.next || []
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        Layout.fillWidth:true; implicitHeight:54; radius:8; color:"#E8EEF7"
-                                        RowLayout { anchors.fill:parent; anchors.margins:12
-                                            Text { textFormat:Text.PlainText; text:String(modelData.start||"").slice(11,16); font.bold:true; color:root.ink }
-                                            Text { textFormat:Text.PlainText; text:modelData.patient||""; Layout.fillWidth:true; color:root.ink }
-                                            Text { textFormat:Text.PlainText; text:modelData.psychologist||""; color:root.muted; font.pixelSize:12 }
-                                        }
-                                    }
-                                },
-                                Text { textFormat:Text.PlainText; visible:!(api.overview.next||[]).length; text:"Найближчих прийомів немає."; color:root.muted; font.pixelSize:13 },
-                                SolviaButton { text: "Відкрити всі прийоми"; onClicked: root.showPage("Прийоми") }
-                            ]
-                        }
                     }
 
                     ColumnLayout {
@@ -953,11 +884,8 @@ ApplicationWindow {
                                 value: api.online || root.dayVisits.length ? String(root.dayCounts.arrived) : "—"
                             }
                         }
-                        GridLayout {
-                            id: receptionGrid
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            columns: width >= 860 ? 2 : 1
-                            columnSpacing: 12; rowSpacing: 12
                             Panel {
                                 Layout.fillWidth: true; Layout.minimumWidth: 0
                                 Layout.alignment: Qt.AlignTop
@@ -973,7 +901,14 @@ ApplicationWindow {
                                         SolviaButton { text: "‹"; Accessible.name: "Попередній день"; implicitWidth: 31; leftPadding: 3; rightPadding: 3; subtle: true; onClicked: root.stepCalendar(-1) }
                                         SolviaButton { text: "›"; Accessible.name: "Наступний день"; implicitWidth: 31; leftPadding: 3; rightPadding: 3; subtle: true; onClicked: root.stepCalendar(1) }
                                         SolviaButton { text: "Сьогодні"; implicitWidth: 80; leftPadding: 8; rightPadding: 8; visible: root.calendarDay !== root.today; onClicked: root.changeCalendar(root.today) }
-                                        SolviaButton { text: "Календар"; implicitWidth: 89; leftPadding: 8; rightPadding: 8; visible: root.pageAllowed("Календар"); onClicked: root.showPage("Календар") }
+                                        SolviaButton {
+                                            objectName: "quick-new-visit"
+                                            text: "Новий запис"
+                                            primary: true
+                                            visible: root.pageAllowed("Пацієнти")
+                                            enabled: !api.working
+                                            onClicked: root.openPatientDirectory("")
+                                        }
                                     },
                                     CareField {
                                         Layout.fillWidth: true; Layout.preferredHeight: 34
@@ -1063,29 +998,6 @@ ApplicationWindow {
                                         Layout.fillWidth: true; visible: !root.visibleVisits.length
                                         text: !root.dayVisits.length ? "На цю дату записів немає." : "За вибраними умовами записів немає."
                                         color: root.muted; wrapMode: Text.WordWrap; Layout.topMargin: 6; Layout.bottomMargin: 5
-                                    }
-                                ]
-                            }
-                            Panel {
-                                Layout.fillWidth: receptionGrid.columns === 1
-                                Layout.preferredWidth: 238; Layout.alignment: Qt.AlignTop
-                                panelContent: [
-                                    Label { text: "Швидкі дії"; font.bold: true; font.pixelSize: 17; color: root.ink },
-                                    QuickAction {
-                                        objectName: "quick-new-visit"; text: "Новий запис"; iconName: "calendar"
-                                        visible: root.pageAllowed("Пацієнти"); onClicked: root.openPatientDirectory("")
-                                    },
-                                    QuickAction {
-                                        objectName: "quick-add-patient"; text: "Додати пацієнта"; iconName: "patient"
-                                        visible: root.pageAllowed("Пацієнти"); onClicked: newPatientDialog.open()
-                                    },
-                                    QuickAction {
-                                        text: "Знайти пацієнта"; iconName: "profile"
-                                        visible: root.pageAllowed("Пацієнти"); onClicked: shellSearch.forceActiveFocus()
-                                    },
-                                    QuickAction {
-                                        text: "Команда на зміні"; iconName: "people"
-                                        visible: root.pageAllowed("Психологи"); onClicked: root.showPage("Психологи")
                                     }
                                 ]
                             }
@@ -1193,11 +1105,11 @@ ApplicationWindow {
                                         }
                                         StatusChip {
                                             state:modelData.status||"normal"
-                                            caption:modelData.status==="busy"?"На консультації":modelData.status==="waiting"?"Очікує пацієнт":modelData.status==="available"?"Вільний":modelData.status==="leave"?"У відпустці":"Поза зміною"
+                                            caption:modelData.status==="busy"?"На консультації":modelData.status==="waiting"?"Очікує пацієнт":modelData.status==="available"?"Вільний":"Поза зміною"
                                         }
                                         Text { textFormat:Text.PlainText; text:"У роботі: "+(modelData.busy_count||0)+"   Очікують: "+(modelData.waiting_count||0);
                                                font.pixelSize:11; color:root.muted; visible:modelData.on_shift }
-                                        SolviaButton { text:modelData.on_shift?"Зняти":"Додати"; visible:api.role==="admin"; enabled:!api.working && modelData.status!=="leave"
+                                        SolviaButton { text:modelData.on_shift?"Зняти":"Додати"; visible:api.role==="admin"; enabled:!api.working
                                             onClicked: modelData.on_shift
                                                 ? (root.pendingStaffId=Number(modelData.id),confirmUnassign.open())
                                                 : api.assignPsychologist(Number(modelData.id),true) }
@@ -1227,7 +1139,7 @@ ApplicationWindow {
                                     SolviaButton {
                                         objectName: "calendar-list-switch"
                                         text: "Список"; width: 94; visible: root.registeringStaff
-                                        onClicked: root.showPage(api.role === "reception" ? "Головна" : "Прийоми")
+                                        onClicked: root.showPage("Головна")
                                     }
                                     Label { text: "Прийомів: " + api.appointments.length; topPadding: 9; color: root.muted }
                                 }
