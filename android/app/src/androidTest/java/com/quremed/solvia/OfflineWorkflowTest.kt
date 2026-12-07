@@ -136,7 +136,8 @@ class OfflineWorkflowTest {
                 assertFalse(labels.contains("Учасник у черзі")); assertFalse(labels.contains("Завершений учасник"))
                 assertFalse(labels.contains("Збережено на телефоні · очікує передавання"))
                 assertFalse(views(root).filterIsInstance<Button>().any { it.text.toString()=="Почати консультацію" })
-                assertTrue(views(root).filterIsInstance<Button>().any { it.contentDescription=="Відкрити меню психолога" })
+                assertTrue("Menu control must be visible and operable",
+                    views(root).any { it.isShown && it.isClickable && it.contentDescription=="Відкрити меню психолога" })
             }
             scenario.onActivity { activity ->
                 val content = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)

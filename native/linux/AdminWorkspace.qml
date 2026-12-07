@@ -52,7 +52,7 @@ Item {
         {label:"Заклад", keys:["center", "services", "rooms", "workflow", "tv-displays"]},
         {label:"Команда", keys:["team", "permissions", "access", "shift-reports"]},
         {label:"Документи", keys:["forms", "templates", "consent-policy"]},
-        {label:"Система", keys:["modules", "sessions", "updates", "service-state", "audit", "database"]}
+        {label:"Система", keys:["database", "updates", "sessions", "modules", "service-state", "audit"]}
     ]
     readonly property var serviceOptions: {
         const items = [{key: "", label: "Без прив’язки до напрямку"}]
