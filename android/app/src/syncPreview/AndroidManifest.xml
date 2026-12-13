@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="Lemvori Care Sync" android:usesCleartextTraffic="false"
+        tools:replace="android:label,android:usesCleartextTraffic" />
+</manifest>

@@ -37,6 +37,13 @@ android {
             if (System.getenv('SOLVIA_ANDROID_KEYSTORE_PATH')) signingConfig signingConfigs.production
         }
 
+        syncPreview {
+            applicationIdSuffix '.syncpreview'
+            versionNameSuffix '-sync'
+            signingConfig signingConfigs.debug
+            debuggable false
+        }
+
         debug {
             applicationIdSuffix '.test'
             versionNameSuffix '-test'
@@ -61,6 +68,7 @@ tasks.named('preBuild').configure { dependsOn('materializeSolviaBrand') }
 
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'

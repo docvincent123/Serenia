@@ -14,8 +14,6 @@ import android.os.IBinder
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -72,12 +70,13 @@ class LiveShiftService : Service() {
         return START_NOT_STICKY
     }
     private fun fetch(base:String,auth:String,path:String):Any {
-        val c=URL(base+path).openConnection() as HttpURLConnection
-        try{c.instanceFollowRedirects=false;c.connectTimeout=6000;c.readTimeout=10000;c.setRequestProperty("Authorization","Bearer $auth");c.setRequestProperty("Accept","application/json")
-            if(c.responseCode==401)throw SyncFailure(401,"Сесію завершено")
-            check(c.responseCode in 200..299)
-            return JSONTokener(c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }).nextValue()
-        }finally{c.disconnect()}
+        return measuredCall(base, path) { c, sample ->
+            c.instanceFollowRedirects=false;c.connectTimeout=6000;c.readTimeout=10000;c.setRequestProperty("Authorization","Bearer $auth");c.setRequestProperty("Accept","application/json")
+            sample.status = c.responseCode
+            if(sample.status==401)throw SyncFailure(401,"Сесію завершено")
+            check(sample.status in 200..299)
+            JSONTokener(c.readJsonText(sample)).nextValue()
+        }
     }
     override fun onTimeout(startId:Int,fgsType:Int){
         // Android 15's dataSync background budget is authoritative. Resume only from the app.

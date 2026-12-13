@@ -10,8 +10,6 @@ import org.json.JSONArray
 import java.time.LocalDate
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -102,33 +100,28 @@ class OfflineSyncJob : JobService() {
     override fun onStopJob(params: JobParameters): Boolean { active[params.jobId]?.set(true); return true }
     override fun onDestroy() { active.values.forEach { it.set(true) }; executor.shutdownNow(); super.onDestroy() }
     private fun send(base: String, auth: String, payload: JSONObject, path: String = "/api/consultations", method: String = "POST"): JSONObject {
-        PhoneNetworkStats.sent(this,base)
-        val connection = URL(base + path).openConnection() as HttpURLConnection
-        try {
+        return measuredCall(base, path) { connection, sample ->
             connection.instanceFollowRedirects = false; connection.requestMethod = method
             connection.connectTimeout = 6000; connection.readTimeout = 12000; connection.doOutput = true
             connection.setRequestProperty("Authorization", "Bearer $auth")
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
-            val status = connection.responseCode; PhoneNetworkStats.received(this,base)
-            val stream = if(status in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            connection.writeJson(payload, sample)
+            val status = connection.responseCode.also { sample.status = it }
+            val text = connection.readJsonText(sample)
             val response = if(text.isBlank()) JSONObject() else JSONTokener(text).nextValue() as JSONObject
             if(status !in 200..299) throw SyncFailure(status, response.optString("error", "Помилка сервера $status"))
-            return response
-        } catch(e: Exception) { PhoneNetworkStats.failed(this,base);throw e } finally { connection.disconnect() }
+            response
+        }
     }
     private fun get(base: String, auth: String, path: String): Any {
-        PhoneNetworkStats.sent(this,base)
-        val c = URL(base + path).openConnection() as HttpURLConnection
-        try {
+        return measuredCall(base, path) { c, sample ->
             c.instanceFollowRedirects = false; c.connectTimeout = 6000; c.readTimeout = 12000
             c.setRequestProperty("Authorization", "Bearer $auth"); c.setRequestProperty("Accept", "application/json")
-            val status = c.responseCode; PhoneNetworkStats.received(this,base)
+            val status = c.responseCode.also { sample.status = it }
             if(status !in 200..299) throw SyncFailure(status, "Не вдалося оновити розклад")
-            return JSONTokener(c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }).nextValue()
-        } catch(e: Exception) { PhoneNetworkStats.failed(this,base);throw e } finally { c.disconnect() }
+            JSONTokener(c.readJsonText(sample)).nextValue()
+        }
     }
     companion object {
         fun schedule(context: Context, server: String, user: Long) {

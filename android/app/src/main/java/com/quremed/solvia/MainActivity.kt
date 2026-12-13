@@ -29,9 +29,7 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.net.HttpURLConnection
 import java.net.URI
-import java.net.URL
 import java.time.LocalDate
 import java.util.concurrent.Executors
 
@@ -298,6 +296,7 @@ class MainActivity : Activity() {
     private fun syncScreen() {
         backAction = { renderHomeScreen() }; val body = root(); body.addView(topBar("Стан передавання", ::homeScreen))
         body.addView(caption("Завершені записи зберігаються зашифрованими. Передавання запускається при поверненні мережі. Android також повторює спроби у фоні та після перезавантаження телефона. Якщо сесія закінчилася, увійдіть знову — черга збережеться."))
+        body.addView(secondary("Стан зв’язку") { diagnosticsScreen(::syncScreen) })
         body.addView(primary("Синхронізувати й оновити офлайн-копії") { syncNow(refresh = true) })
         val rows = runCatching { offlineStore().queue() }.getOrElse { showError("Не вдалося прочитати чергу. Дані не видалені."); JSONArray() }
         if(rows.length() == 0) body.addView(caption("Черга порожня"))
@@ -451,7 +450,7 @@ class MainActivity : Activity() {
     private fun menuSections() = listOf(
         "Робота" to listOf("Активні консультації", "Повідомлення"),
         "Особисте" to listOf("Мій профіль", "Налаштування"),
-        "Підключення" to listOf("Стан передавання", "Перепідключення", "Вийти")
+        "Підключення" to listOf("Стан передавання", "Стан зв’язку", "Перепідключення", "Вийти")
     )
     private fun menuIcon(label: String) = when(label) {
         "Активні консультації", "Пацієнти", "Мій профіль" -> R.drawable.ic_patients
@@ -470,6 +469,7 @@ class MainActivity : Activity() {
             "Налаштування" -> settingsScreen()
             "Змінити пароль" -> passwordScreen()
             "Стан передавання" -> syncScreen()
+            "Стан зв’язку" -> diagnosticsScreen({ renderHomeScreen() })
             "Перепідключення" -> { syncNow(); refreshAppointments() }
             "Вийти" -> AlertDialog.Builder(this).setTitle("Вийти?")
                 .setMessage("Збережені записи залишаться на телефоні. Непередані дані буде синхронізовано після наступного входу.")
@@ -630,7 +630,7 @@ class MainActivity : Activity() {
         connection.addView(caption(server)); val connectionState=caption(if(offlineMode) "○ Офлайн" else "Перевіряємо підключення…");connection.addView(connectionState)
         val counters = PhoneNetworkStats.snapshot(this,server)
         connection.addView(caption("RX: ${counters.first} відповідей  ·  TX: ${counters.second} запитів"))
-        connection.addView(caption("Помилки підключення та запитів: ${counters.third}")); connection.addView(secondary("Перевірити підключення") { informationScreen() }); body.addView(connection)
+        connection.addView(caption("Помилки підключення та запитів: ${counters.third}")); connection.addView(secondary("Стан зв’язку") { diagnosticsScreen(::informationScreen, true) }); body.addView(connection)
         val device = card(); device.addView(title("Пристрій",20f));device.addView(caption("Lemvori Care ${BuildConfig.VERSION_NAME}"))
         device.addView(caption((Build.MANUFACTURER + " " + Build.MODEL).trim()))
         device.addView(caption("ID: " + (Settings.Secure.getString(contentResolver,Settings.Secure.ANDROID_ID) ?: "Не визначено"))); body.addView(device)
@@ -813,7 +813,6 @@ class MainActivity : Activity() {
     }
 
     private fun requestAt(base: String, method: String, path: String, body: JSONObject? = null, authToken: String = token): Any {
-        PhoneNetworkStats.sent(this,base)
         if(path == "/api/login") {
             val expected = prefs.getString("server_id:$base", "").orEmpty()
             if(expected.isNotBlank()) {
@@ -821,32 +820,29 @@ class MainActivity : Activity() {
                 require(health.optString("server_id") == expected) { "Це інший сервер Lemvori Care. Отримайте правильний файл підключення." }
             }
         }
-        val connection = URL(base + path).openConnection() as HttpURLConnection
-        try {
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = method
-        connection.connectTimeout = 6000
-        connection.readTimeout = 12000
-        connection.setRequestProperty("Accept", "application/json")
-        if (authToken.isNotBlank() && path != "/api/health" && path != "/api/login") connection.setRequestProperty("Authorization", "Bearer " + authToken)
-        if (body != null) {
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        return measuredCall(base, path) { connection, sample ->
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = method
+            connection.connectTimeout = 6000
+            connection.readTimeout = 12000
+            connection.setRequestProperty("Accept", "application/json")
+            if (authToken.isNotBlank() && path != "/api/health" && path != "/api/login") connection.setRequestProperty("Authorization", "Bearer " + authToken)
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.writeJson(body, sample)
+            }
+            val code = connection.responseCode.also { sample.status = it }
+            val text = connection.readJsonText(sample)
+            val parsed: Any = if (text.isBlank()) JSONObject() else JSONTokener(text).nextValue()
+            if (code !in 200..299) {
+                val message = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() }
+                    ?: "Помилка сервера $code"
+                if(code==503)runOnUiThread { serviceStatus.check() }
+                throw ApiError(code, message)
+            }
+            parsed
         }
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        PhoneNetworkStats.received(this,base)
-        val parsed: Any = if (text.isBlank()) JSONObject() else JSONTokener(text).nextValue()
-        if (code !in 200..299) {
-            val message = (parsed as? JSONObject)?.optString("error")?.takeIf { it.isNotBlank() }
-                ?: "Помилка сервера $code"
-            if(code==503)runOnUiThread { serviceStatus.check() }
-            throw ApiError(code, message)
-        }
-        return parsed
-        } catch(e: Exception) { PhoneNetworkStats.failed(this,base); throw e } finally { connection.disconnect() }
     }
 
     private fun request(method: String, path: String, body: JSONObject? = null): Any =
@@ -915,6 +911,11 @@ class MainActivity : Activity() {
 
     private fun configAddress(value: String): String {
         val validated = normalize(value)
+        if (validated.startsWith("http://")) {
+            require(android.security.NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted) {
+                "Ця збірка працює лише через HTTPS. Отримайте захищений файл центру."
+            }
+        }
         val supplied = URI(value.trim())
         // A file contains a URL, so preserve its standard port instead of guessing the LAN port.
         if(supplied.scheme != null && supplied.port == -1) {
@@ -1049,20 +1050,58 @@ class MainActivity : Activity() {
 
     private fun setupScreen() {
         backAction = null
-        val body = root()
-        body.addView(logo())
-        body.addView(title("Підключення до Lemvori Care", 27f))
-        body.addView(caption("Один раз відкрийте файл центру, створений на серверному ПК. Після перезапуску й оновлення підключення зберігається автоматично."))
+        mount(scroll(CarePanel(this).welcome(::openServerConfigFile) { demoScreen(CarePanel.Demo()) }))
+    }
 
-        val importCard = card()
-        importCard.background = rounded(forestSoft, 17, line)
-        importCard.addView(title("Автоматичне підключення", 18f))
-        importCard.addView(caption("Отримайте файл підключення в адміністратора центру й відкрийте його на телефоні."))
-        importCard.addView(primary("Відкрити файл підключення") { openServerConfigFile() })
-        body.addView(importCard)
-        body.addView(spacer(14))
+    private fun demoScreen(state: CarePanel.Demo) {
+        val refresh = { demoScreen(state) }
+        backAction = ::setupScreen
+        val view = CarePanel(this)
+        mount(scroll(view.demo(state, refresh, {
+            backAction = refresh
+            mount(scroll(view.diagnostics(state.sample(), true, false,
+                if(state.connected) "Симуляція з’єднання" else "Симуляція офлайн",
+                "Очікують передавання · ${state.waiting}", null, null, refresh)))
+        }, ::setupScreen)))
+    }
 
-        mount(scroll(body))
+    private fun diagnosticsScreen(back: () -> Unit, probe: Boolean = false) {
+        if(token.isBlank()) return
+        selectedNavigation = "more"
+        val base = server
+        val uid = userId
+        val session = token
+        val tls = base.startsWith("https://")
+        backAction = back
+        val panel = CarePanel(this)
+        val pending = if(probe) "Перевіряємо сервер…" else "Читаємо лічильники…"
+        mount(scroll(panel.diagnostics(transferMeter.read(base), false, tls, pending,
+            "Перевіряємо чергу…", null, null, back)))
+        val epoch = sceneEpoch
+        io.execute {
+            val info = if(!probe) "Статистика пристрою" else try {
+                val health = requestAt(base, "GET", "/api/health", authToken = "") as JSONObject
+                val expected = prefs.getString("server_id:$base","").orEmpty()
+                when {
+                    expected.isNotBlank() && health.optString("server_id") != expected -> "Ідентифікатор сервера не збігається"
+                    !health.optBoolean("ok") -> "Сервер не підтвердив готовність"
+                    else -> "Сервер доступний"
+                }
+            } catch (_: javax.net.ssl.SSLException) { "Перевірте сертифікат TLS" }
+              catch (_: Exception) { "Перевірка не вдалася" }
+            val queue = runCatching {
+                val q = DeviceStatus.payload(this, base, uid)
+                val sync = q.optString("last_sync").replace('T',' ')
+                "Очікують · ${q.getInt("pending_count")}     До перевірки · ${q.getInt("blocked_count")}" +
+                    if (sync.isBlank()) "" else "\nОстання синхронізація · $sync"
+            }.getOrDefault("Не вдалося прочитати чергу")
+            runOnUiThread {
+                if(isDestroyed || isFinishing || epoch != sceneEpoch || token != session || server != base || userId != uid)
+                    return@runOnUiThread
+                mount(scroll(panel.diagnostics(transferMeter.read(base), false, tls, info,
+                    queue, { diagnosticsScreen(back, true) }, ::syncScreen, back)))
+            }
+        }
     }
 
     private fun restoreShiftSession() {
