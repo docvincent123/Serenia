@@ -10,11 +10,11 @@ Button {
     property bool subtle: false
     property bool iconOnly: false
     property string iconName: ""
-    implicitHeight: 38
+    implicitHeight: onRail ? 38 : 42
     implicitWidth: iconOnly ? 38 : Math.max(38, contentItem.implicitWidth + leftPadding + rightPadding)
     leftPadding: iconOnly ? 10 : 13
     rightPadding: leftPadding
-    font.pixelSize: 13
+    font.pixelSize: 14
     font.weight: Font.DemiBold
     hoverEnabled: true
     Accessible.name: text
