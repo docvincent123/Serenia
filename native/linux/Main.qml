@@ -1167,6 +1167,11 @@ ApplicationWindow {
                                              ? Math.round(api.system.host_resources.disk_used_percent) + "% зайнято" : "немає даних");
                                        color:root.muted; font.pixelSize:12 },
                                 SolviaButton { text:"Перевірити HTTPS"; onClicked:api.checkServer() }
+                                Text { textFormat:Text.PlainText; text:"Підключити телефон"; font.pixelSize:18; color:root.ink; font.bold:true }
+                                Text { textFormat:Text.PlainText; Layout.fillWidth:true; wrapMode:Text.WordWrap; color:root.muted; text:"1. Збережіть публічний CA та передайте його на службовий телефон. Звірте SHA-256. 2. Встановіть CA в системних налаштуваннях телефона. 3. Імпортуйте файл Wi-Fi центру. Приватні ключі не експортуються." }
+                                SolviaButton { text:"Зберегти сертифікат (.crt / .cer)"; primary:true; enabled:api.connected && !api.working; onClicked:localCaFile.open() }
+                                SolviaButton { text:"Зберегти файл підключення (.solvia)"; enabled:api.connected && !api.working; onClicked:lanProfileFile.open() }
+                                TextEdit { Layout.fillWidth:true; visible:!!api.notice || !!api.error; readOnly:true; selectByMouse:true; textFormat:TextEdit.PlainText; wrapMode:TextEdit.WrapAnywhere; color:api.error?"#8C3632":root.muted; text:api.error || api.notice }
                             ]
                         }
                     }
@@ -1261,8 +1266,8 @@ ApplicationWindow {
         title: "Підключення до центру"
         modal: true
         anchors.centerIn: Overlay.overlay
-        width: 510
-        padding: 22
+        width: Math.min(510, Overlay.overlay.width - 32)
+        padding: 20
         onOpened: {
             attempted = false
             serverField.text = api.serverUrl
@@ -1344,6 +1349,22 @@ ApplicationWindow {
                 serverField.text = api.serverUrl
             }
         }
+    }
+    FileDialog {
+        id: localCaFile
+        title: "Зберегти публічний кореневий сертифікат"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "crt"
+        nameFilters: ["Сертифікат PEM (*.crt)", "Сертифікат DER (*.cer)"]
+        onAccepted: api.exportLocalCa(selectedFile)
+    }
+    FileDialog {
+        id: lanProfileFile
+        title: "Зберегти файл Wi-Fi центру"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "solvia"
+        nameFilters: ["Профіль центру (*.solvia)"]
+        onAccepted: api.exportProfile(selectedFile, true)
     }
     FileDialog {
         id: centerFile

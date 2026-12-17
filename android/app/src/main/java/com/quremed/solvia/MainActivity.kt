@@ -1060,9 +1060,22 @@ class MainActivity : Activity() {
     private fun setupScreen() {
         backAction = if (server.isBlank()) null else ::loginScreen
         val body = root()
-        body.addView(logo(52))
+        val extraPadding = ((resources.configuration.screenWidthDp - 680) / 2).coerceAtLeast(0)
+        body.setPadding(dp(16 + extraPadding), dp(20), dp(16 + extraPadding), dp(24))
+        body.addView(logo(48))
         body.addView(title("Підключення до центру", 26f))
-        body.addView(caption("Отримайте адресу або файл .solvia в адміністратора. Якщо центр використовує власний сертифікат, спершу встановіть його в Android."))
+        body.addView(caption("Підключіться до Wi-Fi центру. Для першого входу отримайте сертифікат CA та файл підключення в адміністратора."))
+
+        val trustCard = card()
+        trustCard.addView(title("1. Захищене з’єднання", 18f))
+        trustCard.addView(caption("Збережіть отриманий .crt або .cer на телефоні. Звірте SHA-256 з адміністратором. У налаштуваннях безпеки виберіть встановлення сертифіката CA, а не VPN чи Wi-Fi. Приватний ключ не потрібен."))
+        trustCard.addView(secondary("Відкрити налаштування безпеки") {
+            try { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            catch (_: android.content.ActivityNotFoundException) {
+                showError("Відкрийте системні налаштування → Безпека → Сертифікати → Встановити CA.")
+            }
+        })
+        body.addView(trustCard)
 
         val importCard = card()
         val address = edit("https://192.168.1.10:8443").apply {
@@ -1115,11 +1128,12 @@ class MainActivity : Activity() {
                 }
             }
         }
-        importCard.addView(caption("HTTPS-адреса сервера"))
+        importCard.addView(title("2. Сервер центру", 18f))
+        importCard.addView(importFile)
+        importCard.addView(caption("Або введіть HTTPS-адресу вручну"))
         importCard.addView(address)
         importCard.addView(connect)
         importCard.addView(feedback)
-        importCard.addView(importFile)
         body.addView(importCard)
         body.addView(caption("Lemvori Care ${BuildConfig.VERSION_NAME}"))
 

@@ -10,6 +10,7 @@
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
 #include <openssl/pem.h>
+#include <openssl/x509v3.h>
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -937,6 +938,24 @@ if(path=="/api/mobile-update"||path=="/api/mobile-update/apk"){
     if(std::filesystem::exists(current))std::filesystem::remove(current);
 #endif
     std::filesystem::rename(temp,current);audit(db,u,"publish","mobile_update",code);return {{"ok",true},{"version_code",code}};
+}
+if(path=="/api/local-ca"&&method=="GET"){
+    allow(u,{"admin"});
+    // Export only the installed public CA, never a private key or a client-supplied path.
+    std::unique_ptr<BIO,decltype(&BIO_free)> input(BIO_new_file("/usr/local/share/ca-certificates/lemvori-care-local-ca.crt","rb"),BIO_free);
+    check(bool(input),"Локальний CA не встановлено на сервері",404);
+    std::unique_ptr<X509,decltype(&X509_free)> cert(PEM_read_bio_X509(input.get(),nullptr,nullptr,nullptr),X509_free);
+    check(bool(cert)&&X509_check_ca(cert.get())>0,"Некоректний кореневий сертифікат",500);
+    std::unique_ptr<EVP_PKEY,decltype(&EVP_PKEY_free)> publicKey(X509_get_pubkey(cert.get()),EVP_PKEY_free);
+    check(bool(publicKey)&&X509_NAME_cmp(X509_get_subject_name(cert.get()),X509_get_issuer_name(cert.get()))==0&&X509_verify(cert.get(),publicKey.get())==1,
+          "Сертифікат не є самопідписаним Root CA",500);
+    std::unique_ptr<BIO,decltype(&BIO_free)> output(BIO_new(BIO_s_mem()),BIO_free);
+    check(bool(output)&&PEM_write_bio_X509(output.get(),cert.get())==1,"Не вдалося експортувати CA",500);
+    char* data=nullptr; const long size=BIO_get_mem_data(output.get(),&data);
+    check(size>0&&size<=65536,"Некоректний розмір CA",500);
+    unsigned char fingerprint[EVP_MAX_MD_SIZE];unsigned int fingerprintSize=0;
+    check(X509_digest(cert.get(),EVP_sha256(),fingerprint,&fingerprintSize)==1,"Не вдалося обчислити відбиток CA",500);
+    return {{"certificate_pem",std::string(data,static_cast<size_t>(size))},{"sha256",hex(fingerprint,fingerprintSize)}};
 }
 if(path=="/api/mobile-config"&&method=="GET"){
     allow(u,{"admin"});
