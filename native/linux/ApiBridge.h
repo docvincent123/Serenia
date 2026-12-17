@@ -258,6 +258,7 @@ public:
                                  const QString &date, const QString &start, const QString &end);
     Q_INVOKABLE void cancelBooking(int id, const QString &reason);
     Q_INVOKABLE void exportProfile(const QUrl &file, bool localOnly);
+    Q_INVOKABLE void exportLocalCa(const QUrl &file);
     Q_INVOKABLE QString endTime(const QString &start, int duration) const;
     Q_INVOKABLE void loadDischarges();
     Q_INVOKABLE void reviewDischarge(int id, int revision, bool approve, const QString &reason);
