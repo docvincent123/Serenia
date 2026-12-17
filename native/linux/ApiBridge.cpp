@@ -29,6 +29,7 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSslCertificate>
 #include <QSettings>
 #include <QTimer>
 #include <QSysInfo>
@@ -1024,6 +1025,28 @@ void ApiBridge::cancelBooking(int id, const QString &reason) {
         notify("Прийом скасовано.");
         emit operationCompleted("cancel");
         refresh();
+    });
+}
+
+void ApiBridge::exportLocalCa(const QUrl &file) {
+    if (!adminEdition_ || role_ != "admin" || !file.isLocalFile()) return;
+    const QString path = file.toLocalFile();
+    request("GET", "/api/local-ca", {}, [this, path](const QJsonValue &result) {
+        const auto data = result.toObject();
+        const auto pem = data.value("certificate_pem").toString().toUtf8();
+        if (pem.size() > 65536) return issue("Сертифікат завеликий.");
+        const auto certs = QSslCertificate::fromData(pem, QSsl::Pem);
+        if (certs.size() != 1 || certs.first().isNull() || !certs.first().isSelfSigned())
+            return issue("Сервер не надав кореневий сертифікат.");
+        const auto cert = certs.first();
+        const auto digest = cert.digest(QCryptographicHash::Sha256).toHex();
+        if (digest != data.value("sha256").toString().toLatin1())
+            return issue("Відбиток сертифіката не збігається.");
+        const auto bytes = path.endsWith(".cer", Qt::CaseInsensitive) ? cert.toDer() : cert.toPem();
+        QSaveFile output(path);
+        if (!output.open(QIODevice::WriteOnly) || output.write(bytes) != bytes.size() || !output.commit())
+            return issue("Не вдалося зберегти сертифікат.");
+        notify("Публічний CA збережено. SHA-256: " + QString::fromLatin1(digest));
     });
 }
 
