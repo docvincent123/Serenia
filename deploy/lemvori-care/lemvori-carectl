@@ -34,6 +34,10 @@ print()
   health) curl --fail --silent --show-error --max-time 10 \
     --cacert /etc/lemvori-care/ca/ca.crt https://127.0.0.1:8443/api/health; echo ;;
   certificate) openssl x509 -in /etc/lemvori-care/ca/ca.crt -noout -fingerprint -sha256 ;;
+  export-ca)
+    [[ $# -eq 1 ]] || { echo 'Usage: sudo lemvori-carectl export-ca > Lemvori-Care-Root-CA.crt' >&2; exit 2; }
+    openssl x509 -in /etc/lemvori-care/ca/ca.crt -outform PEM
+    ;;
   network)
     if [[ $# -eq 2 ]]; then
       /opt/lemvori-care/network-tls.sh --address "$2"
@@ -99,5 +103,5 @@ print()
     [[ $# -eq 2 ]] || { echo 'Usage: sudo lemvori-carectl publisher-key PUBLIC.pem' >&2; exit 2; }
     exec /opt/lemvori-care/install-publisher-key.sh "$2"
     ;;
-  *) echo 'Usage: sudo lemvori-carectl {start|stop|restart|status|logs|address|profile|health|certificate|network [auto|IPv4]|backup|restore FILE ВІДНОВИТИ|restore-latest ВІДНОВИТИ|list-backups|storage|diagnose|subscription-hub HTTPS_ORIGIN|publisher-key FILE}' >&2; exit 2 ;;
+  *) echo 'Usage: sudo lemvori-carectl {start|stop|restart|status|logs|address|profile|health|certificate|export-ca|network [auto|IPv4]|backup|restore FILE ВІДНОВИТИ|restore-latest ВІДНОВИТИ|list-backups|storage|diagnose|subscription-hub HTTPS_ORIGIN|publisher-key FILE}' >&2; exit 2 ;;
 esac
